@@ -1,44 +1,24 @@
 <!doctype html>
 <html lang="pt-BR">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Entrar — Todiox</title>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css">
-</head>
-<body>
-<div id="ambient"></div>
-<main class="auth">
-  <a class="logo" href="/login.html">Todiox</a>
-  <h1 id="authTitle" tabindex="-1">Entrar</h1>
-  <p class="lead" id="authLead">Entre com uma conta aprovada para acessar o catálogo.</p>
-  <form id="loginForm" method="post">
-    <label>E-mail<input name="email" type="email" autocomplete="email" required></label>
-    <label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
-    <p class="err" role="alert"></p>
-    <div data-captcha="invisible" hidden></div>
-    <div data-captcha="visible" hidden></div>
-    <button class="primary" type="submit">Entrar</button>
-    <button class="link" type="button" data-go="signupForm">Ainda não tenho conta</button>
-  </form>
-  <form id="signupForm" method="post" hidden>
-    <label>Nome<input name="firstName" autocomplete="given-name" required></label>
-    <label>Sobrenome<input name="lastName" autocomplete="family-name" required></label>
-    <label>E-mail<input name="email" type="email" autocomplete="email" required></label>
-    <label>Senha<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
-    <p class="err" role="alert"></p>
-    <div data-captcha="invisible" hidden></div>
-    <div data-captcha="visible" hidden></div>
-    <button class="primary" type="submit">Solicitar acesso</button>
-    <button class="link" type="button" data-go="loginForm">Já tenho conta</button>
-  </form>
-  <div id="approval" class="notice" hidden>
-    <h2>Aguarde a aprovação do administrador</h2>
-    <p>Seu cadastro foi recebido com sucesso. O administrador vai revisar sua solicitação. Assim que sua conta for aprovada, você poderá entrar no Todiox.</p>
-    <button class="link" type="button" data-go="loginForm">Voltar para entrar</button>
-  </div>
-</main>
-<script type="module" src="login.js"></script>
-</body>
-</html>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css">
+</head><body><div id="ambient"></div><main class="auth">
+<a class="logo" href="/login.html">Todiox</a><h1 id="authTitle" tabindex="-1">Entrar</h1><p class="lead" id="authLead">Entre com uma conta aprovada para acessar o catálogo.</p>
+<form id="loginForm" method="post">
+<label>Usuário<input name="username" autocomplete="username" required></label>
+<label>Senha<input name="password" type="password" autocomplete="current-password" required></label>
+<p class="err" role="alert"></p><div data-captcha="invisible" hidden></div><div data-captcha="visible" hidden></div>
+<button class="primary" type="submit">Entrar</button><button class="link" type="button" data-go="signupForm">Ainda não tenho conta</button>
+</form>
+<form id="signupForm" method="post" hidden>
+<label>Usuário<input name="username" autocomplete="username" minlength="3" maxlength="30" pattern="[a-zA-Z0-9._-]+" required></label>
+<label>E-mail<input name="email" type="email" autocomplete="email" required></label>
+<label>Senha<input name="password" type="password" autocomplete="new-password" minlength="8" required></label>
+<label>Confirmação de senha<input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required></label>
+<p class="err" role="alert"></p><div data-captcha="invisible" hidden></div><div data-captcha="visible" hidden></div>
+<button class="primary" type="submit">Solicitar acesso</button><button class="link" type="button" data-go="loginForm">Já tenho conta</button>
+</form>
+<div id="approval" class="notice" hidden><h2>Aguarde a aprovação do administrador</h2><p>Seu cadastro foi recebido com sucesso. O administrador vai revisar sua solicitação. Assim que sua conta for aprovada, você poderá entrar no Todiox.</p><button class="link" type="button" data-go="loginForm">Voltar para entrar</button></div>
+</main><script type="module" src="login.js"></script></body></html>
