@@ -10,12 +10,12 @@ async function load(){
  try{
   const {users=[],allUsers=[],currentUserId}=await api('/api/admin/users');
   requestsList.textContent='';
-  if(!users.length)empty(requestsList,'Nenhuma solicitação pendente ou rejeitada no momento.');
+  if(!users.length)empty(requestsList,'Nenhuma solicitação pendente no momento.');
   for(const user of users){
    const card=document.createElement('article');card.className='user-card';
    addText(card,'h3',user.username||'Usuário sem nome');
    addText(card,'p','Cadastro: '+date(user.createdAt));
-   addText(card,'div',user.status==='pending_approval'?'Aguardando aprovação':'Acesso rejeitado','user-status');
+   addText(card,'div','Aguardando aprovação','user-status');
    const actions=document.createElement('div');actions.className='user-actions';
    const approve=document.createElement('button');approve.className='approve';approve.textContent='Aprovar';approve.onclick=()=>change(user,'approved');
    const reject=document.createElement('button');reject.className='reject';reject.textContent='Rejeitar';reject.onclick=()=>change(user,'rejected');
@@ -46,10 +46,14 @@ async function load(){
  }catch(e){requestsList.textContent='';membersList.textContent='';say(e.message);if(e.message.toLowerCase().includes('administrador'))location.replace('/');}
 }
 async function change(user,status){
- const action=status==='approved'?'aprovar':'rejeitar';
- if(!confirm('Deseja '+action+' esta solicitação?'))return;
- try{await api('/api/admin/users',{method:'PATCH',body:{userId:user.id,status}});say(status==='approved'?'Usuário aprovado com sucesso.':'Usuário rejeitado.');await load();}
- catch(e){say(e.message);}
+ if(status==='rejected'){
+  if(!confirm('Tem certeza que deseja rejeitar '+(user.username||'este usuário')+'? A conta será excluída permanentemente do banco de dados, incluindo favoritos e sessões. Esta ação não pode ser desfeita.'))return;
+ }else if(!confirm('Deseja aprovar esta solicitação?'))return;
+ try{
+  await api('/api/admin/users',{method:'PATCH',body:{userId:user.id,status}});
+  say(status==='approved'?'Usuário aprovado com sucesso.':'Solicitação rejeitada e conta excluída permanentemente.');
+  await load();
+ }catch(e){say(e.message);}
 }
 async function toggleRole(user,isAdmin){
  const action=isAdmin?'rebaixar para membro':'promover a administrador';
