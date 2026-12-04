@@ -8,7 +8,7 @@ function empty(container,message){const node=document.createElement('p');node.cl
 function addText(parent,tag,value,className=''){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;parent.append(node);return node;}
 async function load(){
  try{
-  const {users=[],allUsers=[]}=await api('/api/admin/users');
+  const {users=[],allUsers=[],currentUserId}=await api('/api/admin/users');
   requestsList.textContent='';
   if(!users.length)empty(requestsList,'Nenhuma solicitação pendente ou rejeitada no momento.');
   for(const user of users){
@@ -32,14 +32,18 @@ async function load(){
    const isAdmin=user.role==='admin';
    const info=document.createElement('div');info.className='member-meta';
    addText(info,'span',isAdmin?'Administrador':'Membro','role-badge '+(isAdmin?'is-admin':'is-member'));
-   const actions=document.createElement('div');actions.className='user-actions';
-   const roleButton=document.createElement('button');
-   roleButton.className=isAdmin?'role-demote':'role-promote';
-   roleButton.textContent=isAdmin?'Tornar membro':'Tornar admin';
-   roleButton.onclick=()=>toggleRole(user,isAdmin);
-   const deleteButton=document.createElement('button');deleteButton.className='reject';deleteButton.textContent='Deletar usuário';deleteButton.onclick=()=>removeUser(user);
-   actions.append(roleButton,deleteButton);
-   card.append(info,actions);membersList.append(card);
+   card.append(info);
+   if(String(user.id)!==String(currentUserId)){
+    const actions=document.createElement('div');actions.className='user-actions';
+    const roleButton=document.createElement('button');
+    roleButton.className=isAdmin?'role-demote':'role-promote';
+    roleButton.textContent=isAdmin?'Tornar membro':'Tornar admin';
+    roleButton.onclick=()=>toggleRole(user,isAdmin);
+    const deleteButton=document.createElement('button');deleteButton.className='reject';deleteButton.textContent='Deletar usuário';deleteButton.onclick=()=>removeUser(user);
+    actions.append(roleButton,deleteButton);
+    card.append(actions);
+   }
+   membersList.append(card);
   }
  }catch(e){requestsList.textContent='';membersList.textContent='';say(e.message);if(e.message.toLowerCase().includes('administrador'))location.replace('/');}
 }
