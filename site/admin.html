@@ -2,32 +2,22 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Painel administrativo — Todiox</title>
+<title>Administração — Todiox</title>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 <style>
-.admin-wrap{width:min(1050px,92vw);margin:48px auto}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.admin-card,.admin-form{padding:18px;border:1px solid #ffffff22;border-radius:16px;background:#ffffff08}.admin-card h3{margin:0 0 8px}.admin-card p{opacity:.75;overflow-wrap:anywhere}.admin-form{margin:24px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.admin-form label{display:grid;gap:6px;font-size:13px}.admin-form input,.admin-form textarea,.admin-form select{width:100%;padding:11px;border-radius:9px;border:1px solid #ffffff30;background:#111;color:inherit;font:inherit}.admin-form textarea{min-height:90px}.wide{grid-column:1/-1}.admin-actions{display:flex;gap:8px;flex-wrap:wrap}.admin-actions button,.admin-head button{cursor:pointer}.secondary{padding:10px 14px;border:1px solid #ffffff40;border-radius:9px;background:transparent;color:inherit}.danger{border-color:#b66;color:#f99}@media(max-width:600px){.admin-form{grid-template-columns:1fr}.wide{grid-column:auto}}
+.admin-wrap{width:min(1000px,92vw);margin:48px auto}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:38px}.admin-actions{display:flex;gap:8px;flex-wrap:wrap}.secondary{padding:10px 14px;border:1px solid #ffffff40;border-radius:9px;background:transparent;color:inherit;text-decoration:none}.admin-intro{margin-bottom:22px}.admin-intro p{color:#aaa8b2;margin-top:8px}.admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.admin-card{display:flex;flex-direction:column;align-items:flex-start;min-height:220px;padding:26px;border:1px solid #ffffff24;border-radius:20px;background:#ffffff08;color:inherit;text-decoration:none;transition:background .2s,border-color .2s,transform .2s}.admin-card:hover{background:#ffffff12;border-color:#ffffff60;transform:translateY(-3px)}.admin-card .symbol{font-size:25px;margin-bottom:22px}.admin-card h2{font-size:22px;margin-bottom:8px}.admin-card p{color:#aaa8b2;line-height:1.6}.admin-card .go{margin-top:auto;padding-top:20px;font-weight:800;font-size:13px}.count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:99px;background:#ffffff18;font-size:12px;margin-left:7px}#notice{margin:16px 0;color:#ffaaaa;min-height:1.2em}@media(max-width:650px){.admin-grid{grid-template-columns:1fr}.admin-wrap{margin:28px auto}}
 </style>
 </head>
 <body>
 <main class="admin-wrap">
-<header class="admin-head"><div><a class="logo" href="/">Todiox</a><h1>Gerenciar catálogo</h1><p class="lead">Área exclusiva para administradores.</p></div><div class="admin-actions"><a class="secondary" href="/">Voltar</a><button id="logout" class="secondary">Sair da conta</button></div></header>
+<header class="admin-head"><div><a class="logo" href="/">Todiox</a><h1>Administração</h1><p class="lead">Painel de controle da plataforma.</p></div><div class="admin-actions"><a class="secondary" href="/">Voltar ao site</a><button id="logout" class="secondary">Sair da conta</button></div></header>
+<section class="admin-intro"><h2>O que você deseja gerenciar?</h2><p>Escolha uma das áreas administrativas abaixo.</p></section>
 <p id="notice" role="status" aria-live="polite"></p>
-<form id="book-form" class="admin-form">
-<input type="hidden" name="id">
-<label>Título<input name="title" required maxlength="300"></label>
-<label>Autor<input name="author" required maxlength="300"></label>
-<label>Categoria / gênero<input name="genre" value="Outros" required></label>
-<label>Ano<input name="year"></label>
-<label>Páginas<input name="pages"></label>
-<label>Ordem no catálogo<input name="sortOrder" type="number" value="0"></label>
-<label class="wide">Descrição<textarea name="description"></textarea></label>
-<label class="wide">URL HTTPS da capa<input name="coverUrl" type="url" placeholder="https://..."></label>
-<label class="wide">URL HTTPS do PDF/arquivo<input name="downloadUrl" type="url" placeholder="https://..."></label>
-<label><span>Visível no catálogo</span><select name="published"><option value="true">Sim</option><option value="false">Não</option></select></label>
-<div class="wide admin-actions"><button class="primary" type="submit">Salvar livro</button><button class="secondary" id="clear" type="button">Limpar formulário</button></div>
-</form>
-<h2>Livros cadastrados</h2><div id="books" class="admin-grid">Carregando…</div>
+<section class="admin-grid">
+<a class="admin-card" href="/admin-users.html"><span class="symbol" aria-hidden="true">♙</span><h2>Gerenciar usuários <span id="pending-count" class="count" hidden></span></h2><p>Consulte os cadastros que aguardam aprovação e aprove ou rejeite usuários.</p><span class="go">ABRIR GERENCIAMENTO →</span></a>
+<a class="admin-card" href="/books.html"><span class="symbol" aria-hidden="true">▤</span><h2>Adicionar / modificar livros</h2><p>Cadastre novos livros, edite informações existentes e organize o catálogo do Todiox.</p><span class="go">ABRIR CATÁLOGO →</span></a>
+</section>
 </main>
-<script type="module" src="/admin.js"></script>
+<script type="module" src="/admin-home.js"></script>
 </body></html>
