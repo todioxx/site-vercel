@@ -70,14 +70,23 @@ A Vercel publica `frontend/` como diretório estático. As rotas de `api/` conti
 
 ## Armazenamento de capas no GitHub
 
-As capas enviadas pelo formulário administrativo são gravadas em `backend/storage/book-covers/` no repositório GitHub. O banco Neon guarda somente a URL pública da imagem. O envio é feito por `POST /api/admin/book-covers`, com validação de administrador, tipo real do arquivo e limite de 2,5 MB. São aceitos JPG, PNG, WEBP e GIF.
+As capas enviadas pelo formulário administrativo são gravadas em `backend/storage/book-covers/` no repositório `todioxx/site-vercel`. O banco Neon guarda somente a URL pública da imagem. O envio é feito por `POST /api/admin/book-covers`, com validação de administrador, tipo real do arquivo e limite de 2,5 MB. São aceitos JPG, PNG, WEBP e GIF.
 
-Para habilitar o envio, configure na Vercel:
-- `GITHUB_TOKEN`: token fine-grained com permissão **Contents: Read and write** somente para este repositório.
+Os PDFs de livros são enviados **diretamente do navegador para `todioxx/livros`**, na pasta `PDFs/`, pela API do GitHub. O conteúdo do PDF não passa pela Vercel: a Vercel apenas valida a sessão de administrador e emite um token de instalação temporário do GitHub App, limitado ao repositório `todioxx/livros` e à permissão `Contents: write`. O token fica somente em memória no navegador e expira automaticamente. O limite configurado no formulário é 90 MB por arquivo, abaixo do limite de 100 MB da API de conteúdo do GitHub.
+
+Para habilitar o envio direto de PDFs, crie um GitHub App sem webhook e instale-o somente no repositório `todioxx/livros`, com permissão de repositório **Contents: Read and write**. Configure na Vercel:
+- `GITHUB_APP_ID`: App ID do GitHub App.
+- `GITHUB_APP_INSTALLATION_ID`: ID da instalação do App no repositório `todioxx/livros`.
+- `GITHUB_APP_PRIVATE_KEY`: chave privada PEM gerada para o App (manter somente como variável secreta da Vercel).
+
+O endpoint `POST /api/admin/github-upload-token` exige sessão e papel de administrador. Ele solicita ao GitHub um token temporário limitado também ao ID do repositório `1482793226` (`todioxx/livros`) e à permissão `Contents: write`. Não coloque a chave privada nem o token de instalação no frontend, no GitHub ou em mensagens.
+
+Para as capas, mantenha as variáveis existentes:
+- `GITHUB_TOKEN`: token fine-grained com permissão **Contents: Read and write** somente para `todioxx/site-vercel`.
 - `GITHUB_REPOSITORY`: `todioxx/site-vercel` (opcional; esse é o padrão).
 - `GITHUB_BRANCH`: `main` (opcional; esse é o padrão).
 
-O token deve existir apenas nas variáveis de ambiente do servidor da Vercel, nunca em arquivos do frontend ou no GitHub. Cada upload cria um commit no repositório. Por isso, use imagens otimizadas e evite capas muito grandes ou envios repetidos desnecessários.
+Cada envio cria um commit no repositório correspondente. Prefira arquivos otimizados e evite envios repetidos desnecessários.
 
 ## Funcionalidades
 
@@ -593,6 +602,9 @@ O modelo `.env.example` lista:
 | `RESEND_API_KEY` | Chave do Resend | Associada ao endpoint legado de reenvio |
 | `EMAIL_FROM` | Remetente de e-mail | Associada ao endpoint legado de reenvio |
 | `ADMIN_EMAIL` | E-mail comparado no cadastro para definir o papel inicial | Não substitui a aprovação da conta |
+| `GITHUB_APP_ID` | Identificador do GitHub App usado para autorizar upload direto de PDFs | Necessário para PDFs |
+| `GITHUB_APP_INSTALLATION_ID` | Identificador da instalação do App | Necessário para PDFs |
+| `GITHUB_APP_PRIVATE_KEY` | Chave privada PEM do GitHub App | Segredo; nunca expor ao navegador |
 
 **Atenção ao fluxo de e-mail:** embora existam no repositório arquivos de verificação e reenvio de e-mail, o fluxo atual de `api/auth/register.js` cria diretamente a conta com status `pending_approval` e não dispara e-mail. As rotas de verificação e a dependência Resend permanecem no código como legado. Não considere o envio de e-mail ativo apenas porque essas variáveis aparecem no exemplo.
 
@@ -711,7 +723,7 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 
 ## Limitações e pontos de atenção
 
-1. **Upload de arquivos:** o formulário administrativo atual recebe URLs HTTPS de capa e arquivo; não implementa upload direto de arquivos do computador.
+1. **Upload de PDFs:** o navegador envia o PDF diretamente à API do GitHub; a Vercel participa somente da autorização temporária. O recurso depende da configuração do GitHub App e tem limite de 90 MB por arquivo. Capas continuam usando a rota de upload existente na Vercel.
 2. **Presença:** é uma estimativa baseada em heartbeat e janela de 60 segundos, não uma conexão em tempo real por WebSocket.
 3. **E-mail:** há endpoints e dependência de e-mail legados no repositório, mas o cadastro atual não dispara confirmação por e-mail.
 4. **Mídia antiga:** o código do catálogo ainda reconhece referências `wix:image://` e o importador pode preservar essas referências. Verifique as capas e downloads antes de afirmar independência completa de qualquer armazenamento antigo da Wix.
