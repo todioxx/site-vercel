@@ -33,12 +33,11 @@
     <button class="primary" type="submit">Solicitar acesso</button>
     <button class="link" type="button" data-go="loginForm">Já tenho conta</button>
   </form>
-  <form id="verifyForm" method="post" hidden>
-    <p>Abra o e-mail de confirmação e clique no link para validar seu endereço.</p>
-    <p class="err" role="alert"></p>
-    <button class="primary" type="submit">Reenviar e-mail de confirmação</button>
-  </form>
-  <div id="approval" class="notice" hidden>Seu pedido foi recebido. Você poderá entrar após a aprovação do administrador.<br><button class="link" type="button" data-go="loginForm">Voltar para entrar</button></div>
+  <div id="approval" class="notice" hidden>
+    <h2>Aguarde a aprovação do administrador</h2>
+    <p>Seu cadastro foi recebido com sucesso. O administrador vai revisar sua solicitação. Assim que sua conta for aprovada, você poderá entrar no Todiox.</p>
+    <button class="link" type="button" data-go="loginForm">Voltar para entrar</button>
+  </div>
 </main>
 <script type="module" src="login.js"></script>
 </body>

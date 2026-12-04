@@ -1,0 +1,25 @@
+TODIOX — CADASTRO COM APROVAÇÃO MANUAL PELO NEON
+
+Este pacote substitui somente os arquivos abaixo no projeto existente:
+- api/auth/register.js
+- site/login.html
+- site/login.js
+
+O cadastro deixa de enviar e-mail de confirmação e cria novas contas com status 'pending_approval'. A tela passa a informar que o usuário deve aguardar a aprovação do administrador. O botão de reenvio de e-mail é removido.
+
+IMPORTANTE: este pacote NÃO inclui o endpoint do servidor api/auth/login.js nem os módulos de autenticação. Antes de publicar, confira se o login já retorna OWNER_APPROVAL_REQUIRED para contas com status 'pending_approval' sem exigir email_verified_at. Se ainda exigir email_verified_at, será necessário ajustar também esse endpoint/guard; este pacote sozinho não consegue garantir a remoção completa da exigência no login.
+
+Como aplicar:
+1. Extraia o ZIP.
+2. Copie os três arquivos para os mesmos caminhos na pasta do projeto, substituindo os atuais.
+3. Faça commit e push para a branch main.
+4. Aguarde a Vercel concluir o deploy.
+
+Para aprovar alguém no Neon:
+UPDATE users SET status = 'approved' WHERE email = 'email@exemplo.com' AND status = 'pending_approval' RETURNING email, status;
+
+Para consultar pendentes:
+SELECT id, email, first_name, last_name, status, created_at
+FROM users WHERE status = 'pending_approval' ORDER BY created_at DESC;
+
+Não compartilhe .env, DATABASE_URL, chaves ou senhas.
