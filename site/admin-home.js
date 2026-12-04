@@ -83,7 +83,10 @@ async function refreshPresence(){
   try{
     const data=await api('/api/admin/presence');
     const users=data.users||[];
-    $('#presence-online-total').textContent=Number(data.onlineCount||0)+' online';
+    const onlineCount=Number(data.onlineCount||0);
+    $('#presence-online-total').textContent=onlineCount+' online';
+    const dashboardOnline=$('#dashboard-online-count');
+    if(dashboardOnline)dashboardOnline.textContent=number(onlineCount)+' online';
     $('#presence-total').textContent=users.length+' usuários';
     presenceList.replaceChildren();
     if(!users.length){presenceText(presenceList,'div','Nenhum usuário aprovado encontrado.','presence-empty');return;}
@@ -112,6 +115,9 @@ function closePresence(){
   document.body.style.overflow='';
   lastPresenceFocus?.focus?.();
 }
+// Mantém o indicador do cartão atualizado mesmo com o pop-up fechado.
+refreshPresence();
+if(!presencePoller)presencePoller=setInterval(()=>{if(document.visibilityState==='visible')refreshPresence();},10000);
 $('#open-presence').addEventListener('click',openPresence);
 $('#presence-close').addEventListener('click',closePresence);
 presenceOverlay.addEventListener('click',event=>{if(event.target===presenceOverlay)closePresence();});
