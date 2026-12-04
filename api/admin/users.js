@@ -9,9 +9,9 @@ export default async function handler(req,res){
     if(!admin||admin.role!=='admin') return json(res,403,{message:'Acesso restrito ao administrador.'});
     const sql=db();
     if(req.method==='GET'){
-      const users=await sql`SELECT id,username,status,role,created_at AS "createdAt" FROM users ORDER BY created_at DESC`;
-      const requests=users.filter(user=>user.status==='pending_approval');
-      return json(res,200,{users:requests,allUsers:users,currentUserId:admin.id});
+      const requests=await sql`SELECT id,username,status,role,created_at AS "createdAt" FROM users WHERE status='pending_approval' ORDER BY created_at DESC`;
+      const allUsers=await sql`SELECT id,username,status,role,created_at AS "createdAt" FROM users WHERE status='approved' ORDER BY created_at DESC`;
+      return json(res,200,{users:requests,allUsers,currentUserId:admin.id});
     }
     const b=await readBody(req);
     if(!b.userId) return json(res,400,{message:'Informe o usuário.'});
