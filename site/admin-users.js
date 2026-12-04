@@ -14,7 +14,7 @@ const timeAgo=value=>{
  if(seconds<86400)return 'Visto há '+Math.floor(seconds/3600)+' h';
  return 'Última atividade: '+new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(new Date(value));
 };
-let currentUsers=[],presenceUsers=[],poller=null,lastFocus=null;
+let presenceUsers=[],poller=null,lastFocus=null;
 function empty(container,message){const node=document.createElement('p');node.className='empty';node.textContent=message;container.append(node);}
 function addText(parent,tag,value,className=''){const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;parent.append(node);return node;}
 function presenceBadge(user){
@@ -32,7 +32,7 @@ function openPresence(){
 function closePresence(){
  overlay.classList.remove('open');overlay.setAttribute('aria-hidden','true');
  document.body.style.overflow='';
- if(poller){clearInterval(poller);poller=null;}
+
  lastFocus?.focus?.();
 }
 document.querySelector('#presence-close').addEventListener('click',closePresence);
@@ -81,7 +81,6 @@ function addPresenceLauncher(){
 async function load(){
  try{
   const {users=[],allUsers=[],currentUserId}=await api('/api/admin/users');
-  currentUsers=allUsers;
   requestsList.textContent='';
   if(!users.length)empty(requestsList,'Nenhuma solicitação pendente no momento.');
   for(const user of users){
@@ -116,6 +115,7 @@ async function load(){
    membersList.append(card);
   }
   await refreshPresence();
+  if(!poller)poller=setInterval(()=>{if(document.visibilityState==='visible')refreshPresence();},10000);
  }catch(error){requestsList.textContent='';membersList.textContent='';say(error.message);if(error.message.toLowerCase().includes('administrador'))location.replace('/');}
 }
 async function change(user,status){
