@@ -36,7 +36,7 @@
 .stat-card,.chart-card{border:1px solid #ffffff1c;background:#ffffff08;border-radius:15px;padding:19px}
 .stat-label{color:#aaa8b2;font-size:12px;font-weight:700}
 .stat-value{font-size:34px;font-weight:800;letter-spacing:-.05em;margin:9px 0 3px;font-variant-numeric:tabular-nums}
-.stat-note{color:#8e8b98;font-size:11px}
+.stat-note{color:#8e8b98;font-size:11px}.online-indicator{display:inline-flex;align-items:center;gap:8px;margin-top:12px;padding:7px 10px;border:1px solid #35c98a35;border-radius:999px;background:#35c98a0d;color:#baf3d5;font-size:11px;font-weight:800}.online-indicator-dot{width:8px;height:8px;flex:0 0 8px;border-radius:50%;background:#35c98a;box-shadow:0 0 0 4px #35c98a20}
 .chart-card h2{font-size:15px;margin:0 0 5px;letter-spacing:-.02em}
 .chart-description{color:#96939f;font-size:11px;margin-bottom:21px}
 .chart-layout{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(0,1.2fr);align-items:center;gap:24px}
@@ -97,7 +97,7 @@
     <div class="dashboard-heading"><div><div class="dashboard-eyebrow">Painel de controle</div><h1>Visão geral</h1><p class="dashboard-subtitle">Acompanhe os números do catálogo e da comunidade.</p></div><button class="dashboard-refresh" id="refresh-stats" type="button">↻ Atualizar dados</button></div>
     <div class="stats-grid">
       <article class="stat-card"><div class="stat-label">Livros cadastrados</div><div class="stat-value" id="total-books">—</div><div class="stat-note">Total de livros no catálogo</div></article>
-      <article class="stat-card"><div class="stat-label">Usuários cadastrados</div><div class="stat-value" id="total-users">—</div><div class="stat-note">Membros e administradores</div><button class="presence-open" id="open-presence" type="button">Ver presença dos usuários</button></article>
+      <article class="stat-card"><div class="stat-label">Usuários cadastrados</div><div class="stat-value" id="total-users">—</div><div class="stat-note">Membros e administradores</div><div class="online-indicator" aria-live="polite" aria-label="Usuários online"><span class="online-indicator-dot" aria-hidden="true"></span><strong id="dashboard-online-count">— online</strong></div><button class="presence-open" id="open-presence" type="button">Ver presença dos usuários</button></article>
     </div>
     <div class="stats-grid">
       <article class="chart-card"><h2>Livros por gênero</h2><div class="chart-description">Distribuição de todos os livros cadastrados.</div><div id="genre-chart" class="genre-list"><div class="empty-chart">Carregando dados…</div></div></article>
