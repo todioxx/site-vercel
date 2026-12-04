@@ -26,7 +26,7 @@ export default async function handler(req, res) {
     }
 
     const sql = db();
-    const rows = await sql`SELECT id, first_name FROM users WHERE email=${email} AND status='pending_email' AND email_verified_at IS NULL LIMIT 1`;
+    const rows = await sql`SELECT id, username FROM users WHERE email=${email} AND status='pending_email' AND email_verified_at IS NULL LIMIT 1`;
     if (!rows[0]) return json(res, 200, generic);
 
     // Evita reenvios repetidos: no máximo um novo link por minuto para cada conta.
@@ -41,7 +41,7 @@ export default async function handler(req, res) {
       from: process.env.EMAIL_FROM,
       to: email,
       subject: 'Confirme seu e-mail — Todiox',
-      html: `<p>Olá, ${escapeHtml(rows[0].first_name)}!</p><p>Use o link abaixo para confirmar seu endereço de e-mail:</p><p><a href="${link}">Confirmar meu e-mail</a></p><p>Este link expira em 24 horas.</p>`
+      html: `<p>Olá, ${escapeHtml(rows[0].username)}!</p><p>Use o link abaixo para confirmar seu endereço de e-mail:</p><p><a href="${link}">Confirmar meu e-mail</a></p><p>Este link expira em 24 horas.</p>`
     });
     if (result?.error) {
       console.error('Resend error:', result.error);
