@@ -38,14 +38,14 @@ Plataforma de catálogo de livros com autenticação, favoritos e painel adminis
 
 ### Organização de frontend e backend
 
-- `site/`: frontend estático publicado pela Vercel.
+- `frontend/`: frontend estático publicado pela Vercel.
 - `api/`: pontos de entrada das funções serverless; permanece na raiz porque a Vercel identifica as rotas por essa pasta.
 - `backend/lib/`: autenticação, acesso ao banco e utilitários do servidor.
 - `backend/database/`: schema do PostgreSQL.
 - `backend/scripts/` e `backend/data/`: rotinas administrativas e dados de importação.
-- `backend/storage/book-covers/`: diretório reservado à integração de armazenamento de capas.
+- `backend/storage/book-covers/`: capas de livros versionadas no GitHub.
 
-A Vercel mantém `api/` na raiz para preservar as rotas. Os arquivos enviados pelos administradores não devem ser guardados permanentemente no disco da Vercel; a pasta `backend/storage/book-covers/` documenta e organiza a integração, enquanto os arquivos reais deverão ficar em armazenamento persistente externo. O banco guardará a chave/URL de cada capa.
+A Vercel mantém `api/` na raiz para preservar as rotas. Os arquivos enviados pelos administradores não devem ser guardados permanentemente no disco da Vercel; a pasta `backend/storage/book-covers/` documenta e organiza a integração, enquanto os arquivos reais deverão ficar em armazenamento persistente externo. O Neon guardará a URL pública de cada capa.
 
 
 
@@ -53,11 +53,31 @@ O Todiox é uma plataforma de leitura e descoberta de livros. Usuários autentic
 
 A aplicação é dividida em três partes:
 
-1. **Interface web:** arquivos estáticos localizados em `site/`.
+1. **Interface web:** arquivos estáticos localizados em `frontend/`.
 2. **APIs:** funções serverless localizadas em `api/`.
 3. **Persistência:** banco PostgreSQL no Neon, acessado pelas funções do servidor.
 
 O navegador não recebe a conexão direta com o banco. As operações de dados passam pelas APIs do projeto.
+
+## Organização atual do código
+
+- `frontend/`: páginas, estilos e JavaScript executados no navegador.
+- `backend/`: lógica compartilhada do servidor, banco, scripts, dados e capas.
+- `api/`: rotas serverless na raiz, exigência mantida para descoberta automática pela Vercel.
+- `lib/`: pequenos arquivos de compatibilidade que redirecionam imports antigos para `backend/lib/`.
+
+A Vercel publica `frontend/` como diretório estático. As rotas de `api/` continuam na raiz e usam os módulos de `backend/lib/` por meio dos arquivos de compatibilidade em `lib/`.
+
+## Armazenamento de capas no GitHub
+
+As capas enviadas pelo formulário administrativo são gravadas em `backend/storage/book-covers/` no repositório GitHub. O banco Neon guarda somente a URL pública da imagem. O envio é feito por `POST /api/admin/book-covers`, com validação de administrador, tipo real do arquivo e limite de 2,5 MB. São aceitos JPG, PNG, WEBP e GIF.
+
+Para habilitar o envio, configure na Vercel:
+- `GITHUB_TOKEN`: token fine-grained com permissão **Contents: Read and write** somente para este repositório.
+- `GITHUB_REPOSITORY`: `todioxx/site-vercel` (opcional; esse é o padrão).
+- `GITHUB_BRANCH`: `main` (opcional; esse é o padrão).
+
+O token deve existir apenas nas variáveis de ambiente do servidor da Vercel, nunca em arquivos do frontend ou no GitHub. Cada upload cria um commit no repositório. Por isso, use imagens otimizadas e evite capas muito grandes ou envios repetidos desnecessários.
 
 ## Funcionalidades
 
@@ -142,13 +162,13 @@ flowchart TD
 
 ### Responsabilidade de cada camada
 
-- **`site/`:** apresenta as páginas e realiza requisições HTTP. Não deve guardar credenciais do banco.
+- **`frontend/`:** apresenta as páginas e realiza requisições HTTP. Não deve guardar credenciais do banco.
 - **`api/`:** valida método, entrada, autenticação e autorização; executa as operações necessárias.
 - **`backend/lib/`:** reúne funções compartilhadas de banco, autenticação, cookies e respostas HTTP.
 - **Neon:** armazena usuários, sessões, livros, favoritos e tokens de verificação legados.
-- **Vercel:** publica o conteúdo de `site/` e disponibiliza as funções em `api/`.
+- **Vercel:** publica o conteúdo de `frontend/` e disponibiliza as funções em `api/`.
 
-O arquivo `vercel.json` define `site` como diretório de saída estática. As funções em `api/` são reconhecidas pela estrutura do projeto Vercel.
+O arquivo `vercel.json` define `frontend` como diretório de saída estática. As funções em `api/` são reconhecidas pela estrutura do projeto Vercel.
 
 ---
 
@@ -217,13 +237,13 @@ site-vercel/
 | `backend/lib/auth.js` | Criação e validação de sessões e tokens |
 | `backend/lib/db.js` | Conexão com o Neon |
 | `backend/lib/http.js` | Respostas JSON, leitura do corpo, cookies e métodos HTTP |
-| `site/app.js` | Interface principal do catálogo e favoritos |
-| `site/login.js` | Formulários e fluxo de autenticação |
-| `site/admin-home.js` | Indicadores, gráficos e presença no painel |
-| `site/admin-users.js` | Interface de gestão de membros |
-| `site/admin.js` | Interface de gestão de livros |
-| `site/api-client.js` | Cliente HTTP compartilhado pelo front-end |
-| `site/presence.js` | Heartbeat enviado pelo navegador |
+| `frontend/app.js` | Interface principal do catálogo e favoritos |
+| `frontend/login.js` | Formulários e fluxo de autenticação |
+| `frontend/admin-home.js` | Indicadores, gráficos e presença no painel |
+| `frontend/admin-users.js` | Interface de gestão de membros |
+| `frontend/admin.js` | Interface de gestão de livros |
+| `frontend/api-client.js` | Cliente HTTP compartilhado pelo front-end |
+| `frontend/presence.js` | Heartbeat enviado pelo navegador |
 | `backend/database/schema.sql` | Referência de estrutura SQL e índices |
 | `backend/scripts/import-books.mjs` | Importação de livros de um CSV |
 
@@ -499,7 +519,7 @@ As rotas administrativas chamam `currentUser(req)` e verificam `user.role === 'a
 
 A presença utiliza um mecanismo de heartbeat.
 
-1. `site/presence.js` envia um POST para `/api/presence/heartbeat` ao carregar e aproximadamente a cada 20 segundos.
+1. `frontend/presence.js` envia um POST para `/api/presence/heartbeat` ao carregar e aproximadamente a cada 20 segundos.
 2. O envio é pausado quando a página fica oculta e é retomado quando volta a ficar visível.
 3. A API valida a sessão e atualiza `sessions.last_seen_at` nas sessões não expiradas do usuário.
 4. `api/admin/presence.js` consulta a atividade mais recente das sessões válidas.
@@ -584,7 +604,7 @@ Mantenha os valores reais somente no painel de variáveis da Vercel e/ou no arqu
 
 O repositório está estruturado para publicação pela Vercel:
 
-- Diretório de saída estática: `site`.
+- Diretório de saída estática: `frontend`.
 - Funções serverless: diretório `api`.
 - Configuração de projeto: `vercel.json`.
 - Runtime Node.js declarado em `package.json`: versão 22 ou superior.
@@ -656,7 +676,7 @@ Verificar:
 Verificar:
 - Se o usuário está autenticado e aprovado.
 - Se a página está visível.
-- Se `site/presence.js` foi carregado.
+- Se `frontend/presence.js` foi carregado.
 - Se `POST /api/presence/heartbeat` responde com sucesso.
 - Se a coluna `sessions.last_seen_at` existe no banco.
 - Se a última atividade ocorreu dentro dos últimos 60 segundos.

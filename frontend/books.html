@@ -22,7 +22,11 @@
 <label>Páginas<input name="pages"></label>
 <label>Ordem no catálogo<input name="sortOrder" type="number" value="0"></label>
 <label class="wide">Descrição<textarea name="description"></textarea></label>
-<label class="wide">URL HTTPS da capa<input name="coverUrl" type="url" placeholder="https://..."></label>
+<label class="wide">Enviar capa para o GitHub
+<input name="coverFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif">
+<small>Formatos: JPG, PNG, WEBP ou GIF. Limite: 2,5 MB. A imagem será salva no repositório.</small>
+</label>
+<label class="wide">URL externa da capa (opcional)<input name="coverUrl" type="url" placeholder="https://..."></label>
 <label class="wide">URL HTTPS do PDF/arquivo<input name="downloadUrl" type="url" placeholder="https://..."></label>
 <label><span>Visível no catálogo</span><select name="published"><option value="true">Sim</option><option value="false">Não</option></select></label>
 <div class="wide admin-actions"><button class="primary" type="submit">Salvar livro</button><button class="secondary" id="clear" type="button">Limpar formulário</button></div>
