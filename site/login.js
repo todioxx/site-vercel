@@ -1,12 +1,12 @@
 import { api } from '/api-client.js';
 const $ = selector => document.querySelector(selector);
-const loginForm = $('#loginForm'), signupForm = $('#signupForm'), approval = $('#approval');
-const panels = [loginForm, signupForm, approval];
-const captions = { loginForm:['Entrar','Entre com uma conta aprovada para acessar o catálogo.'], signupForm:['Solicitar acesso','Preencha seus dados. O administrador vai revisar seu pedido.'], approval:['Aguarde a aprovação','Seu cadastro foi recebido. Aguarde a aprovação do administrador.'] };
+const loginForm = $('#loginForm'), signupForm = $('#signupForm'), approval = $('#approval'), rejected = $('#rejected');
+const panels = [loginForm, signupForm, approval, rejected];
+const captions = { loginForm:['Entrar','Entre com uma conta aprovada para acessar o catálogo.'], signupForm:['Solicitar acesso','Preencha seus dados. O administrador vai revisar seu pedido.'], approval:['Aguarde a aprovação','Seu cadastro foi recebido. Aguarde a aprovação do administrador.'], rejected:['Acesso não aprovado','Sua solicitação de acesso foi rejeitada. Entre em contato com o administrador.'] };
 function destination(){const target=new URLSearchParams(location.search).get('returnTo');if(!target)return '/';try{const url=new URL(target,location.origin);if(url.origin!==location.origin||url.pathname.startsWith('/login'))return '/';return url.pathname+url.search+url.hash;}catch{return '/';}}
 function showOnly(id,focus=true){panels.forEach(panel=>{panel.hidden=panel.id!==id;});const [title,lead]=captions[id];$('#authTitle').textContent=title;$('#authLead').textContent=lead;$('#authLead').hidden=!lead;if(focus)$('#authTitle').focus();}
 function error(form,message){form.querySelector('.err').textContent=message;}
-function showAuthResult(result,form){if(result.state==='SUCCESS'){location.replace(destination());return;}if(result.state==='OWNER_APPROVAL_REQUIRED'){form.reset();showOnly('approval');return;}error(form,result.message||'Não foi possível continuar. Confira seus dados e tente novamente.');}
+function showAuthResult(result,form){if(result.state==='SUCCESS'){location.replace(destination());return;}if(result.state==='OWNER_APPROVAL_REQUIRED'){form.reset();showOnly('approval');return;}if(result.state==='ACCESS_REJECTED'){showOnly('rejected');return;}error(form,result.message||'Não foi possível continuar. Confira seus dados e tente novamente.');}
 async function submit(form,endpoint,payload){const button=form.querySelector('button[type=submit]');if(button.disabled||!form.reportValidity())return;error(form,'');button.disabled=true;try{const result=await api(endpoint,{method:'POST',body:payload(form.elements)});showAuthResult(result,form);}catch(e){error(form,e.message||'Não foi possível concluir. Tente novamente.');}finally{button.disabled=false;}}
 document.querySelectorAll('[data-go]').forEach(button=>button.addEventListener('click',()=>showOnly(button.dataset.go)));
 loginForm.addEventListener('submit',event=>{event.preventDefault();void submit(loginForm,'/api/auth/login',f=>({username:f.username.value.trim(),password:f.password.value}));});
