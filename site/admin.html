@@ -25,13 +25,40 @@
 .admin-top p{color:#aaa8b2;font-size:12px}
 .admin-top a{color:#d5d3de;text-decoration:none;font-size:12px}
 .admin-top a:hover{color:#fff}
-.admin-content{padding:42px 4px}
-.admin-content .eyebrow{color:#aaa8b2;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
-.admin-content h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.045em;margin:9px 0 12px}
-.admin-content>p{max-width:600px;color:#aaa8b2;line-height:1.75;font-size:14px}
-.admin-hint{margin-top:32px;padding:17px 18px;border:1px solid #ffffff1c;border-radius:13px;background:#ffffff06;color:#aaa8b2;font-size:12px;line-height:1.7;max-width:620px}
-.admin-hint strong{color:#f2f1f5}
+.dashboard{padding:28px 4px 36px}
+.dashboard-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:16px;margin-bottom:23px}
+.dashboard-eyebrow{color:#aaa8b2;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.dashboard h1{font-size:clamp(26px,3vw,34px);letter-spacing:-.045em;margin:7px 0 5px}
+.dashboard-subtitle{color:#aaa8b2;font-size:13px;line-height:1.6}
+.dashboard-refresh{border:1px solid #ffffff20;background:#ffffff08;color:#e9e7ee;border-radius:10px;padding:9px 12px;font:700 11px Manrope,sans-serif;cursor:pointer}
+.dashboard-refresh:hover{background:#ffffff14}
+.stats-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:14px}
+.stat-card,.chart-card{border:1px solid #ffffff1c;background:#ffffff08;border-radius:15px;padding:19px}
+.stat-label{color:#aaa8b2;font-size:12px;font-weight:700}
+.stat-value{font-size:34px;font-weight:800;letter-spacing:-.05em;margin:9px 0 3px;font-variant-numeric:tabular-nums}
+.stat-note{color:#8e8b98;font-size:11px}
+.chart-card h2{font-size:15px;margin:0 0 5px;letter-spacing:-.02em}
+.chart-description{color:#96939f;font-size:11px;margin-bottom:21px}
+.chart-layout{display:grid;grid-template-columns:minmax(150px,.8fr) minmax(0,1.2fr);align-items:center;gap:24px}
+.donut{width:min(190px,100%);aspect-ratio:1;border-radius:50%;margin:auto;position:relative;background:conic-gradient(#777 0deg 360deg)}
+.donut:after{content:"";position:absolute;inset:24%;border-radius:50%;background:#242329;border:1px solid #ffffff12}
+.donut-center{position:absolute;inset:0;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.donut-center strong{font-size:26px;font-weight:800;font-variant-numeric:tabular-nums}
+.donut-center span{font-size:10px;color:#aaa8b2}
+.legend{display:flex;flex-direction:column;gap:12px;min-width:0}
+.legend-item{display:grid;grid-template-columns:9px minmax(0,1fr) auto;align-items:center;gap:9px;font-size:11px}
+.legend-dot{width:9px;height:9px;border-radius:3px}
+.legend-name{color:#d5d2dc;overflow-wrap:anywhere}
+.legend-value{color:#fff;font-weight:800;font-variant-numeric:tabular-nums}
+.genre-list{display:flex;flex-direction:column;gap:15px}
+.genre-row{display:grid;grid-template-columns:minmax(90px,145px) minmax(50px,1fr) 34px;align-items:center;gap:12px}
+.genre-name{font-size:11px;color:#d5d2dc;overflow-wrap:anywhere}
+.genre-track{height:9px;background:#ffffff12;border-radius:20px;overflow:hidden}
+.genre-fill{height:100%;border-radius:20px;min-width:2px}
+.genre-count{text-align:right;font-size:11px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}
+.empty-chart{color:#96939f;font-size:12px;padding:18px 0}
 #notice{margin-top:14px;color:#ffaaaa;min-height:1.2em;font-size:12px}
+@media(max-width:900px){.chart-layout{grid-template-columns:1fr;gap:22px}.donut{width:160px}.legend{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:720px){
  .admin-shell{width:min(100% - 24px,600px);margin:12px auto;min-height:calc(100vh - 24px);grid-template-columns:1fr;gap:12px}
  .admin-sidebar{padding:14px 12px;gap:14px}
@@ -41,8 +68,14 @@
  .admin-nav a{padding:10px 8px;font-size:12px}
  .admin-sidebar-bottom{margin-top:0;padding:10px 7px 0}
  .admin-main{padding:4px 5px}
- .admin-content{padding:30px 4px}
+ .dashboard{padding:25px 2px}
+ .dashboard-heading{align-items:flex-start}
+ .stats-grid{gap:9px}
+ .stat-card,.chart-card{padding:15px}
+ .stat-value{font-size:29px}
+ .genre-row{grid-template-columns:minmax(75px,110px) minmax(35px,1fr) 25px;gap:8px}
 }
+@media(max-width:420px){.stats-grid{grid-template-columns:1fr}.dashboard-refresh{padding:8px}.legend{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.admin-nav a{transition:none}}
 </style>
 </head>
@@ -58,12 +91,17 @@
   <div class="admin-sidebar-bottom"><a href="/">← Voltar ao site</a></div>
 </aside>
 <section class="admin-main">
-  <header class="admin-top"><div><strong>Administração</strong><p>Gerencie as áreas da plataforma Todiox.</p></div><a href="/">Ir para o site ↗</a></header>
-  <div class="admin-content">
-    <div class="eyebrow">Painel de controle</div>
-    <h1>Bem-vindo à administração</h1>
-    <p>Selecione uma opção na barra lateral para acessar o gerenciamento de membros ou organizar o catálogo de livros.</p>
-    <div class="admin-hint"><strong>Dica:</strong> use o menu à esquerda para navegar entre as ferramentas administrativas. As páginas de gerenciamento mantêm seus próprios controles e funcionalidades.</div>
+  <header class="admin-top"><div><strong>Administração</strong><p>Visão geral da plataforma Todiox.</p></div><a href="/">Ir para o site ↗</a></header>
+  <div class="dashboard">
+    <div class="dashboard-heading"><div><div class="dashboard-eyebrow">Painel de controle</div><h1>Visão geral</h1><p class="dashboard-subtitle">Acompanhe os números do catálogo e da comunidade.</p></div><button class="dashboard-refresh" id="refresh-stats" type="button">↻ Atualizar dados</button></div>
+    <div class="stats-grid">
+      <article class="stat-card"><div class="stat-label">Livros cadastrados</div><div class="stat-value" id="total-books">—</div><div class="stat-note">Total de livros no catálogo</div></article>
+      <article class="stat-card"><div class="stat-label">Usuários cadastrados</div><div class="stat-value" id="total-users">—</div><div class="stat-note">Membros e administradores</div></article>
+    </div>
+    <div class="stats-grid">
+      <article class="chart-card"><h2>Livros por gênero</h2><div class="chart-description">Distribuição de todos os livros cadastrados.</div><div id="genre-chart" class="genre-list"><div class="empty-chart">Carregando dados…</div></div></article>
+      <article class="chart-card"><h2>Perfil dos usuários</h2><div class="chart-description">Quantidade por nível de acesso.</div><div class="chart-layout"><div class="donut" id="users-donut"><div class="donut-center"><strong id="users-donut-total">—</strong><span>usuários</span></div></div><div class="legend" id="users-legend"><div class="empty-chart">Carregando dados…</div></div></div></article>
+    </div>
     <p id="notice" role="status" aria-live="polite"></p>
   </div>
 </section>
