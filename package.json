@@ -1,0 +1,21 @@
+{
+  "name": "todiox-vercel",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vercel dev",
+    "check": "node --check api-client.js"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.2",
+    "bcryptjs": "^3.0.2",
+    "resend": "^4.8.0",
+    "csv-parse": "^5.6.0"
+  },
+  "devDependencies": {
+    "vercel": "^41.7.8"
+  },
+  "engines": {
+    "node": ">=22"
+  }
+}

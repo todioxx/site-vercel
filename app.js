@@ -1,0 +1,367 @@
+import { api } from '/api-client.js';
+const hues = { 'romance': 330, 'ficcao-cientifica': 150, 'fantasia': 265, 'misterio': 205, 'classicos-brasileiros': 40 };
+const MOSTRAR_FAVORITOS = true; // se mudar para false, desabilita os favoritos (coração e Minha lista)
+const MOSTRAR_RECENTES = true; // se mudar para falso, desabilita categoria adicionados recentemente
+
+const $ = s => document.querySelector(s);
+const rows = $('#rows'), modal = $('#modal'), empty = $('#empty');
+const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+let current, moved = false, pdfUrl, closing, drag = null;
+const favs = new Map(); // id do livro -> id do registro na coleção Favoritos
+const busy = new Set();
+let allBooks = [];
+
+function add(tag, cls, text, parent) {
+  const el = document.createElement(tag);
+  el.className = cls;
+  el.textContent = text;
+  parent.append(el);
+  return el;
+}
+
+function imageUrl(v) {
+  if (!v) return '';
+  if (typeof v === 'object') v = v.url || v.id || '';
+  const m = v.match(/^wix:image:\/\/v1\/([^\/#]+)/);
+  if (m) return 'https://static.wixstatic.com/media/' + m[1];
+  if (/^https:\/\//.test(v)) return v;
+  return v ? 'https://static.wixstatic.com/media/' + v : '';
+}
+
+// Normaliza a URL da capa sem quebrar a página caso ela venha malformada (ex.: um % solto).
+function safeCssUrl(u) {
+  try { return encodeURI(decodeURI(u)); } catch { /* tenta sem decodificar */ }
+  try { return encodeURI(u); } catch { return ''; }
+}
+
+function paintCover(el, book) {
+  if (!book.cover) return;
+  const url = safeCssUrl(book.cover);
+  if (!url) return;
+  el.style.background = 'linear-gradient(180deg,transparent 40%,#000d),url("' + url + '") center/cover';
+}
+
+function select(card, book) {
+  document.querySelector('.card.active')?.classList.remove('active');
+  card.classList.add('active');
+  current = book;
+  $('#hGenre').textContent = book.genre;
+  $('#hTitle').textContent = book.title;
+  $('#hAuthor').textContent = book.author;
+  $('#hDesc').textContent = book.desc;
+  document.documentElement.style.setProperty('--tint', book.hue);
+}
+
+function samplePdf(book) {
+  const lines = ['PDF de exemplo (nao contem o texto do livro)', '', book.title, book.author,
+    'Primeira publicacao: ' + (book.year || 'Nao informada'), ''];
+  let line = '';
+  book.desc.split(' ').forEach(w => {
+    if ((line + w).length > 60) { lines.push(line.trim()); line = ''; }
+    line += w + ' ';
+  });
+  lines.push(line.trim());
+  const esc = s => s.replace(/\s+/g, ' ').replace(/[\\()]/g, '\\$&');
+  const stream = 'BT /F1 14 Tf 22 TL 60 780 Td ' + lines.map(l => '(' + esc(l) + ') Tj T*').join(' ') + ' ET';
+  const objs = [
+    '<< /Type /Catalog /Pages 2 0 R >>',
+    '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>',
+    '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>',
+    '<< /Length ' + stream.length + ' >>\nstream\n' + stream + '\nendstream'
+  ];
+  let pdf = '%PDF-1.4\n';
+  const offsets = objs.map((o, i) => {
+    const at = pdf.length;
+    pdf += (i + 1) + ' 0 obj\n' + o + '\nendobj\n';
+    return at;
+  });
+  const xref = pdf.length;
+  pdf += 'xref\n0 6\n0000000000 65535 f \n' + offsets.map(n => String(n).padStart(10, '0') + ' 00000 n \n').join('');
+  pdf += 'trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n' + xref + '\n%%EOF';
+  return new Blob([Uint8Array.from(pdf, c => c.charCodeAt(0) & 255)], { type: 'application/pdf' });
+}
+
+async function download(url, name) {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) throw new Error(res.status);
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(await res.blob());
+    a.download = name;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  } catch {
+    location.href = url;
+  }
+}
+
+function open(book) {
+  if (!book) return;
+  clearTimeout(closing);
+  modal.classList.remove('closing');
+  const body = $('#modalBody');
+  body.innerHTML = '';
+  const cover = add('div', 'm-cover', '', body);
+  cover.style.setProperty('--h', book.hue);
+  paintCover(cover, book);
+  add('p', '', book.genre, body);
+  add('h3', '', book.title, body);
+  add('p', '', book.author, body);
+  add('p', '', book.desc, body);
+  const info = add('dl', 'm-info', '', body);
+  const item = (k, v) => {
+    const box = add('div', '', '', info);
+    add('dt', '', k, box);
+    add('dd', '', v, box);
+  };
+  const type = book.file ? (book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '') : 'pdf';
+  item('Primeira publicação', String(book.year || 'Não informada'));
+  item('Tipo de arquivo', type ? type.toUpperCase() : 'Link externo');
+  item('Páginas', book.pages || 'Não informado');
+  if (MOSTRAR_FAVORITOS) {
+    const fav = add('button', 'm-fav', '', body);
+    fav.type = 'button';
+    fav.dataset.fav = book.id;
+    fav.onclick = () => toggleFav(book);
+  }
+  const link = add('a', 'm-download', !book.file ? '↓ Baixar PDF de exemplo' : type ? '↓ Baixar ' + type.toUpperCase() : '↓ Baixar arquivo', body);
+  const name = (book.file && linkName(book.file)) || slug(book.title) + (book.file ? (type ? '.' + type : '') : '-exemplo.pdf');
+  if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+  pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
+  link.href = book.file || pdfUrl;
+  link.download = name;
+  if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
+  else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
+  paintHearts();
+  if (!modal.open) modal.showModal();
+}
+
+function shut() {
+  modal.classList.add('closing');
+  closing = setTimeout(() => { modal.close(); modal.classList.remove('closing'); }, 220);
+}
+
+function manualLink(v) {
+  const url = String(v || '').trim();
+  return /^https?:\/\//i.test(url) ? url : '';
+}
+
+// Em links externos, mantém o nome original do arquivo. Arquivos enviados à Wix têm nome técnico, então usam o título.
+function linkName(url) {
+  if (url.includes('.usrfiles.com/')) return '';
+  const last = url.split(/[?#]/)[0].split('/').pop();
+  if (!/\.(pdf|epub|mobi|zip|docx)$/i.test(last)) return '';
+  try { return decodeURIComponent(last); } catch { return last; }
+}
+
+function buildRow(genre, books, navLabel) {
+  const section = document.createElement('section');
+  section.className = 'row';
+  section.id = 'g-' + slug(genre);
+  section.innerHTML = '<div class="head"><h2></h2><div class="actions"><button class="pill arrow" data-dir="-1" aria-label="Anterior">‹</button><button class="pill arrow" data-dir="1" aria-label="Próximo">›</button><button class="pill all-btn">Ver todos</button></div></div><div class="track"></div>';
+  section.querySelector('h2').textContent = genre;
+  const track = section.querySelector('.track');
+
+  books.forEach(book => {
+    const card = document.createElement('button');
+    card.className = 'card';
+    card.style.setProperty('--h', book.hue);
+    paintCover(card, book);
+    add('b', '', book.title, card);
+    add('span', '', book.author, card);
+    if (MOSTRAR_FAVORITOS) {
+      const heart = add('span', 'heart', '♡', card);
+      heart.dataset.fav = book.id;
+      heart.setAttribute('role', 'button');
+      heart.setAttribute('aria-label', 'Favoritar');
+      heart.onclick = e => { e.stopPropagation(); toggleFav(book); };
+    }
+    card.dataset.q = slug(book.title + ' ' + book.author);
+    card.onfocus = () => select(card, book);
+    card.onpointerenter = e => { if (e.pointerType === 'mouse') select(card, book); };
+    card.onclick = () => { if (!moved) { select(card, book); open(book); } };
+    track.append(card);
+    if (!current) select(card, book);
+  });
+
+  section.querySelectorAll('.arrow').forEach(b => b.onclick = () =>
+    track.scrollBy({ left: b.dataset.dir * track.clientWidth * .75, behavior: 'smooth' }));
+
+  const all = section.querySelector('.all-btn');
+  all.onclick = () => {
+    const on = track.classList.toggle('all');
+    all.textContent = on ? 'Recolher' : 'Ver todos';
+    section.querySelectorAll('.arrow').forEach(b => b.hidden = on);
+  };
+
+  track.onpointerdown = e => {
+    moved = false;
+    if (e.pointerType !== 'mouse' || track.classList.contains('all')) return;
+    drag = { track, startX: e.clientX, startScroll: track.scrollLeft };
+  };
+
+  rows.append(section);
+  const link = add('a', '', navLabel || genre, $('#nav'));
+  link.href = '#' + section.id;
+}
+
+// Arraste das linhas com o mouse: os listeners ficam no window, registrados uma única vez.
+// Cada linha só informa qual trilha está sendo arrastada (variável `drag`).
+window.addEventListener('pointermove', e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.startX;
+  if (Math.abs(dx) > 6) { moved = true; drag.track.classList.add('drag'); }
+  if (moved) drag.track.scrollLeft = drag.startScroll - dx;
+});
+window.addEventListener('pointerup', () => {
+  drag?.track.classList.remove('drag');
+  drag = null;
+});
+
+async function loadFavs() {
+  const data = await api('/api/favorites');
+  favs.clear();
+  (data.favorites || []).forEach(id => favs.set(id, id));
+}
+
+function paintHearts() {
+  document.querySelectorAll('[data-fav]').forEach(el => {
+    const on = favs.has(el.dataset.fav);
+    el.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on);
+    el.textContent = el.classList.contains('m-fav')
+      ? (on ? '♥ Na minha lista' : '♡ Adicionar à minha lista')
+      : (on ? '♥' : '♡');
+  });
+}
+
+async function toggleFav(book) {
+  if (busy.has(book.id)) return;
+  busy.add(book.id);
+  try {
+    const result = await api('/api/favorites', { method: 'POST', body: { bookId: book.id } });
+    if (result.isFavorite) favs.set(book.id, book.id);
+    else favs.delete(book.id);
+  } catch (err) {
+    console.error(err);
+  } finally {
+    busy.delete(book.id);
+    paintHearts();
+    renderMyList();
+  }
+}
+
+function renderMyList() {
+  if (!MOSTRAR_FAVORITOS) return;
+  $('#g-minha-lista')?.remove();
+  $('#nav a[href="#g-minha-lista"]')?.remove();
+  const list = allBooks.filter(b => favs.has(b.id));
+  if (!list.length) return;
+  buildRow('Minha lista', list, 'Minha lista');
+  rows.prepend($('#g-minha-lista'));
+  $('#nav').prepend($('#nav a[href="#g-minha-lista"]'));
+  paintHearts();
+  $('#search').dispatchEvent(new Event('input'));
+}
+
+async function load() {
+  $('#hTitle').textContent = 'Carregando…';
+  try {
+    const result = await api('/api/books');
+    const items = result.books || [];
+    if (MOSTRAR_FAVORITOS) await loadFavs();
+    const groups = new Map();
+    items.filter(d => d.title).forEach(d => {
+      const genre = (d.genre || 'Outros').trim();
+      if (!groups.has(genre)) groups.set(genre, []);
+      const key = slug(genre);
+      const base = hues[key] ?? [...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0);
+      const text = v => (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '';
+      const pages = text(d.pages);
+      groups.get(genre).push({
+        title: d.title, author: d.author || '', desc: d.description || '', year: d.year, genre, pages,
+        id: d.id, created: Date.parse(d.createdAt) || 0,
+        hue: (base + groups.get(genre).length * 23) % 360,
+        cover: imageUrl(d.coverUrl), file: manualLink(d.downloadUrl)
+      });
+    });
+    $('#hTitle').textContent = '';
+    const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);
+    if (MOSTRAR_RECENTES && recentes.length) buildRow('Adicionados recentemente', recentes, 'Recentes');
+    groups.forEach((books, genre) => buildRow(genre, books));
+    allBooks = [...groups.values()].flat();
+    renderMyList();
+    if (!groups.size) { empty.hidden = false; $('#hBtn').hidden = true; }
+  } catch (err) {
+    console.error(err);
+    $('#hTitle').textContent = '';
+    $('#hBtn').hidden = true;
+    empty.textContent = 'Não foi possível carregar os livros. Recarregue a página.';
+    empty.hidden = false;
+  }
+}
+
+document.addEventListener('keydown', e => {
+  if (!e.key.startsWith('Arrow') || modal.open || e.target.id === 'search') return;
+  const lines = [...document.querySelectorAll('.row:not([hidden])')]
+    .map(r => [...r.querySelectorAll('.card:not([hidden])')]);
+  if (!lines.length) return;
+  e.preventDefault();
+  let y = lines.findIndex(l => l.includes(document.activeElement));
+  let x = 0;
+  if (y < 0) y = 0;
+  else {
+    x = lines[y].indexOf(document.activeElement);
+    if (e.key === 'ArrowRight') x++;
+    if (e.key === 'ArrowLeft') x--;
+    if (e.key === 'ArrowDown') y++;
+    if (e.key === 'ArrowUp') y--;
+  }
+  y = Math.max(0, Math.min(y, lines.length - 1));
+  x = Math.max(0, Math.min(x, lines[y].length - 1));
+  const card = lines[y][x];
+  card.focus({ preventScroll: true });
+  card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
+});
+
+$('#search').oninput = e => {
+  const q = slug(e.target.value);
+  let total = 0;
+  document.querySelectorAll('.row').forEach(row => {
+    let n = 0;
+    row.querySelectorAll('.card').forEach(c => {
+      c.hidden = !c.dataset.q.includes(q);
+      if (!c.hidden) n++;
+    });
+    row.hidden = !n;
+    total += n;
+  });
+  empty.hidden = total > 0;
+};
+
+$('#hBtn').onclick = () => open(current);
+$('.close').onclick = shut;
+modal.addEventListener('cancel', e => { e.preventDefault(); shut(); });
+modal.onclick = e => { if (e.target === modal) shut(); };
+function renderSession(user) {
+  const el = $('#session');
+  el.textContent = '';
+  if (!user) return;
+  add('span', '', user.displayName || user.firstName || 'Minha conta', el);
+  const b = add('button', '', 'Sair', el);
+  b.type = 'button';
+  b.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } finally { location.replace('/login.html'); } };
+}
+
+async function start() {
+  try {
+    const { user } = await api('/api/me');
+    renderSession(user);
+    document.body.classList.add('ok');
+    load();
+  } catch {
+    location.replace('/login.html?returnTo=' + encodeURIComponent(location.pathname + location.search + location.hash));
+  }
+}
+start();

@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Todiox — catálogo de livros</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body class="gated">
+<div id="ambient"></div>
+<header class="top">
+  <a class="logo" href="#">Todiox</a>
+  <nav id="nav"></nav>
+  <input id="search" type="search" placeholder="Buscar livro ou autor" aria-label="Buscar livro ou autor">
+  <div id="session"></div>
+</header>
+<section class="hero" aria-live="polite">
+  <p id="hGenre"></p>
+  <h1 id="hTitle"></h1>
+  <p id="hAuthor"></p>
+  <p id="hDesc"></p>
+  <button id="hBtn" class="primary">Ver detalhes</button>
+</section>
+<main id="rows"></main>
+<p id="empty" hidden>Nenhum livro encontrado.</p>
+<dialog id="modal">
+  <button class="close" aria-label="Fechar">×</button>
+  <div id="modalBody"></div>
+</dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>
