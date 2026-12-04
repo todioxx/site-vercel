@@ -65,5 +65,4 @@ async function removeUser(user){
  try{await api('/api/admin/users',{method:'PATCH',body:{userId:user.id,action:'delete'}});say('Usuário excluído com sucesso.');await load();}
  catch(e){say(e.message);}
 }
-document.querySelector('#logout').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST'});}finally{location.replace('/login.html');}};
 load();
