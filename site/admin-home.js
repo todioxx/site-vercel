@@ -60,3 +60,59 @@ async function loadDashboard(){
 }
 $('#refresh-stats').addEventListener('click',loadDashboard);
 await loadDashboard();
+
+const presenceOverlay=$('#presence-overlay');
+const presenceList=$('#presence-list');
+let presencePoller=null,lastPresenceFocus=null;
+const presenceTimeAgo=value=>{
+  if(!value)return 'Nunca esteve online nesta sessão de presença';
+  const seconds=Math.max(0,Math.floor((Date.now()-new Date(value).getTime())/1000));
+  if(seconds<60)return 'Ativo agora';
+  if(seconds<3600)return 'Visto há '+Math.floor(seconds/60)+' min';
+  if(seconds<86400)return 'Visto há '+Math.floor(seconds/3600)+' h';
+  return 'Última atividade: '+new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'}).format(new Date(value));
+};
+function presenceText(parent,tag,value,className=''){
+  const node=document.createElement(tag);node.textContent=value;if(className)node.className=className;parent.append(node);return node;
+}
+function presenceBadge(user){
+  const badge=presenceText(document.createElement('span'),'span',user.online?'Online':'Offline','presence-state'+(user.online?'':' offline'));
+  const dot=document.createElement('i');dot.className='presence-dot';badge.prepend(dot);return badge;
+}
+async function refreshPresence(){
+  try{
+    const data=await api('/api/admin/presence');
+    const users=data.users||[];
+    $('#presence-online-total').textContent=Number(data.onlineCount||0)+' online';
+    $('#presence-total').textContent=users.length+' usuários';
+    presenceList.replaceChildren();
+    if(!users.length){presenceText(presenceList,'div','Nenhum usuário aprovado encontrado.','presence-empty');return;}
+    users.forEach(user=>{
+      const row=document.createElement('div');row.className='presence-user';
+      const info=document.createElement('div');
+      presenceText(info,'strong',user.username||'Usuário');
+      presenceText(info,'small',(user.role==='admin'?'Administrador':'Membro')+' · '+presenceTimeAgo(user.lastSeenAt));
+      row.append(info,presenceBadge(user));presenceList.append(row);
+    });
+  }catch(error){
+    presenceList.replaceChildren();
+    presenceText(presenceList,'div',error.message||'Não foi possível carregar a presença.','presence-empty');
+  }
+}
+function openPresence(){
+  lastPresenceFocus=document.activeElement;
+  presenceOverlay.classList.add('open');presenceOverlay.setAttribute('aria-hidden','false');
+  document.body.style.overflow='hidden';
+  refreshPresence();
+  $('#presence-close').focus();
+  if(!presencePoller)presencePoller=setInterval(()=>{if(document.visibilityState==='visible')refreshPresence();},10000);
+}
+function closePresence(){
+  presenceOverlay.classList.remove('open');presenceOverlay.setAttribute('aria-hidden','true');
+  document.body.style.overflow='';
+  lastPresenceFocus?.focus?.();
+}
+$('#open-presence').addEventListener('click',openPresence);
+$('#presence-close').addEventListener('click',closePresence);
+presenceOverlay.addEventListener('click',event=>{if(event.target===presenceOverlay)closePresence();});
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&presenceOverlay.classList.contains('open'))closePresence();});
