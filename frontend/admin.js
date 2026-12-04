@@ -13,7 +13,9 @@ async function uploadPdfDirect(file){
   say('Preparando autorização segura para o GitHub…');
   const authorization=await api('/api/admin/github-upload-token',{method:'POST'});
   const contentBase64=await fileToBase64(file);
-  const original=file.name.replace(/\\.[^.]+$/,'').normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'livro';
+  const dot=file.name.lastIndexOf('.');
+  const baseName=dot>0?file.name.slice(0,dot):file.name;
+  const original=baseName.replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'livro';
   const filename=crypto.randomUUID()+'-'+original+'.pdf';
   const path='PDFs/'+filename;
   say('Enviando PDF diretamente ao GitHub…');
