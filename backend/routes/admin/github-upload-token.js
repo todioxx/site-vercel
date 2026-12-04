@@ -1,0 +1,75 @@
+import { createSign } from 'node:crypto';
+import { currentUser } from '../../lib/auth.js';
+import { json, method } from '../../lib/http.js';
+
+const REPOSITORY_ID = 1482793226; // todioxx/livros
+
+function base64url(value) {
+  return Buffer.from(value).toString('base64url');
+}
+
+function createAppJwt(appId, privateKey) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = base64url(JSON.stringify({ iat: now - 30, exp: now + 8 * 60, iss: appId }));
+  const unsigned = header + '.' + payload;
+  const signer = createSign('RSA-SHA256');
+  signer.update(unsigned);
+  signer.end();
+  return unsigned + '.' + signer.sign(privateKey, 'base64url');
+}
+
+export default async function handler(req, res) {
+  if (!method(req, res, ['POST'])) return;
+  try {
+    const user = await currentUser(req);
+    if (!user || user.role !== 'admin') {
+      return json(res, 403, { message: 'Acesso restrito ao administrador.' });
+    }
+
+    const appId = process.env.GITHUB_APP_ID;
+    const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
+    const privateKey = (process.env.GITHUB_APP_PRIVATE_KEY || '').replace(/\\n/g, '\n');
+    if (!appId || !installationId || !privateKey) {
+      return json(res, 503, {
+        message: 'O envio direto ainda não está configurado. Faltam as credenciais do GitHub App nas variáveis da Vercel.'
+      });
+    }
+
+    const jwt = createAppJwt(appId, privateKey);
+    const response = await fetch(
+      'https://api.github.com/app/installations/' + encodeURIComponent(installationId) + '/access_tokens',
+      {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + jwt,
+          Accept: 'application/vnd.github+json',
+          'X-GitHub-Api-Version': '2022-11-28',
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          repository_ids: [REPOSITORY_ID],
+          permissions: { contents: 'write' }
+        })
+      }
+    );
+
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok || !data.token) {
+      console.error('GitHub App token creation failed:', response.status, data.message || 'API error');
+      return json(res, 502, {
+        message: 'Não foi possível obter autorização temporária do GitHub. Confira a instalação e as permissões do GitHub App.'
+      });
+    }
+
+    res.setHeader('Cache-Control', 'no-store, private');
+    return json(res, 200, {
+      token: data.token,
+      expiresAt: data.expires_at,
+      repository: 'todioxx/livros'
+    });
+  } catch (error) {
+    console.error('GitHub upload authorization error:', error);
+    return json(res, 500, { message: 'Não foi possível preparar o envio direto ao GitHub.' });
+  }
+}
