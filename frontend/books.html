@@ -19,7 +19,7 @@
 <label>Autor<input name="author" required maxlength="300"></label>
 <label>Categoria / gênero<input name="genre" value="Outros" required></label>
 <label>Ano<input name="year"></label>
-<label>Páginas<input name="pages"></label>
+<label>Páginas<input name="pages" type="number" min="1" step="1" inputmode="numeric"><small id="pdf-page-status" role="status" aria-live="polite">A quantidade será preenchida automaticamente ao selecionar um PDF.</small></label>
 <label>Ordem no catálogo<input name="sortOrder" type="number" value="0"></label>
 <label class="wide">Descrição<textarea name="description"></textarea></label>
 <label class="wide">Enviar capa para o GitHub
