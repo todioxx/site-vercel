@@ -14,7 +14,6 @@ async function load(){
   for(const user of users){
    const card=document.createElement('article');card.className='user-card';
    addText(card,'h3',[user.firstName,user.lastName].filter(Boolean).join(' ')||'Sem nome informado');
-   addText(card,'p',user.email);
    addText(card,'p','Cadastro: '+date(user.createdAt));
    addText(card,'div',user.status==='pending_approval'?'Aguardando aprovação':'Acesso rejeitado','user-status');
    const actions=document.createElement('div');actions.className='user-actions';
@@ -29,21 +28,37 @@ async function load(){
    addText(card,'h3',[user.firstName,user.lastName].filter(Boolean).join(' ')||'Nome não informado');
    addText(card,'p','Nome: '+(user.firstName||'—'));
    addText(card,'p','Sobrenome: '+(user.lastName||'—'));
-   addText(card,'p','E-mail: '+user.email);
    addText(card,'p','Criado em: '+date(user.createdAt));
-   const role=user.role==='admin'?'Administrador':'Membro';
-   const status=user.status==='approved'?'Ativo':user.status==='pending_approval'?'Aguardando aprovação':user.status==='pending_email'?'Aguardando confirmação de e-mail':user.status==='rejected'?'Rejeitado':user.status;
+   const isAdmin=user.role==='admin';
    const info=document.createElement('div');info.className='member-meta';
-   const roleBadge=addText(info,'span',role,'role-badge '+(user.role==='admin'?'is-admin':'is-member'));
-   addText(info,'span','Status da conta: '+status,'account-status');
-   card.append(info);membersList.append(card);
+   addText(info,'span',isAdmin?'Administrador':'Membro','role-badge '+(isAdmin?'is-admin':'is-member'));
+   const actions=document.createElement('div');actions.className='user-actions';
+   const roleButton=document.createElement('button');
+   roleButton.className=isAdmin?'role-demote':'role-promote';
+   roleButton.textContent=isAdmin?'Tornar membro':'Tornar admin';
+   roleButton.onclick=()=>toggleRole(user,isAdmin);
+   const deleteButton=document.createElement('button');deleteButton.className='reject';deleteButton.textContent='Deletar usuário';deleteButton.onclick=()=>removeUser(user);
+   actions.append(roleButton,deleteButton);
+   card.append(info,actions);membersList.append(card);
   }
  }catch(e){requestsList.textContent='';membersList.textContent='';say(e.message);if(e.message.toLowerCase().includes('administrador'))location.replace('/');}
 }
 async function change(user,status){
  const action=status==='approved'?'aprovar':'rejeitar';
- if(!confirm('Deseja '+action+' o acesso de '+user.email+'?'))return;
+ if(!confirm('Deseja '+action+' esta solicitação?'))return;
  try{await api('/api/admin/users',{method:'PATCH',body:{userId:user.id,status}});say(status==='approved'?'Usuário aprovado com sucesso.':'Usuário rejeitado.');await load();}
+ catch(e){say(e.message);}
+}
+async function toggleRole(user,isAdmin){
+ const action=isAdmin?'rebaixar para membro':'promover a administrador';
+ if(!confirm('Deseja '+action+' este usuário?'))return;
+ try{await api('/api/admin/users',{method:'PATCH',body:{userId:user.id,action:'toggle-role'}});say(isAdmin?'Usuário agora é membro.':'Usuário agora é administrador.');await load();}
+ catch(e){say(e.message);}
+}
+async function removeUser(user){
+ const name=[user.firstName,user.lastName].filter(Boolean).join(' ')||'este usuário';
+ if(!confirm('Tem certeza que deseja excluir '+name+'? Esta ação apaga a conta e seus favoritos e sessões, e não pode ser desfeita.'))return;
+ try{await api('/api/admin/users',{method:'PATCH',body:{userId:user.id,action:'delete'}});say('Usuário excluído com sucesso.');await load();}
  catch(e){say(e.message);}
 }
 document.querySelector('#logout').onclick=async()=>{try{await api('/api/auth/logout',{method:'POST'});}finally{location.replace('/login.html');}};
