@@ -5,8 +5,8 @@ function reset(){form.reset();form.elements.id.value='';form.elements.genre.valu
 function edit(book){for(const key of ['id','title','author','genre','year','pages','sortOrder','description','coverUrl','downloadUrl'])form.elements[key].value=book[key]??'';form.elements.published.value=String(book.published!==false);form.scrollIntoView({behavior:'smooth'});}
 function fileToBase64(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));reader.readAsDataURL(file);});}
 async function uploadPdfDirect(file){
-  const maxBytes=90*1024*1024;
-  if(file.size>maxBytes)throw new Error('O PDF deve ter no máximo 90 MB por envio.');
+  const maxBytes=70*1024*1024;
+  if(file.size>maxBytes)throw new Error('O PDF deve ter no máximo 70 MB por envio.');
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
   const signature=new Uint8Array(await file.slice(0,5).arrayBuffer());
   if(String.fromCharCode(...signature)!=='%PDF-')throw new Error('O arquivo selecionado não parece ser um PDF válido.');
