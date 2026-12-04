@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
 import { json, method, readBody } from '../../lib/http.js';
@@ -43,7 +44,7 @@ export default async function handler(req, res) {
     if (!validUrl(b.coverUrl) || !validUrl(b.downloadUrl)) return json(res, 400, { message: 'Use links HTTPS para capa e arquivo.' });
 
     if (req.method === 'POST') {
-      const id = b.id || crypto.randomUUID();
+      const id = b.id || randomUUID();
       await sql`INSERT INTO books (id,title,author,description,year,genre,pages,cover_url,download_url,sort_order,published)
         VALUES (${id},${b.title},${b.author},${b.description},${b.year},${b.genre},${b.pages},${b.coverUrl || null},${b.downloadUrl || null},${b.sortOrder},${b.published})`;
       return json(res, 201, { ok: true, id });
