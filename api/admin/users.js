@@ -10,19 +10,23 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='GET'){
       const users=await sql`SELECT id,username,status,role,created_at AS "createdAt" FROM users ORDER BY created_at DESC`;
-      const requests=users.filter(user=>['pending_approval','rejected'].includes(user.status));
+      const requests=users.filter(user=>user.status==='pending_approval');
       return json(res,200,{users:requests,allUsers:users,currentUserId:admin.id});
     }
     const b=await readBody(req);
     if(!b.userId) return json(res,400,{message:'Informe o usuário.'});
 
-    if(b.action==='delete'){
+    if(b.action==='delete'||b.status==='rejected'){
       if(String(b.userId)===String(admin.id)) return json(res,400,{message:'Você não pode excluir sua própria conta por esta tela.'});
-      const otherAdmins=await sql`SELECT COUNT(*)::int AS total FROM users WHERE role='admin' AND id<>${b.userId}`;
-      if(!otherAdmins[0]?.total) return json(res,400,{message:'Não é possível excluir o último administrador.'});
+      const target=await sql`SELECT id,role FROM users WHERE id=${b.userId} LIMIT 1`;
+      if(!target.length) return json(res,404,{message:'Usuário não encontrado.'});
+      if(target[0].role==='admin'){
+        const otherAdmins=await sql`SELECT COUNT(*)::int AS total FROM users WHERE role='admin' AND id<>${b.userId}`;
+        if(!otherAdmins[0]?.total) return json(res,400,{message:'Não é possível excluir o último administrador.'});
+      }
       const deleted=await sql`DELETE FROM users WHERE id=${b.userId} RETURNING id`;
       if(!deleted.length) return json(res,404,{message:'Usuário não encontrado.'});
-      return json(res,200,{ok:true});
+      return json(res,200,{ok:true,deleted:true});
     }
 
     if(b.action==='toggle-role'){
@@ -38,8 +42,8 @@ export default async function handler(req,res){
       return json(res,200,{ok:true,role:nextRole});
     }
 
-    if(!['approved','rejected'].includes(b.status)) return json(res,400,{message:'Ação inválida.'});
-    await sql`UPDATE users SET status=${b.status} WHERE id=${b.userId} AND status IN ('pending_approval','rejected')`;
+    if(b.status!=='approved') return json(res,400,{message:'Ação inválida.'});
+    await sql`UPDATE users SET status='approved' WHERE id=${b.userId} AND status='pending_approval'`;
     return json(res,200,{ok:true});
   } catch(e) {
     console.error(e);
