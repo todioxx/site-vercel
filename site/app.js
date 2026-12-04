@@ -349,6 +349,11 @@ function renderSession(user) {
   el.textContent = '';
   if (!user) return;
   add('span', '', user.displayName || user.firstName || 'Minha conta', el);
+  if (user.role === 'admin') {
+    const admin = add('a', 'admin-link', 'Administração', el);
+    admin.href = '/admin.html';
+    admin.setAttribute('aria-label', 'Abrir painel de administração');
+  }
   const b = add('button', '', 'Sair', el);
   b.type = 'button';
   b.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } finally { location.replace('/login.html'); } };
