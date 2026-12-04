@@ -348,7 +348,7 @@ function renderSession(user) {
   const el = $('#session');
   el.textContent = '';
   if (!user) return;
-  add('span', '', user.displayName || user.firstName || 'Minha conta', el);
+  add('span', '', user.displayName || user.username || 'Minha conta', el);
   if (user.role === 'admin') {
     const admin = add('a', 'admin-link', 'Administração', el);
     admin.href = '/admin.html';
