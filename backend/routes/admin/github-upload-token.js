@@ -1,4 +1,4 @@
-import { createSign } from 'node:crypto';
+import { createPrivateKey, createSign } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
 import { json, method } from '../../lib/http.js';
 
@@ -16,7 +16,9 @@ function createAppJwt(appId, privateKey) {
   const signer = createSign('RSA-SHA256');
   signer.update(unsigned);
   signer.end();
-  return unsigned + '.' + signer.sign(privateKey, 'base64url');
+  const keyType = privateKey.includes('-----BEGIN RSA PRIVATE KEY-----') ? 'pkcs1' : 'pkcs8';
+  const keyObject = createPrivateKey({ key: privateKey, format: 'pem', type: keyType });
+  return unsigned + '.' + signer.sign(keyObject, 'base64url');
 }
 
 export default async function handler(req, res) {
