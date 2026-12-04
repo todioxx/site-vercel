@@ -1,3 +1,4 @@
+import '/presence.js';
 import { api } from '/api-client.js';
 const hues = { 'romance': 330, 'ficcao-cientifica': 150, 'fantasia': 265, 'misterio': 205, 'classicos-brasileiros': 40 };
 const MOSTRAR_FAVORITOS = true; // se mudar para false, desabilita os favoritos (coração e Minha lista)
