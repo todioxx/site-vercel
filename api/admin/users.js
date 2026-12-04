@@ -14,7 +14,31 @@ export default async function handler(req,res){
       return json(res,200,{users:requests,allUsers:users});
     }
     const b=await readBody(req);
-    if(!['approved','rejected'].includes(b.status)||!b.userId) return json(res,400,{message:'Informe usuário e status válido.'});
+    if(!b.userId) return json(res,400,{message:'Informe o usuário.'});
+
+    if(b.action==='delete'){
+      if(String(b.userId)===String(admin.id)) return json(res,400,{message:'Você não pode excluir sua própria conta por esta tela.'});
+      const otherAdmins=await sql`SELECT COUNT(*)::int AS total FROM users WHERE role='admin' AND id<>${b.userId}`;
+      if(!otherAdmins[0]?.total) return json(res,400,{message:'Não é possível excluir o último administrador.'});
+      const deleted=await sql`DELETE FROM users WHERE id=${b.userId} RETURNING id`;
+      if(!deleted.length) return json(res,404,{message:'Usuário não encontrado.'});
+      return json(res,200,{ok:true});
+    }
+
+    if(b.action==='toggle-role'){
+      if(String(b.userId)===String(admin.id)) return json(res,400,{message:'Você não pode alterar seu próprio nível de acesso.'});
+      const target=await sql`SELECT id,role FROM users WHERE id=${b.userId} LIMIT 1`;
+      if(!target.length) return json(res,404,{message:'Usuário não encontrado.'});
+      const nextRole=target[0].role==='admin'?'member':'admin';
+      if(nextRole==='member'){
+        const otherAdmins=await sql`SELECT COUNT(*)::int AS total FROM users WHERE role='admin' AND id<>${b.userId}`;
+        if(!otherAdmins[0]?.total) return json(res,400,{message:'É necessário manter pelo menos um administrador.'});
+      }
+      await sql`UPDATE users SET role=${nextRole} WHERE id=${b.userId}`;
+      return json(res,200,{ok:true,role:nextRole});
+    }
+
+    if(!['approved','rejected'].includes(b.status)) return json(res,400,{message:'Ação inválida.'});
     await sql`UPDATE users SET status=${b.status} WHERE id=${b.userId} AND status IN ('pending_approval','rejected')`;
     return json(res,200,{ok:true});
   } catch(e) {
