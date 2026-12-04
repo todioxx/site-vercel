@@ -11,7 +11,7 @@ export default async function handler(req,res){
     if(req.method==='GET'){
       const users=await sql`SELECT id,email,first_name AS "firstName",last_name AS "lastName",status,role,created_at AS "createdAt" FROM users ORDER BY created_at DESC`;
       const requests=users.filter(user=>['pending_approval','rejected'].includes(user.status));
-      return json(res,200,{users:requests,allUsers:users});
+      return json(res,200,{users:requests,allUsers:users,currentUserId:admin.id});
     }
     const b=await readBody(req);
     if(!b.userId) return json(res,400,{message:'Informe o usuário.'});
