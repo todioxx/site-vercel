@@ -29,7 +29,12 @@ export default async function handler(req, res) {
 
     const appId = process.env.GITHUB_APP_ID;
     const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
-    const privateKey = (process.env.GITHUB_APP_PRIVATE_KEY || '').replace(/\\n/g, '\n');
+    const privateKey = (process.env.GITHUB_APP_PRIVATE_KEY || '')
+      .trim()
+      .replace(/^['\"]|['\"]$/g, '')
+      .replace(/\\r\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+      .replace(/\r\n/g, '\n');
     if (!appId || !installationId || !privateKey) {
       return json(res, 503, {
         message: 'O envio direto ainda não está configurado. Faltam as credenciais do GitHub App nas variáveis da Vercel.'
