@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Gerenciar usuários — Todiox</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.users-wrap{width:min(1050px,92vw);margin:48px auto}.users-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:28px}.users-actions{display:flex;gap:8px;flex-wrap:wrap}.secondary{padding:10px 14px;border:1px solid #ffffff40;border-radius:9px;background:transparent;color:inherit;text-decoration:none}.users-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px;margin-top:18px}.user-card{padding:20px;border:1px solid #ffffff22;border-radius:16px;background:#ffffff08}.user-card h3{font-size:17px;overflow-wrap:anywhere}.user-card p{font-size:13px;color:#aaa8b2;margin:7px 0;overflow-wrap:anywhere}.user-status{font-size:12px;color:#ddd;margin:14px 0}.user-actions{display:flex;gap:8px;flex-wrap:wrap}.user-actions button{padding:9px 13px;border-radius:9px;border:1px solid #ffffff40;background:transparent;color:inherit;font-weight:700}.user-actions .approve{background:#fff;color:#17171a;border-color:#fff}.user-actions .reject{color:#ffaaaa;border-color:#b66}#notice{min-height:1.3em;margin:12px 0;color:#ddd}.empty{padding:22px;border:1px dashed #ffffff30;border-radius:14px;color:#aaa8b2}@media(max-width:600px){.users-wrap{margin:28px auto}}
+</style>
+</head>
+<body>
+<main class="users-wrap">
+<header class="users-head"><div><a class="logo" href="/">Todiox</a><h1>Gerenciar usuários</h1><p class="lead">Aprove ou rejeite solicitações de acesso.</p></div><div class="users-actions"><a class="secondary" href="/admin.html">Voltar à administração</a><button id="logout" class="secondary">Sair da conta</button></div></header>
+<p id="notice" role="status" aria-live="polite"></p>
+<h2>Solicitações de acesso</h2><p class="lead">São exibidos usuários que já confirmaram o e-mail e aguardam aprovação, além de solicitações anteriormente rejeitadas.</p>
+<div id="users" class="users-list">Carregando usuários…</div>
+</main>
+<script type="module" src="/admin-users.js"></script>
+</body></html>
