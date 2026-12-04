@@ -31,9 +31,13 @@ const routes = new Map([
 ]);
 
 export default async function handler(req, res) {
-  const requestedPath = Array.isArray(req.query?.path)
+  const queryPath = Array.isArray(req.query?.path)
     ? req.query.path.join('/')
     : String(req.query?.path || '');
+  const urlPath = new URL(req.url || '/', 'http://localhost').pathname
+    .replace(/^\/api\/?/, '')
+    .replace(/\/$/, '');
+  const requestedPath = queryPath || urlPath;
   const route = routes.get(requestedPath);
 
   if (!route) return json(res, 404, { message: 'Rota da API não encontrada.' });
