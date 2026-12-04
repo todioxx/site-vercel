@@ -28,8 +28,9 @@ function showOnly(id, focus = true) {
 function error(form, message) { form.querySelector('.err').textContent = message; }
 function showAuthResult(result, form) {
   if (result.state === 'SUCCESS') { location.replace(destination()); return; }
-  if (result.state === 'EMAIL_VERIFICATION_REQUIRED') { form.reset(); showOnly('verifyForm'); return; }
+  if (result.state === 'EMAIL_VERIFICATION_REQUIRED') { sessionStorage.setItem('todiox_pending_email', form.elements.email.value.trim().toLowerCase()); form.reset(); showOnly('verifyForm'); return; }
   if (result.state === 'OWNER_APPROVAL_REQUIRED') { form.reset(); showOnly('approval'); return; }
+  if (result.state === 'EMAIL_VERIFICATION_REQUIRED') { sessionStorage.setItem('todiox_pending_email', form.elements.email.value.trim().toLowerCase()); showOnly('verifyForm'); return; }
   error(form, result.message || 'Não foi possível continuar. Confira seus dados e tente novamente.');
 }
 async function submit(form, endpoint, payload) {
@@ -43,7 +44,25 @@ async function submit(form, endpoint, payload) {
 document.querySelectorAll('[data-go]').forEach(button => button.addEventListener('click', () => showOnly(button.dataset.go)));
 loginForm.addEventListener('submit', event => { event.preventDefault(); void submit(loginForm, '/api/auth/login', f => ({ email: f.email.value.trim(), password: f.password.value })); });
 signupForm.addEventListener('submit', event => { event.preventDefault(); void submit(signupForm, '/api/auth/register', f => ({ email: f.email.value.trim(), password: f.password.value, firstName: f.firstName.value.trim(), lastName: f.lastName.value.trim() })); });
-verifyForm.addEventListener('submit', event => { event.preventDefault(); error(verifyForm, 'Confira seu e-mail e clique no link de confirmação enviado.'); });
+verifyForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const button = verifyForm.querySelector('button[type=submit]');
+  const email = sessionStorage.getItem('todiox_pending_email') || '';
+  if (!email) {
+    error(verifyForm, 'Volte à tela de cadastro e informe seu e-mail para solicitar outro link.');
+    return;
+  }
+  button.disabled = true;
+  error(verifyForm, '');
+  try {
+    const result = await api('/api/auth/resend-verification', { method: 'POST', body: { email } });
+    error(verifyForm, result.message || 'Se a conta precisar de confirmação, um novo link será enviado.');
+  } catch (e) {
+    error(verifyForm, e.message || 'Não foi possível reenviar. Tente novamente.');
+  } finally {
+    button.disabled = false;
+  }
+});
 showOnly('loginForm', false);
 if (new URLSearchParams(location.search).get('verified') === '1') showOnly('approval');
 api('/api/me').then(() => location.replace(destination())).catch(() => {});
