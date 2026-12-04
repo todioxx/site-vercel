@@ -6,17 +6,66 @@
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/styles.css">
 <style>
-.admin-wrap{width:min(1000px,92vw);margin:48px auto}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:38px}.admin-actions{display:flex;gap:8px;flex-wrap:wrap}.secondary{padding:10px 14px;border:1px solid #ffffff40;border-radius:9px;background:transparent;color:inherit;text-decoration:none}.admin-intro{margin-bottom:22px}.admin-intro p{color:#aaa8b2;margin-top:8px}.admin-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.admin-card{display:flex;flex-direction:column;align-items:flex-start;min-height:220px;padding:26px;border:1px solid #ffffff24;border-radius:20px;background:#ffffff08;color:inherit;text-decoration:none;transition:background .2s,border-color .2s,transform .2s}.admin-card:hover{background:#ffffff12;border-color:#ffffff60;transform:translateY(-3px)}.admin-card .symbol{font-size:25px;margin-bottom:22px}.admin-card h2{font-size:22px;margin-bottom:8px}.admin-card p{color:#aaa8b2;line-height:1.6}.admin-card .go{margin-top:auto;padding-top:20px;font-weight:800;font-size:13px}.count{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:24px;padding:0 7px;border-radius:99px;background:#ffffff18;font-size:12px;margin-left:7px}#notice{margin:16px 0;color:#ffaaaa;min-height:1.2em}@media(max-width:650px){.admin-grid{grid-template-columns:1fr}.admin-wrap{margin:28px auto}}
+.admin-shell{width:min(1240px,94vw);min-height:calc(100vh - 56px);margin:28px auto;display:grid;grid-template-columns:238px minmax(0,1fr);gap:24px}
+.admin-sidebar{align-self:stretch;padding:22px 14px;border:1px solid #ffffff20;border-radius:18px;background:#ffffff08;display:flex;flex-direction:column;gap:26px}
+.admin-brand{display:flex;align-items:center;gap:10px;padding:2px 10px 18px;border-bottom:1px solid #ffffff18}
+.admin-brand .logo{font-size:21px}
+.admin-brand span{display:block;color:#aaa8b2;font-size:11px;margin-top:2px}
+.admin-nav{display:flex;flex-direction:column;gap:6px}
+.admin-nav-label{padding:0 11px 7px;color:#85828f;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.admin-nav a{display:flex;align-items:center;gap:12px;padding:11px 12px;border-radius:10px;color:#c7c4ce;text-decoration:none;font-size:13px;font-weight:700;transition:background .18s,color .18s}
+.admin-nav a:hover,.admin-nav a:focus-visible{background:#ffffff12;color:#fff}
+.admin-nav .nav-icon{width:19px;text-align:center;font-size:17px;color:#aaa8b2}
+.admin-nav .count{margin-left:auto;display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;padding:0 6px;border-radius:99px;background:#ffffff18;color:#fff;font-size:11px}
+.admin-sidebar-bottom{margin-top:auto;padding:14px 10px 2px;border-top:1px solid #ffffff18}
+.admin-sidebar-bottom a{color:#aaa8b2;text-decoration:none;font-size:12px;font-weight:700}
+.admin-sidebar-bottom a:hover{color:#fff}
+.admin-main{min-width:0;padding:14px 10px}
+.admin-top{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:8px 4px 22px;border-bottom:1px solid #ffffff18}
+.admin-top p{color:#aaa8b2;font-size:12px}
+.admin-top a{color:#d5d3de;text-decoration:none;font-size:12px}
+.admin-top a:hover{color:#fff}
+.admin-content{padding:42px 4px}
+.admin-content .eyebrow{color:#aaa8b2;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.admin-content h1{font-size:clamp(28px,4vw,38px);letter-spacing:-.045em;margin:9px 0 12px}
+.admin-content>p{max-width:600px;color:#aaa8b2;line-height:1.75;font-size:14px}
+.admin-hint{margin-top:32px;padding:17px 18px;border:1px solid #ffffff1c;border-radius:13px;background:#ffffff06;color:#aaa8b2;font-size:12px;line-height:1.7;max-width:620px}
+.admin-hint strong{color:#f2f1f5}
+#notice{margin-top:14px;color:#ffaaaa;min-height:1.2em;font-size:12px}
+@media(max-width:720px){
+ .admin-shell{width:min(100% - 24px,600px);margin:12px auto;min-height:calc(100vh - 24px);grid-template-columns:1fr;gap:12px}
+ .admin-sidebar{padding:14px 12px;gap:14px}
+ .admin-brand{padding:0 6px 12px}
+ .admin-nav-label{padding:0 7px 5px}
+ .admin-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .admin-nav a{padding:10px 8px;font-size:12px}
+ .admin-sidebar-bottom{margin-top:0;padding:10px 7px 0}
+ .admin-main{padding:4px 5px}
+ .admin-content{padding:30px 4px}
+}
+@media(prefers-reduced-motion:reduce){.admin-nav a{transition:none}}
 </style>
 </head>
 <body>
-<main class="admin-wrap">
-<header class="admin-head"><div><a class="logo" href="/">Todiox</a><h1>Administração</h1><p class="lead">Painel de controle da plataforma.</p></div><div class="admin-actions"><a class="secondary" href="/">Voltar ao site</a></div></header>
-<section class="admin-intro"><h2>O que você deseja gerenciar?</h2><p>Escolha uma das áreas administrativas abaixo.</p></section>
-<p id="notice" role="status" aria-live="polite"></p>
-<section class="admin-grid">
-<a class="admin-card" href="/admin-users.html"><span class="symbol" aria-hidden="true">♙</span><h2>Gerenciar usuários <span id="pending-count" class="count" hidden></span></h2><p>Consulte os cadastros que aguardam aprovação e aprove ou rejeite usuários.</p><span class="go">ABRIR GERENCIAMENTO →</span></a>
-<a class="admin-card" href="/books.html"><span class="symbol" aria-hidden="true">▤</span><h2>Adicionar / modificar livros</h2><p>Cadastre novos livros, edite informações existentes e organize o catálogo do Todiox.</p><span class="go">ABRIR CATÁLOGO →</span></a>
+<main class="admin-shell">
+<aside class="admin-sidebar" aria-label="Navegação administrativa">
+  <div class="admin-brand"><a class="logo" href="/">Todiox</a><div><span>PAINEL</span><span>Administração</span></div></div>
+  <nav class="admin-nav">
+    <div class="admin-nav-label">Gerenciamento</div>
+    <a href="/admin-users.html"><span class="nav-icon" aria-hidden="true">♙</span><span>Gerenciar membros</span><span id="pending-count" class="count" hidden></span></a>
+    <a href="/books.html"><span class="nav-icon" aria-hidden="true">▤</span><span>Gerenciar livros</span></a>
+  </nav>
+  <div class="admin-sidebar-bottom"><a href="/">← Voltar ao site</a></div>
+</aside>
+<section class="admin-main">
+  <header class="admin-top"><div><strong>Administração</strong><p>Gerencie as áreas da plataforma Todiox.</p></div><a href="/">Ir para o site ↗</a></header>
+  <div class="admin-content">
+    <div class="eyebrow">Painel de controle</div>
+    <h1>Bem-vindo à administração</h1>
+    <p>Selecione uma opção na barra lateral para acessar o gerenciamento de membros ou organizar o catálogo de livros.</p>
+    <div class="admin-hint"><strong>Dica:</strong> use o menu à esquerda para navegar entre as ferramentas administrativas. As páginas de gerenciamento mantêm seus próprios controles e funcionalidades.</div>
+    <p id="notice" role="status" aria-live="polite"></p>
+  </div>
 </section>
 </main>
 <script type="module" src="/admin-home.js"></script>
