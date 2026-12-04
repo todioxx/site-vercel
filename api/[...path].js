@@ -30,16 +30,32 @@ const routes = new Map([
   ['presence/heartbeat', heartbeat]
 ]);
 
-export default async function handler(req, res) {
-  const queryPath = Array.isArray(req.query?.path)
-    ? req.query.path.join('/')
-    : String(req.query?.path || '');
-  const urlPath = new URL(req.url || '/', 'http://localhost').pathname
-    .replace(/^\/api\/?/, '')
-    .replace(/\/$/, '');
-  const requestedPath = queryPath || urlPath;
-  const route = routes.get(requestedPath);
+function normalizePath(value) {
+  let path = Array.isArray(value) ? value.join('/') : String(value || '');
+  try { path = decodeURIComponent(path); } catch {}
+  return path
+    .replace(/^\/+/, '')
+    .replace(/^api\/?/i, '')
+    .replace(/\/+$/, '');
+}
 
-  if (!route) return json(res, 404, { message: 'Rota da API não encontrada.' });
+export default async function handler(req, res) {
+  const urlPath = new URL(req.url || '/', 'http://localhost').pathname;
+  const candidates = [
+    normalizePath(req.query?.path),
+    normalizePath(urlPath)
+  ].filter(Boolean);
+  const requestedPath = candidates.find(path => routes.has(path));
+  const route = requestedPath ? routes.get(requestedPath) : null;
+
+  if (!route) {
+    console.error('API route not found', {
+      queryPath: req.query?.path,
+      url: req.url,
+      candidates
+    });
+    return json(res, 404, { message: 'Rota da API não encontrada.' });
+  }
+
   return route(req, res);
 }
