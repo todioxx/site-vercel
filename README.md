@@ -36,6 +36,19 @@ Plataforma de catálogo de livros com autenticação, favoritos e painel adminis
 
 ## Visão geral
 
+### Organização de frontend e backend
+
+- `site/`: frontend estático publicado pela Vercel.
+- `api/`: pontos de entrada das funções serverless; permanece na raiz porque a Vercel identifica as rotas por essa pasta.
+- `backend/lib/`: autenticação, acesso ao banco e utilitários do servidor.
+- `backend/database/`: schema do PostgreSQL.
+- `backend/scripts/` e `backend/data/`: rotinas administrativas e dados de importação.
+- `backend/storage/book-covers/`: diretório reservado à integração de armazenamento de capas.
+
+A Vercel mantém `api/` na raiz para preservar as rotas. Os arquivos enviados pelos administradores não devem ser guardados permanentemente no disco da Vercel; a pasta `backend/storage/book-covers/` documenta e organiza a integração, enquanto os arquivos reais deverão ficar em armazenamento persistente externo. O banco guardará a chave/URL de cada capa.
+
+
+
 O Todiox é uma plataforma de leitura e descoberta de livros. Usuários autenticados e aprovados podem acessar o catálogo e manter uma lista de favoritos. Administradores possuem uma área restrita para acompanhar indicadores, gerenciar membros e administrar os livros publicados.
 
 A aplicação é dividida em três partes:
@@ -131,7 +144,7 @@ flowchart TD
 
 - **`site/`:** apresenta as páginas e realiza requisições HTTP. Não deve guardar credenciais do banco.
 - **`api/`:** valida método, entrada, autenticação e autorização; executa as operações necessárias.
-- **`lib/`:** reúne funções compartilhadas de banco, autenticação, cookies e respostas HTTP.
+- **`backend/lib/`:** reúne funções compartilhadas de banco, autenticação, cookies e respostas HTTP.
 - **Neon:** armazena usuários, sessões, livros, favoritos e tokens de verificação legados.
 - **Vercel:** publica o conteúdo de `site/` e disponibiliza as funções em `api/`.
 
@@ -201,9 +214,9 @@ site-vercel/
 | `api/books.js` | Consulta do catálogo publicado |
 | `api/favorites.js` | Consulta e alteração dos favoritos |
 | `api/me.js` | Consulta do usuário da sessão atual |
-| `lib/auth.js` | Criação e validação de sessões e tokens |
-| `lib/db.js` | Conexão com o Neon |
-| `lib/http.js` | Respostas JSON, leitura do corpo, cookies e métodos HTTP |
+| `backend/lib/auth.js` | Criação e validação de sessões e tokens |
+| `backend/lib/db.js` | Conexão com o Neon |
+| `backend/lib/http.js` | Respostas JSON, leitura do corpo, cookies e métodos HTTP |
 | `site/app.js` | Interface principal do catálogo e favoritos |
 | `site/login.js` | Formulários e fluxo de autenticação |
 | `site/admin-home.js` | Indicadores, gráficos e presença no painel |
@@ -211,8 +224,8 @@ site-vercel/
 | `site/admin.js` | Interface de gestão de livros |
 | `site/api-client.js` | Cliente HTTP compartilhado pelo front-end |
 | `site/presence.js` | Heartbeat enviado pelo navegador |
-| `database/schema.sql` | Referência de estrutura SQL e índices |
-| `scripts/import-books.mjs` | Importação de livros de um CSV |
+| `backend/database/schema.sql` | Referência de estrutura SQL e índices |
+| `backend/scripts/import-books.mjs` | Importação de livros de um CSV |
 
 ---
 
@@ -318,7 +331,7 @@ erDiagram
 
 ### Cuidados com o schema
 
-`database/schema.sql` é um arquivo de referência e contém comandos de criação/ajuste de estrutura. **Não execute o arquivo inteiro em produção sem comparar com o schema real do Neon e revisar cada instrução.** O arquivo contém alterações de migração e remoções de colunas antigas que podem não ser apropriadas para todas as instalações.
+`backend/database/schema.sql` é um arquivo de referência e contém comandos de criação/ajuste de estrutura. **Não execute o arquivo inteiro em produção sem comparar com o schema real do Neon e revisar cada instrução.** O arquivo contém alterações de migração e remoções de colunas antigas que podem não ser apropriadas para todas as instalações.
 
 A estrutura real do banco deve ser confirmada no Neon antes de qualquer migração. Backups e uma branch de teste são recomendados antes de mudanças estruturais.
 
@@ -592,22 +605,22 @@ Fluxo habitual:
 ## Importação de livros
 
 O projeto contém:
-- Arquivo de dados: `data/Livros.csv`.
-- Script: `scripts/import-books.mjs`.
+- Arquivo de dados: `backend/data/Livros.csv`.
+- Script: `backend/scripts/import-books.mjs`.
 
 O script lê um CSV com cabeçalho e importa/atualiza os registros na tabela `books`, usando o ID como chave de conflito.
 
 Exemplo de execução:
 
 ```bash
-DATABASE_URL="SUA_CONEXAO_NEON" node scripts/import-books.mjs ./data/Livros.csv
+DATABASE_URL="SUA_CONEXAO_NEON" node backend/scripts/import-books.mjs ./backend/data/Livros.csv
 ```
 
 No PowerShell:
 
 ```powershell
 $env:DATABASE_URL="SUA_CONEXAO_NEON"
-node scripts/import-books.mjs ./data/Livros.csv
+node backend/scripts/import-books.mjs ./backend/data/Livros.csv
 ```
 
 Não coloque a conexão real em arquivos versionados, comandos compartilhados ou capturas de tela.
@@ -683,7 +696,7 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 3. **E-mail:** há endpoints e dependência de e-mail legados no repositório, mas o cadastro atual não dispara confirmação por e-mail.
 4. **Mídia antiga:** o código do catálogo ainda reconhece referências `wix:image://` e o importador pode preservar essas referências. Verifique as capas e downloads antes de afirmar independência completa de qualquer armazenamento antigo da Wix.
 5. **Testes automatizados:** o `package.json` não declara uma suíte abrangente de testes automatizados. Testes manuais e validações adicionais devem acompanhar mudanças importantes.
-6. **Schema:** o arquivo `database/schema.sql` deve ser comparado com o banco real antes de ser executado em produção.
+6. **Schema:** o arquivo `backend/database/schema.sql` deve ser comparado com o banco real antes de ser executado em produção.
 
 ---
 

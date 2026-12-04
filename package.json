@@ -4,7 +4,7 @@
   "type": "module",
   "scripts": {
     "dev": "vercel dev",
-    "check": "node --check api-client.js"
+    "check": "node --check site/api-client.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
