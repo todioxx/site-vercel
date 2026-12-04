@@ -13,7 +13,7 @@ async function load(){
   if(!users.length)empty(requestsList,'Nenhuma solicitação pendente ou rejeitada no momento.');
   for(const user of users){
    const card=document.createElement('article');card.className='user-card';
-   addText(card,'h3',[user.firstName,user.lastName].filter(Boolean).join(' ')||'Sem nome informado');
+   addText(card,'h3',user.username||'Usuário sem nome');
    addText(card,'p','Cadastro: '+date(user.createdAt));
    addText(card,'div',user.status==='pending_approval'?'Aguardando aprovação':'Acesso rejeitado','user-status');
    const actions=document.createElement('div');actions.className='user-actions';
@@ -25,9 +25,7 @@ async function load(){
   if(!allUsers.length)empty(membersList,'Nenhum usuário encontrado no banco de dados.');
   for(const user of allUsers){
    const card=document.createElement('article');card.className='user-card';
-   addText(card,'h3',[user.firstName,user.lastName].filter(Boolean).join(' ')||'Nome não informado');
-   addText(card,'p','Nome: '+(user.firstName||'—'));
-   addText(card,'p','Sobrenome: '+(user.lastName||'—'));
+   addText(card,'h3',user.username||'Usuário sem nome');
    addText(card,'p','Criado em: '+date(user.createdAt));
    const isAdmin=user.role==='admin';
    const info=document.createElement('div');info.className='member-meta';
@@ -60,7 +58,7 @@ async function toggleRole(user,isAdmin){
  catch(e){say(e.message);}
 }
 async function removeUser(user){
- const name=[user.firstName,user.lastName].filter(Boolean).join(' ')||'este usuário';
+ const name=user.username||'este usuário';
  if(!confirm('Tem certeza que deseja excluir '+name+'? Esta ação apaga a conta e seus favoritos e sessões, e não pode ser desfeita.'))return;
  try{await api('/api/admin/users',{method:'PATCH',body:{userId:user.id,action:'delete'}});say('Usuário excluído com sucesso.');await load();}
  catch(e){say(e.message);}
