@@ -40,22 +40,15 @@ function normalizePath(value) {
 }
 
 export default async function handler(req, res) {
-  const urlPath = new URL(req.url || '/', 'http://localhost').pathname;
-  const candidates = [
-    normalizePath(req.query?.path),
-    normalizePath(urlPath)
-  ].filter(Boolean);
-  const requestedPath = candidates.find(path => routes.has(path));
-  const route = requestedPath ? routes.get(requestedPath) : null;
+  const requestedPath = normalizePath(req.query?.__route);
 
-  if (!route) {
+  if (!requestedPath || !routes.has(requestedPath)) {
     console.error('API route not found', {
-      queryPath: req.query?.path,
-      url: req.url,
-      candidates
+      route: req.query?.__route,
+      url: req.url
     });
     return json(res, 404, { message: 'Rota da API não encontrada.' });
   }
 
-  return route(req, res);
+  return routes.get(requestedPath)(req, res);
 }
