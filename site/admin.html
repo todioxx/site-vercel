@@ -1,1 +1,33 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Administração — Todiox</title><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet"><link rel="stylesheet" href="styles.css"></head><body><main class="auth"><a class="logo" href="/">Todiox</a><h1>Solicitações de acesso</h1><p class="lead">Aprove ou recuse novos cadastros.</p><div id="users">Carregando…</div><p id="error" class="err" role="alert"></p></main><script type="module" src="/admin.js"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel administrativo — Todiox</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.admin-wrap{width:min(1050px,92vw);margin:48px auto}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.admin-card,.admin-form{padding:18px;border:1px solid #ffffff22;border-radius:16px;background:#ffffff08}.admin-card h3{margin:0 0 8px}.admin-card p{opacity:.75;overflow-wrap:anywhere}.admin-form{margin:24px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.admin-form label{display:grid;gap:6px;font-size:13px}.admin-form input,.admin-form textarea,.admin-form select{width:100%;padding:11px;border-radius:9px;border:1px solid #ffffff30;background:#111;color:inherit;font:inherit}.admin-form textarea{min-height:90px}.wide{grid-column:1/-1}.admin-actions{display:flex;gap:8px;flex-wrap:wrap}.admin-actions button,.admin-head button{cursor:pointer}.secondary{padding:10px 14px;border:1px solid #ffffff40;border-radius:9px;background:transparent;color:inherit}.danger{border-color:#b66;color:#f99}@media(max-width:600px){.admin-form{grid-template-columns:1fr}.wide{grid-column:auto}}
+</style>
+</head>
+<body>
+<main class="admin-wrap">
+<header class="admin-head"><div><a class="logo" href="/">Todiox</a><h1>Gerenciar catálogo</h1><p class="lead">Área exclusiva para administradores.</p></div><button id="logout" class="secondary">Sair</button></header>
+<p id="notice" role="status" aria-live="polite"></p>
+<form id="book-form" class="admin-form">
+<input type="hidden" name="id">
+<label>Título<input name="title" required maxlength="300"></label>
+<label>Autor<input name="author" required maxlength="300"></label>
+<label>Categoria / gênero<input name="genre" value="Outros" required></label>
+<label>Ano<input name="year"></label>
+<label>Páginas<input name="pages"></label>
+<label>Ordem no catálogo<input name="sortOrder" type="number" value="0"></label>
+<label class="wide">Descrição<textarea name="description"></textarea></label>
+<label class="wide">URL HTTPS da capa<input name="coverUrl" type="url" placeholder="https://..."></label>
+<label class="wide">URL HTTPS do PDF/arquivo<input name="downloadUrl" type="url" placeholder="https://..."></label>
+<label><span>Visível no catálogo</span><select name="published"><option value="true">Sim</option><option value="false">Não</option></select></label>
+<div class="wide admin-actions"><button class="primary" type="submit">Salvar livro</button><button class="secondary" id="clear" type="button">Limpar formulário</button></div>
+</form>
+<h2>Livros cadastrados</h2><div id="books" class="admin-grid">Carregando…</div>
+</main>
+<script type="module" src="/admin.js"></script>
+</body></html>
