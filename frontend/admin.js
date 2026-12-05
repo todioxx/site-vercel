@@ -44,7 +44,7 @@ async function uploadPdfDirect(file){
   const contentBase64=await fileToBase64(file);
   const dot=file.name.lastIndexOf('.');
   const baseName=dot>0?file.name.slice(0,dot):file.name;
-  const cleanBase=baseName.normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase()
+  const cleanBase=baseName.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
     .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'livro';
   say('Enviando PDF diretamente ao GitHub…');
   const headers={Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
