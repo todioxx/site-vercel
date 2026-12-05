@@ -9,8 +9,6 @@ import adminUsers from '../backend/routes/admin/users.js';
 import login from '../backend/routes/auth/login.js';
 import logout from '../backend/routes/auth/logout.js';
 import register from '../backend/routes/auth/register.js';
-import resendVerification from '../backend/routes/auth/resend-verification.js';
-import verify from '../backend/routes/auth/verify.js';
 import books from '../backend/routes/books.js';
 import favorites from '../backend/routes/favorites.js';
 import ratings from '../backend/routes/ratings.js';
@@ -30,8 +28,6 @@ const routes = new Map([
   ['auth/login', login],
   ['auth/logout', logout],
   ['auth/register', register],
-  ['auth/resend-verification', resendVerification],
-  ['auth/verify', verify],
   ['books', books],
   ['favorites', favorites],
   ['ratings', ratings],
@@ -39,8 +35,7 @@ const routes = new Map([
   ['me', me],
   ['notes', notes],
   ['presence/heartbeat', heartbeat],
-  ['curiosities', curiosities],
-  ['curiosities-cron', curiosities]
+  ['curiosities', curiosities]
 ]);
 
 function normalizePath(value) {
