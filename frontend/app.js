@@ -104,7 +104,8 @@ function open(book) {
   modal.classList.remove('closing');
   const body = $('#modalBody');
   body.innerHTML = '';
-  const cover = add('button', 'm-cover', '', body);
+  const bookTop = add('div', 'm-book-top', '', body);
+  const cover = add('button', 'm-cover', '', bookTop);
   cover.type = 'button';
   cover.setAttribute('aria-label', book.cover ? 'Ampliar capa do livro' : 'Capa indisponível');
   cover.style.setProperty('--h', book.hue);
@@ -119,6 +120,33 @@ function open(book) {
   } else {
     cover.disabled = true;
   }
+  const ratingBox = add('div', 'm-rating', '', bookTop);
+  add('strong', 'm-rating-title', 'Sua avaliação', ratingBox);
+  const stars = add('div', 'm-rating-stars', '', ratingBox);
+  stars.setAttribute('role', 'group');
+  stars.setAttribute('aria-label', 'Avaliar livro de 1 a 5 estrelas');
+  const ratingButtons = [];
+  for (let value = 1; value <= 5; value++) {
+    const star = add('button', 'm-rating-star', '☆', stars);
+    star.type = 'button';
+    star.setAttribute('aria-label', value + (value === 1 ? ' estrela' : ' estrelas'));
+    star.onclick = () => saveRating(book, value, ratingButtons);
+    ratingButtons.push(star);
+  }
+  const ratingSummary = add('span', 'm-rating-summary', '', ratingBox);
+  const paintRating = () => {
+    ratingButtons.forEach((star, index) => {
+      const selected = index < Number(book.userRating || 0);
+      star.textContent = selected ? '★' : '☆';
+      star.classList.toggle('selected', selected);
+      star.setAttribute('aria-pressed', String(selected));
+    });
+    ratingSummary.textContent = book.ratingCount
+      ? 'Média ' + Number(book.ratingAverage).toFixed(1).replace('.', ',') + ' · ' + book.ratingCount + (book.ratingCount === 1 ? ' avaliação' : ' avaliações')
+      : 'Ainda sem avaliações';
+  };
+  paintRating();
+  book._paintRating = paintRating;
   add('p', '', book.genre, body);
   add('h3', '', book.title, body);
   add('p', '', book.author, body);
@@ -248,6 +276,28 @@ function paintHearts() {
       ? (on ? '♥ Na minha lista' : '♡ Adicionar à minha lista')
       : (on ? '♥' : '♡');
   });
+}
+
+async function saveRating(book, rating, buttons) {
+  if (busy.has('rating:' + book.id)) return;
+  busy.add('rating:' + book.id);
+  buttons.forEach(button => { button.disabled = true; });
+  try {
+    const result = await api('/api/ratings', {
+      method: 'POST',
+      body: { bookId: book.id, rating }
+    });
+    book.userRating = result.userRating;
+    book.ratingAverage = result.ratingAverage;
+    book.ratingCount = result.ratingCount;
+    book._paintRating?.();
+  } catch (err) {
+    console.error(err);
+    alert(err.message || 'Não foi possível salvar sua avaliação.');
+  } finally {
+    busy.delete('rating:' + book.id);
+    buttons.forEach(button => { button.disabled = false; });
+  }
 }
 
 async function toggleFav(book) {
