@@ -435,7 +435,6 @@ function renderMyList() {
 }
 
 async function load() {
-  $('#hTitle').textContent = 'Carregando…';
   try {
     const result = await api('/api/books');
     const items = result.books || [];
@@ -457,7 +456,6 @@ async function load() {
         cover: imageUrl(d.coverUrl), file: manualLink(d.downloadUrl)
       });
     });
-    $('#hTitle').textContent = '';
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);
     if (MOSTRAR_RECENTES && recentes.length) {
       buildRow('Adicionados recentemente', recentes, 'Recentes');
