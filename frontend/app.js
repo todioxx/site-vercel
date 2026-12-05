@@ -6,6 +6,7 @@ const MOSTRAR_RECENTES = true; // se mudar para falso, desabilita categoria adic
 
 const $ = s => document.querySelector(s);
 const rows = $('#rows'), modal = $('#modal'), empty = $('#empty');
+const coverViewer = $('#coverViewer'), coverViewerImage = $('#coverViewerImage');
 const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 let current, moved = false, pdfUrl, closing, drag = null;
 const favs = new Map(); // id do livro -> id do registro na coleção Favoritos
@@ -103,9 +104,21 @@ function open(book) {
   modal.classList.remove('closing');
   const body = $('#modalBody');
   body.innerHTML = '';
-  const cover = add('div', 'm-cover', '', body);
+  const cover = add('button', 'm-cover', '', body);
+  cover.type = 'button';
+  cover.setAttribute('aria-label', book.cover ? 'Ampliar capa do livro' : 'Capa indisponível');
   cover.style.setProperty('--h', book.hue);
   paintCover(cover, book);
+  if (book.cover) {
+    cover.title = 'Clique para ampliar a capa';
+    cover.onclick = () => {
+      coverViewerImage.src = book.cover;
+      coverViewerImage.alt = 'Capa de ' + book.title;
+      coverViewer.showModal();
+    };
+  } else {
+    cover.disabled = true;
+  }
   add('p', '', book.genre, body);
   add('h3', '', book.title, body);
   add('p', '', book.author, body);
@@ -345,6 +358,9 @@ $('#hBtn').onclick = () => open(current);
 $('.close').onclick = shut;
 modal.addEventListener('cancel', e => { e.preventDefault(); shut(); });
 modal.onclick = e => { if (e.target === modal) shut(); };
+$('#coverViewerClose').onclick = () => coverViewer.close();
+coverViewer.addEventListener('click', e => { if (e.target === coverViewer) coverViewer.close(); });
+coverViewer.addEventListener('cancel', e => { e.preventDefault(); coverViewer.close(); });
 function renderSession(user) {
   const el = $('#session');
   el.textContent = '';
