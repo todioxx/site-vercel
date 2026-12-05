@@ -84,6 +84,7 @@ async function load() {
     empty.textContent = error.message;
     list.append(empty);
     if (error.message.toLowerCase().includes('administrador')) location.replace('/');
+    else if (error.message.toLowerCase().includes('entre para acessar')) location.replace('/login.html?returnTo=' + encodeURIComponent(location.pathname));
   }
 }
 
