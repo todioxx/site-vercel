@@ -28,7 +28,7 @@ button{cursor:pointer}
 .track::-webkit-scrollbar{display:none}
 .track.drag{cursor:grabbing;scroll-snap-type:none}
 .track.all{flex-wrap:wrap;overflow:visible;cursor:auto}
-.card{flex:0 0 clamp(140px,16vw,210px);aspect-ratio:21/30;border-radius:16px;border:1px solid #ffffff40;position:relative;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;padding:15px;scroll-snap-align:start;user-select:none;box-shadow:0 14px 30px #0005;transition:transform .22s,box-shadow .22s;background:radial-gradient(ellipse 28% 48% at 50% 25%,#fff5,transparent),linear-gradient(180deg,hsl(var(--h) 18% 57%),hsl(var(--h) 18% 34%) 50%,hsl(var(--h) 20% 7%))}
+.card{flex:0 0 clamp(140px,16vw,210px);aspect-ratio:21/30;border-radius:16px;border:0;position:relative;text-align:left;display:flex;flex-direction:column;justify-content:flex-end;padding:15px;scroll-snap-align:start;user-select:none;box-shadow:0 10px 24px #0004;transition:transform .22s,box-shadow .22s;background:radial-gradient(ellipse 28% 48% at 50% 25%,#fff5,transparent),linear-gradient(180deg,hsl(var(--h) 18% 57%),hsl(var(--h) 18% 34%) 50%,hsl(var(--h) 20% 7%))}
 .card:hover,.card:focus-visible,.card.active{transform:scale(1.09);z-index:2}
 .card.active,.card:focus-visible{outline:2px solid #fff;outline-offset:4px;box-shadow:0 22px 44px #0008}
 .card b{font-size:clamp(15px,1.4vw,19px);font-weight:800;line-height:1.2;letter-spacing:-.02em}
