@@ -8,9 +8,10 @@ export default async function handler(req, res) {
   try {
     const user = await currentUser(req);
     if (!user) return json(res, 401, { message: 'Entre na sua conta para participar das discussões.' });
+    if (!method(req, res, ['GET', 'POST', 'PATCH', 'DELETE'])) return;
     const sql = db();
 
-    if (method(req, res, ['GET'])) {
+    if (req.method === 'GET') {
       const bookId = String(req.query?.bookId || '').trim();
       if (!bookId) return json(res, 400, { message: 'Livro inválido.' });
       const books = await sql`SELECT id, title, author FROM books WHERE id = ${bookId} AND published = true LIMIT 1`;
@@ -34,7 +35,7 @@ export default async function handler(req, res) {
       return json(res, 200, { book: books[0], discussions: posts });
     }
 
-    if (method(req, res, ['POST'])) {
+    if (req.method === 'POST') {
       const body = await readBody(req);
       const action = body.action;
       if (action === 'create') {
@@ -78,7 +79,7 @@ export default async function handler(req, res) {
       return json(res, 400, { message: 'Ação inválida.' });
     }
 
-    if (method(req, res, ['PATCH'])) {
+    if (req.method === 'PATCH') {
       const body = await readBody(req);
       const target = body.target;
       const id = Number(body.id);
@@ -92,7 +93,7 @@ export default async function handler(req, res) {
       return json(res, 200, { updated: true });
     }
 
-    if (method(req, res, ['DELETE'])) {
+    if (req.method === 'DELETE') {
       const body = await readBody(req);
       const target = body.target;
       const id = Number(body.id);
