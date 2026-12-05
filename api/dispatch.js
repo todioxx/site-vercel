@@ -1,6 +1,5 @@
 import { json } from '../backend/lib/http.js';
 
-import bookCovers from '../backend/routes/admin/book-covers.js';
 import githubUploadToken from '../backend/routes/admin/github-upload-token.js';
 import adminBooks from '../backend/routes/admin/books.js';
 import adminModeration from '../backend/routes/admin/moderation.js';
@@ -19,7 +18,6 @@ import heartbeat from '../backend/routes/presence/heartbeat.js';
 import curiosities from '../backend/routes/curiosities.js';
 
 const routes = new Map([
-  ['admin/book-covers', bookCovers],
   ['admin/github-upload-token', githubUploadToken],
   ['admin/books', adminBooks],
   ['admin/moderation', adminModeration],
