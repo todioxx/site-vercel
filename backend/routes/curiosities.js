@@ -32,7 +32,7 @@ function outputText(response) {
   return '';
 }
 
-function collectSources(response, parsed) {
+function collectSources(response) {
   const found = [];
   for (const item of response.output || []) {
     if (item.type === 'web_search_call') {
@@ -47,7 +47,6 @@ function collectSources(response, parsed) {
       }
     }
   }
-  for (const url of parsed.sourceUrls || []) found.push({ title: '', url });
   return uniqueSources(found);
 }
 
@@ -81,7 +80,7 @@ REGRAS OBRIGATÓRIAS:
 - Não fale de livros que não sejam o livro selecionado, salvo quando necessário para contextualizar uma adaptação diretamente relacionada.
 - Não repita nem reformule estas curiosidades recentes: ${JSON.stringify(recent.map(row => row.title + ': ' + row.body))}
 - Retorne SOMENTE JSON válido, sem markdown, no formato:
-{"title":"chamada curta","body":"curiosidade de 50 a 100 palavras","category":"Literatura, Autor, História ou Adaptação","sourceUrls":["https://fonte1","https://fonte2"]}
+{"title":"chamada curta","body":"curiosidade de 50 a 100 palavras","category":"Literatura, Autor, História ou Adaptação"}
 
 A curiosidade deve se referir especificamente a "${book.title}" de ${book.author}.`;
 
@@ -95,6 +94,15 @@ A curiosidade deve se referir especificamente a "${book.title}" de ${book.author
       tool_choice: 'required',
       include: ['web_search_call.action.sources'],
       max_output_tokens: 1200,
+      text: { format: { type: 'json_schema', name: 'todiox_book_curiosity', strict: true, schema: {
+        type: 'object', additionalProperties: false,
+        properties: {
+          title: { type: 'string' },
+          body: { type: 'string' },
+          category: { type: 'string' }
+        },
+        required: ['title', 'body', 'category']
+      } } },
       input: prompt
     }),
     signal: AbortSignal.timeout(50000)
@@ -113,7 +121,7 @@ A curiosidade deve se referir especificamente a "${book.title}" de ${book.author
   const title = clean(parsed.title);
   const body = clean(parsed.body);
   const category = clean(parsed.category) || 'Literatura';
-  const sources = collectSources(result, parsed);
+  const sources = collectSources(result);
   const domains = new Set(sources.map(source => new URL(source.url).hostname.replace(/^www\./, '')));
   if (title.length < 8 || title.length > 180 || body.length < 40 || body.length > 900) {
     throw new Error('A curiosidade gerada não passou pela validação de tamanho.');
