@@ -148,12 +148,37 @@ async function takeGenerationLock(sql, force = false) {
   const rows = force
     ? await sql`UPDATE book_curiosity_generation SET last_attempt_at = now()
         WHERE id = 1 AND (last_attempt_at IS NULL OR last_attempt_at < now() - interval '10 minutes')
-        RETURNING id`
+        RETURNING last_attempt_at::text AS "lockToken"`
     : await sql`UPDATE book_curiosity_generation SET last_attempt_at = now()
         WHERE id = 1 AND (last_attempt_at IS NULL OR last_attempt_at < now() - interval '10 minutes')
           AND (last_success_at IS NULL OR last_success_at::date < CURRENT_DATE)
-        RETURNING id`;
-  return rows.length > 0;
+        RETURNING last_attempt_at::text AS "lockToken"`;
+  return rows[0]?.lockToken || null;
+}
+
+async function releaseFailedGenerationLock(sql, lockToken) {
+  await sql`UPDATE book_curiosity_generation
+    SET last_attempt_at = NULL
+    WHERE id = 1 AND last_attempt_at = ${lockToken}::timestamptz
+      AND NOT EXISTS (
+        SELECT 1 FROM book_curiosities WHERE created_at >= ${lockToken}::timestamptz
+      )`;
+}
+
+async function generateWithLock(sql, force = false) {
+  const lockToken = await takeGenerationLock(sql, force);
+  if (!lockToken) return { locked: false };
+  try {
+    const result = await generateCuriosity(sql);
+    return { locked: true, ...result };
+  } catch (error) {
+    try {
+      await releaseFailedGenerationLock(sql, lockToken);
+    } catch (releaseError) {
+      console.error('Could not release failed curiosity generation lock', releaseError);
+    }
+    throw error;
+  }
 }
 
 export default async function handler(req, res) {
@@ -167,9 +192,9 @@ export default async function handler(req, res) {
         return json(res, 401, { message: 'Não autorizado.' });
       }
       if (!process.env.OPENAI_API_KEY) return json(res, 503, { message: 'OPENAI_API_KEY não configurada.' });
-      const locked = await takeGenerationLock(sql, false);
-      if (!locked) return json(res, 200, { ok: true, skipped: true, message: 'A curiosidade do dia já foi gerada ou outra execução está em andamento.' });
-      const result = await generateCuriosity(sql);
+      const generated = await generateWithLock(sql, false);
+      if (!generated.locked) return json(res, 200, { ok: true, skipped: true, message: 'A curiosidade do dia já foi gerada ou outra execução está em andamento.' });
+      const { locked, ...result } = generated;
       return json(res, 200, { ok: true, ...result });
     }
 
@@ -207,9 +232,9 @@ export default async function handler(req, res) {
     if (user.role !== 'admin') return json(res, 403, { message: 'Acesso restrito ao administrador.' });
     if (req.method === 'POST') {
       if (!process.env.OPENAI_API_KEY) return json(res, 503, { message: 'Configure OPENAI_API_KEY nas variáveis da Vercel para ativar a pesquisa com IA.' });
-      const locked = await takeGenerationLock(sql, true);
-      if (!locked) return json(res, 429, { message: 'Já existe uma geração em andamento. Aguarde alguns minutos.' });
-      const result = await generateCuriosity(sql);
+      const generated = await generateWithLock(sql, true);
+      if (!generated.locked) return json(res, 429, { message: 'Já existe uma geração em andamento. Aguarde alguns minutos.' });
+      const { locked, ...result } = generated;
       return json(res, 201, { ok: true, ...result });
     }
 
