@@ -13,6 +13,7 @@ button{cursor:pointer}
 #nav a:hover{color:#fff}
 #search{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:99px;padding:10px 18px;font-size:14px;width:240px;max-width:100%}
 .hero{padding:20px var(--pad) 36px;min-height:300px;max-width:820px}
+body.search-active .hero{display:none}
 #hGenre{color:#b9b6c6;font-size:13px;font-weight:700}
 #hTitle{font-size:clamp(32px,5vw,58px);font-weight:800;letter-spacing:-.04em;line-height:1.05;margin:8px 0}
 #hAuthor{color:#d5d3de}
