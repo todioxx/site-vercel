@@ -182,7 +182,7 @@ export default async function handler(req, res) {
           c.published_at AS "publishedAt"
           FROM book_curiosities c JOIN books b ON b.id = c.book_id
           ORDER BY c.created_at DESC LIMIT 60`;
-        return json(res, 200, { curiosities, configured: Boolean(process.env.OPENAI_API_KEY) });
+        return json(res, 200, { curiosities, configured: Boolean(process.env.OPENAI_API_KEY), cronConfigured: Boolean(process.env.CRON_SECRET) });
       }
       const exclude = Number(req.query?.exclude || 0);
       const rows = req.query?.next === '1'
