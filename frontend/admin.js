@@ -44,17 +44,25 @@ async function uploadPdfDirect(file){
   const contentBase64=await fileToBase64(file);
   const dot=file.name.lastIndexOf('.');
   const baseName=dot>0?file.name.slice(0,dot):file.name;
-  const original=baseName.replace(/[^a-zA-Z0-9._-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'livro';
-  const filename=crypto.randomUUID()+'-'+original+'.pdf';
-  const path='PDFs/'+filename;
+  const cleanBase=baseName.normalize('NFKD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase()
+    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'livro';
   say('Enviando PDF diretamente ao GitHub…');
-  const response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+path.split('/').map(encodeURIComponent).join('/'),{
-    method:'PUT',
-    headers:{Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},
-    body:JSON.stringify({message:'Adicionar PDF: '+filename,content:contentBase64,branch:'main'})
-  });
-  const result=await response.json().catch(()=>({}));
-  if(!response.ok)throw new Error(response.status===401||response.status===403?'O GitHub recusou a autorização. Confira a instalação do GitHub App e tente novamente.':response.status===409?'O repositório mudou durante o envio. Tente novamente.':result.message||'Não foi possível enviar o PDF ao GitHub.');
+  const headers={Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
+  let result=null, filename='', path='';
+  for(let attempt=1;attempt<=100;attempt++){
+    filename=cleanBase+(attempt===1?'':'-'+attempt)+'.pdf';
+    path='PDFs/'+filename;
+    const response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+path.split('/').map(encodeURIComponent).join('/'),{
+      method:'PUT',headers,
+      body:JSON.stringify({message:'Adicionar PDF: '+filename,content:contentBase64,branch:'main'})
+    });
+    result=await response.json().catch(()=>({}));
+    if(response.ok)break;
+    const isNameConflict=response.status===422&&(String(result.message||'').toLowerCase().includes('sha')||String(result.message||'').toLowerCase().includes('already exists'));
+    if(isNameConflict&&attempt<100)continue;
+    throw new Error(response.status===401||response.status===403?'O GitHub recusou a autorização. Confira a instalação do GitHub App e tente novamente.':response.status===409?'O repositório mudou durante o envio. Tente novamente.':result.message||'Não foi possível enviar o PDF ao GitHub.');
+  }
+  if(!result?.content?.path)throw new Error('Não foi possível definir um nome disponível para o PDF.');
   const url=result.content?.download_url||'https://raw.githubusercontent.com/todioxx/livros/main/'+path.split('/').map(encodeURIComponent).join('/');
   return {url,path,filename};
 }
