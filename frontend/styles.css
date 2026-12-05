@@ -92,3 +92,15 @@ body.gated:not(.ok){visibility:hidden}
 .m-fav{display:block;width:100%;margin-bottom:12px;padding:13px;border-radius:99px;border:1px solid #ffffff26;background:transparent;font-weight:700;font-size:14px}
 .m-fav:hover{background:#ffffff14}
 @media(hover:none){.card .heart{opacity:1}}
+
+
+/* Ampliação da capa na tela de detalhes */
+.m-cover{display:block;padding:0;border:0;cursor:zoom-in;box-shadow:0 8px 24px #0006;transition:transform .2s,box-shadow .2s}
+.m-cover:hover{transform:scale(1.04);box-shadow:0 12px 30px #0008}
+.m-cover:disabled{cursor:default;opacity:.65}
+.cover-viewer{width:min(92vw,560px);height:min(92vh,900px);max-width:92vw;max-height:92vh;padding:52px 18px 18px;background:#17171b;border:1px solid #ffffff30;border-radius:18px;overflow:hidden;align-items:center;justify-content:center}
+.cover-viewer[open]{display:flex}
+.cover-viewer::backdrop{background:#000e;backdrop-filter:blur(8px)}
+.cover-viewer img{display:block;max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:8px;box-shadow:0 16px 48px #0009}
+.cover-viewer-close{position:absolute;top:12px;right:12px;width:36px;height:36px;border:0;border-radius:50%;background:#ffffff18;color:#fff;font-size:24px;line-height:1}
+.cover-viewer-close:hover{background:#ffffff30}
