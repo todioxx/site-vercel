@@ -39,7 +39,8 @@ const routes = new Map([
   ['me', me],
   ['notes', notes],
   ['presence/heartbeat', heartbeat],
-  ['curiosities', curiosities]
+  ['curiosities', curiosities],
+  ['curiosities-cron', curiosities]
 ]);
 
 function normalizePath(value) {
@@ -50,6 +51,8 @@ function normalizePath(value) {
     .replace(/^api\/?/i, '')
     .replace(/\/+$/, '');
 }
+
+export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
   const requestedPath = normalizePath(req.query?.__route);
