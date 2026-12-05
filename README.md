@@ -68,25 +68,18 @@ O navegador não recebe a conexão direta com o banco. As operações de dados p
 
 A Vercel publica `frontend/` como diretório estático. As rotas de `api/` continuam na raiz e usam os módulos de `backend/lib/` por meio dos arquivos de compatibilidade em `lib/`.
 
-## Armazenamento de capas no GitHub
+## Armazenamento de capas e PDFs no GitHub
 
-As capas enviadas pelo formulário administrativo são gravadas em `backend/storage/book-covers/` no repositório `todioxx/site-vercel`. O banco Neon guarda somente a URL pública da imagem. O envio é feito por `POST /api/admin/book-covers`, com validação de administrador, tipo real do arquivo e limite de 2,5 MB. São aceitos JPG, PNG, WEBP e GIF.
+Capas e PDFs são enviados diretamente do navegador para o repositório separado `todioxx/livros`, nas pastas `Capas/` e `PDFs/`. Os arquivos não são gravados no repositório do site nem passam pelo armazenamento efêmero da Vercel. O Neon guarda as URLs dos arquivos.
 
-Os PDFs de livros são enviados **diretamente do navegador para `todioxx/livros`**, na pasta `PDFs/`, pela API do GitHub. O conteúdo do PDF não passa pela Vercel: a Vercel apenas valida a sessão de administrador e emite um token de instalação temporário do GitHub App, limitado ao repositório `todioxx/livros` e à permissão `Contents: write`. O token fica somente em memória no navegador e expira automaticamente. O limite configurado no formulário é 70 MB por arquivo para manter a requisição JSON em base64 dentro de uma margem mais segura para a API do GitHub.
+O envio usa o GitHub App configurado no servidor. A API valida a sessão e a permissão de administrador, solicita um token de instalação temporário limitado ao repositório `todioxx/livros` e à permissão `Contents: write`, e o navegador usa esse token apenas durante o upload. A chave privada nunca é enviada ao navegador.
 
-Para habilitar o envio direto de PDFs, crie um GitHub App sem webhook e instale-o somente no repositório `todioxx/livros`, com permissão de repositório **Contents: Read and write**. Configure na Vercel:
+Configure na Vercel:
 - `GITHUB_APP_ID`: App ID do GitHub App.
-- `GITHUB_APP_INSTALLATION_ID`: ID da instalação do App no repositório `todioxx/livros`.
-- `GITHUB_APP_PRIVATE_KEY`: chave privada PEM gerada para o App (manter somente como variável secreta da Vercel).
+- `GITHUB_APP_INSTALLATION_ID`: ID da instalação no repositório `todioxx/livros`.
+- `GITHUB_APP_PRIVATE_KEY`: chave privada PEM, mantida somente como variável secreta.
 
-O endpoint `POST /api/admin/github-upload-token` exige sessão e papel de administrador. Ele solicita ao GitHub um token temporário limitado também ao ID do repositório `1482793226` (`todioxx/livros`) e à permissão `Contents: write`. Não coloque a chave privada nem o token de instalação no frontend, no GitHub ou em mensagens.
-
-Para as capas, mantenha as variáveis existentes:
-- `GITHUB_TOKEN`: token fine-grained com permissão **Contents: Read and write** somente para `todioxx/site-vercel`.
-- `GITHUB_REPOSITORY`: `todioxx/site-vercel` (opcional; esse é o padrão).
-- `GITHUB_BRANCH`: `main` (opcional; esse é o padrão).
-
-Cada envio cria um commit no repositório correspondente. Prefira arquivos otimizados e evite envios repetidos desnecessários.
+O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O token temporário é limitado ao repositório de livros. Não configure nem use o antigo `GITHUB_TOKEN` para o upload de capas: a rota antiga de upload para o repositório do site foi removida.
 
 ## Funcionalidades
 
@@ -190,7 +183,7 @@ flowchart TD
 - **`frontend/`:** apresenta as páginas e realiza requisições HTTP. Não deve guardar credenciais do banco.
 - **`api/`:** valida método, entrada, autenticação e autorização; executa as operações necessárias.
 - **`backend/lib/`:** reúne funções compartilhadas de banco, autenticação, cookies e respostas HTTP.
-- **Neon:** armazena usuários, sessões, livros, favoritos e tokens de verificação legados.
+- **Neon:** armazena usuários, sessões, livros, favoritos, avaliações, discussões, denúncias, anotações, progresso de leitura e curiosidades manuais.
 - **Vercel:** publica o conteúdo de `frontend/` e disponibiliza as funções em `api/`.
 
 O arquivo `vercel.json` define `frontend` como diretório de saída estática. As funções em `api/` são reconhecidas pela estrutura do projeto Vercel.
@@ -210,8 +203,6 @@ site-vercel/
 │   │   ├── login.js
 │   │   ├── logout.js
 │   │   ├── register.js
-│   │   ├── resend-verification.js
-│   │   └── verify.js
 │   ├── presence/
 │   │   └── heartbeat.js
 │   ├── books.js
@@ -253,13 +244,13 @@ site-vercel/
 
 | Caminho | Responsabilidade |
 |---|---|
-| `api/auth/` | Cadastro, login, logout e rotas antigas de verificação de e-mail |
+| `api/auth/` | Cadastro, login e logout |
 | `api/admin/` | APIs restritas a administradores |
 | `api/presence/` | Recebimento dos sinais de presença |
 | `api/books.js` | Consulta do catálogo publicado |
 | `api/favorites.js` | Consulta e alteração dos favoritos |
 | `api/me.js` | Consulta do usuário da sessão atual |
-| `backend/lib/auth.js` | Criação e validação de sessões e tokens |
+| `backend/lib/auth.js` | Criação e validação de sessões |
 | `backend/lib/db.js` | Conexão com o Neon |
 | `backend/lib/http.js` | Respostas JSON, leitura do corpo, cookies e métodos HTTP |
 | `frontend/app.js` | Interface principal do catálogo e favoritos |
@@ -313,66 +304,25 @@ As páginas administrativas consomem APIs protegidas. Mesmo que alguém tente ch
 
 O banco utilizado pela aplicação é PostgreSQL no Neon. A conexão é feita por `@neondatabase/serverless`, usando a variável de ambiente `DATABASE_URL`.
 
-### Tabelas identificadas no schema do repositório
+### Estruturas atuais identificadas no Neon
 
-| Tabela | Finalidade | Campos relevantes |
+| Estrutura | Tipo | Finalidade |
 |---|---|---|
-| `users` | Contas e permissões | `id`, `username`, `email`, `password_hash`, `role`, `status`, `created_at` |
-| `sessions` | Sessões autenticadas | `token_hash`, `user_id`, `expires_at`, `created_at`, `last_seen_at` |
-| `books` | Catálogo | `id`, `title`, `author`, `genre`, `cover_url`, `download_url`, `published` |
-| `favorites` | Relação usuário/livro | `user_id`, `book_id`, `created_at` |
-| `email_verification_tokens` | Tokens de confirmação legados | `token_hash`, `user_id`, `expires_at`, `used_at` |
+| `users` | Tabela | Contas, status e permissões |
+| `sessions` | Tabela | Sessões autenticadas e presença |
+| `books` | Tabela | Catálogo de livros |
+| `favorites` | Tabela | Favoritos e progresso da estante |
+| `book_ratings` | Tabela | Avaliações |
+| `book_discussions` | Tabela | Discussões por livro |
+| `discussion_replies` | Tabela | Respostas |
+| `discussion_likes` | Tabela | Curtidas |
+| `discussion_reports` | Tabela | Denúncias e moderação |
+| `book_notes` | Tabela | Anotações particulares |
+| `rate_limits` | Tabela | Limites de tentativas por janela |
+| `book_curiosities` | Tabela | Curiosidades manuais e publicadas |
+| `admin_reading_progress` | View | Visão administrativa do progresso |
 
-### Relações
-
-```mermaid
-erDiagram
-    USERS ||--o{ SESSIONS : possui
-    USERS ||--o{ FAVORITES : salva
-    BOOKS ||--o{ FAVORITES : recebe
-    USERS ||--o{ EMAIL_VERIFICATION_TOKENS : possui
-
-    USERS {
-      uuid id PK
-      text username
-      text email
-      text password_hash
-      text role
-      text status
-      timestamptz created_at
-    }
-    SESSIONS {
-      text token_hash PK
-      uuid user_id FK
-      timestamptz expires_at
-      timestamptz last_seen_at
-    }
-    BOOKS {
-      text id PK
-      text title
-      text author
-      text genre
-      boolean published
-    }
-    FAVORITES {
-      uuid user_id FK
-      text book_id FK
-      timestamptz created_at
-    }
-    EMAIL_VERIFICATION_TOKENS {
-      text token_hash PK
-      uuid user_id FK
-      timestamptz expires_at
-      timestamptz used_at
-    }
-```
-
-### Status de conta usados no código/schema
-
-- `pending_approval`: cadastro aguardando análise do administrador.
-- `approved`: conta aprovada e apta a autenticar.
-- `pending_email`: estado legado de confirmação de e-mail.
-- `rejected`: estado previsto no schema/fluxos antigos; a interface administrativa atual rejeita removendo a conta.
+As tabelas antigas `book_curiosity_generation` e `email_verification_tokens` foram removidas após a desativação dos fluxos correspondentes. A coluna histórica `users.email_verified_at` foi preservada porque ainda contém valores antigos; ela não participa do fluxo atual de autenticação.
 
 ### Cuidados com o schema
 
@@ -409,8 +359,6 @@ Todas as rotas abaixo são relativas ao domínio publicado, por exemplo `https:/
 | POST | `/api/auth/login` | Público | Autenticar usuário aprovado |
 | POST | `/api/auth/logout` | Sessão/cookie | Encerrar a sessão atual |
 | GET | `/api/me` | Autenticado | Retornar dados públicos do usuário atual |
-| GET | `/api/auth/verify` | Legado | Consumir token de verificação de e-mail |
-| POST | `/api/auth/resend-verification` | Legado | Reenviar confirmação por e-mail |
 
 #### `POST /api/auth/register`
 
@@ -499,7 +447,7 @@ A API identifica o usuário pela sessão. O mesmo endpoint adiciona o livro se a
 | GET | `/api/admin/moderation?view=reports` | Admin | Denúncias abertas, agrupadas por mensagem |
 | GET | `/api/admin/moderation?view=feed` | Admin | Últimas mensagens de todos os livros (30 por página; `before` com o `nextCursor`) |
 | GET | `/api/admin/moderation?view=count` | Admin | Quantidade de mensagens com denúncia aberta |
-| POST | `/api/admin/moderation` | Admin | `{ action: 'remove' \| 'dismiss', target: 'post' \| 'reply', targetId }` |
+| POST | `/api/admin/moderation` | Admin | `{ action: 'remove' | 'dismiss', target: 'post' \| 'reply', targetId }` |
 
 #### `PATCH /api/admin/users`
 
@@ -719,7 +667,7 @@ node backend/scripts/import-books.mjs ./backend/data/Livros.csv
 
 Não coloque a conexão real em arquivos versionados, comandos compartilhados ou capturas de tela.
 
-O script preserva referências de mídia no formato Wix quando encontradas no CSV. Essas referências precisam ser avaliadas e, se necessário, migradas para URLs de armazenamento independente antes de remover qualquer dependência de arquivos hospedados na Wix.
+O script ainda pode preservar referências antigas de mídia no formato Wix. O catálogo mantém compatibilidade com esses registros históricos; migre as capas para URLs do repositório independente `todioxx/livros` antes de remover essa compatibilidade.
 
 ---
 
@@ -785,10 +733,10 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 
 ## Limitações e pontos de atenção
 
-1. **Upload de PDFs:** o navegador envia o PDF diretamente à API do GitHub; a Vercel participa somente da autorização temporária. O recurso depende da configuração do GitHub App e tem limite de 90 MB por arquivo. Capas continuam usando a rota de upload existente na Vercel.
+1. **Upload de arquivos:** capas e PDFs são enviados diretamente do navegador para `todioxx/livros` por token temporário do GitHub App. A Vercel participa da autorização, não do tráfego do arquivo.
 2. **Presença:** é uma estimativa baseada em heartbeat e janela de 60 segundos, não uma conexão em tempo real por WebSocket.
-3. **E-mail:** há endpoints e dependência de e-mail legados no repositório, mas o cadastro atual não dispara confirmação por e-mail.
-4. **Mídia antiga:** o código do catálogo ainda reconhece referências `wix:image://` e o importador pode preservar essas referências. Verifique as capas e downloads antes de afirmar independência completa de qualquer armazenamento antigo da Wix.
+3. **E-mail:** o fluxo atual não envia confirmação automática. O cadastro aguarda aprovação administrativa.
+4. **Mídia antiga:** ainda existem registros do catálogo com referências `wix:image://`; por isso, parte das capas ainda depende de arquivos hospedados na Wix. Essa é a pendência principal para independência completa.
 5. **Testes automatizados:** o `package.json` não declara uma suíte abrangente de testes automatizados. Testes manuais e validações adicionais devem acompanhar mudanças importantes.
 6. **Leitor de PDF:** só abre arquivos PDF, e o servidor onde o arquivo está precisa permitir leitura por outros sites (CORS). O `raw.githubusercontent.com`, usado hoje para os livros, permite. Quando não for possível, o leitor mostra um link para abrir o arquivo original. EPUB e outros formatos continuam só com download. A página é desenhada como imagem, então ainda não dá para selecionar ou buscar texto dentro do livro.
 7. **Schema:** o arquivo `backend/database/schema.sql` deve ser comparado com o banco real antes de ser executado em produção.
