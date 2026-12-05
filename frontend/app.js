@@ -149,7 +149,8 @@ function open(book) {
       : 'Ainda sem avaliações';
   };
   paintRating();
-  const discussionsButton = add('button', 'm-discussions', '', ratingBox);
+  const bookActions = add('div', 'm-book-actions', '', ratingBox);
+  const discussionsButton = add('button', 'm-discussions', '', bookActions);
   discussionsButton.type = 'button';
   add('span', 'm-discussions-label', 'Discussões', discussionsButton);
   const discussionsCount = add('span', 'm-discussions-count', '0', discussionsButton);
@@ -191,7 +192,7 @@ function open(book) {
   SHELF_STATUSES.forEach(([value, label]) => { add('option', '', label, statusSelect).value = value; });
   statusSelect.onchange = () => saveShelfStatus(book, statusSelect.value, statusSelect);
   const progressBox = add('div', 'm-progress', '', shelfBox);
-  const notesLink = add('a', 'm-notes-link', 'Minhas anotações', shelfBox);
+  const notesLink = add('a', 'm-notes-link', 'Minhas anotações', bookActions);
   notesLink.href = '/reader.html?bookId=' + encodeURIComponent(book.id) + '&notes=1';
   api('/api/notes?bookId=' + encodeURIComponent(book.id) + '&countOnly=1')
     .then(result => { if (result.noteCount) notesLink.textContent = 'Minhas anotações (' + result.noteCount + ')'; })
