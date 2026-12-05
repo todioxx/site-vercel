@@ -76,6 +76,7 @@ async function load() {
     const result = await api('/api/curiosities?admin=1');
     render(result.curiosities || []);
     if (!result.configured) say('Atenção: falta configurar OPENAI_API_KEY nas variáveis de ambiente da Vercel. A geração ainda não está ativa.');
+    else if (!result.cronConfigured) say('A geração manual está disponível, mas falta configurar CRON_SECRET na Vercel para ativar a atualização automática diária.');
   } catch (error) {
     list.replaceChildren();
     const empty = document.createElement('div');
