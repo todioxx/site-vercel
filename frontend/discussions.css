@@ -30,6 +30,8 @@ button:disabled{opacity:.55;cursor:wait}
 .reply-form textarea{min-height:66px;font-size:13px}
 .reply-footer{justify-content:flex-end}
 .reply-footer button{padding:8px 16px}
+.load-more{display:block;margin:22px auto 0;border:1px solid #ffffff30;border-radius:99px;background:transparent;color:#f2f1f5;padding:11px 22px;font-size:13px;font-weight:700}.load-more:hover{background:#ffffff10}.load-more[hidden]{display:none}
+.older-replies{align-self:flex-start}
 .empty-feed{border:1px dashed #ffffff25;border-radius:16px;padding:28px;color:#aaa8b2;text-align:center;line-height:1.6}
 .status{min-height:18px;color:#a8d9b4;font-size:12px;margin-bottom:10px}.status.error{color:#ff9b9b}
 @media(max-width:600px){.discussion-header{padding:18px}.discussion-page{margin-top:34px}.new-discussion,.discussion-card{padding:16px}.discussion-page h1{font-size:32px}}

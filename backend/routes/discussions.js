@@ -4,6 +4,24 @@ import { json, method, readBody } from '../lib/http.js';
 
 const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
+// Paginação por cursor (keyset): o cliente envia o id do último item recebido.
+// Ids BIGSERIAL crescem na ordem de criação, então "id menor" = "mais antigo".
+const PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 50;
+const REPLY_PREVIEW = 5;
+const likeCount = async (sql, discussionId) => {
+  const [row] = await sql`SELECT COUNT(*)::integer AS total FROM discussion_likes WHERE discussion_id = ${discussionId}`;
+  return row.total;
+};
+const positiveId = value => {
+  const id = Number(value);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+};
+const pageSize = value => {
+  const size = Number(value);
+  return Number.isInteger(size) && size > 0 ? Math.min(size, MAX_PAGE_SIZE) : PAGE_SIZE;
+};
+
 export default async function handler(req, res) {
   try {
     const user = await currentUser(req);
@@ -22,23 +40,60 @@ export default async function handler(req, res) {
            (SELECT COUNT(*) FROM discussion_replies r JOIN book_discussions d ON d.id = r.discussion_id WHERE d.book_id = ${bookId}))::integer AS "messageCount"`;
         return json(res, 200, { messageCount: counts.messageCount });
       }
-      const posts = await sql`SELECT
+
+      const limit = pageSize(req.query?.limit);
+
+      // Respostas mais antigas de uma conversa (botão "Ver respostas anteriores").
+      if (req.query?.discussionId) {
+        const discussionId = positiveId(req.query.discussionId);
+        const beforeReply = positiveId(req.query.beforeReply);
+        if (!discussionId) return json(res, 400, { message: 'Discussão inválida.' });
+        const owner = await sql`SELECT id FROM book_discussions WHERE id = ${discussionId} AND book_id = ${bookId} LIMIT 1`;
+        if (!owner.length) return json(res, 404, { message: 'Discussão não encontrada.' });
+        const rows = await sql`SELECT
+          r.id, r.body, ru.username AS author, r.created_at AS "createdAt",
+          r.user_id = ${user.id} AS "isOwner", (ru.role = 'admin') AS "isAdmin"
+          FROM discussion_replies r JOIN users ru ON ru.id = r.user_id
+          WHERE r.discussion_id = ${discussionId}
+            AND (${beforeReply}::bigint IS NULL OR r.id < ${beforeReply}::bigint)
+          ORDER BY r.id DESC LIMIT ${limit + 1}`;
+        const hasMore = rows.length > limit;
+        return json(res, 200, { replies: rows.slice(0, limit).reverse(), hasMore });
+      }
+
+      // Página de conversas, da mais recente para a mais antiga.
+      const before = positiveId(req.query?.before);
+      const [total] = await sql`SELECT COUNT(*)::integer AS "totalCount" FROM book_discussions WHERE book_id = ${bookId}`;
+      const rows = await sql`SELECT
         d.id, d.body, d.created_at AS "createdAt", d.updated_at AS "updatedAt",
         u.username AS author, u.id = ${user.id} AS "isOwner",
         (u.role = 'admin') AS "isAdmin",
         (SELECT COUNT(*)::integer FROM discussion_likes l WHERE l.discussion_id = d.id) AS "likeCount",
         EXISTS(SELECT 1 FROM discussion_likes l WHERE l.discussion_id = d.id AND l.user_id = ${user.id}) AS "likedByMe",
+        (SELECT COUNT(*)::integer FROM discussion_replies r WHERE r.discussion_id = d.id) AS "replyCount",
         COALESCE((SELECT json_agg(json_build_object(
-          'id', r.id, 'body', r.body, 'author', ru.username,
-          'createdAt', r.created_at, 'isOwner', r.user_id = ${user.id},
-          'isAdmin', ru.role = 'admin'
-        ) ORDER BY r.created_at ASC)
-        FROM discussion_replies r JOIN users ru ON ru.id = r.user_id
-        WHERE r.discussion_id = d.id), '[]'::json) AS replies
+          'id', last.id, 'body', last.body, 'author', last.username,
+          'createdAt', last.created_at, 'isOwner', last.user_id = ${user.id},
+          'isAdmin', last.role = 'admin'
+        ) ORDER BY last.id ASC)
+        FROM (
+          SELECT r.id, r.body, r.created_at, r.user_id, ru.username, ru.role
+          FROM discussion_replies r JOIN users ru ON ru.id = r.user_id
+          WHERE r.discussion_id = d.id
+          ORDER BY r.id DESC LIMIT ${REPLY_PREVIEW}
+        ) last), '[]'::json) AS replies
         FROM book_discussions d JOIN users u ON u.id = d.user_id
         WHERE d.book_id = ${bookId}
-        ORDER BY d.created_at DESC LIMIT 50`;
-      return json(res, 200, { book: books[0], discussions: posts });
+          AND (${before}::bigint IS NULL OR d.id < ${before}::bigint)
+        ORDER BY d.id DESC LIMIT ${limit + 1}`;
+      const hasMore = rows.length > limit;
+      const discussions = rows.slice(0, limit);
+      return json(res, 200, {
+        book: books[0],
+        discussions,
+        totalCount: total.totalCount,
+        nextCursor: hasMore ? discussions[discussions.length - 1].id : null
+      });
     }
 
     if (req.method === 'POST') {
@@ -62,9 +117,11 @@ export default async function handler(req, res) {
         const rows = await sql`INSERT INTO discussion_replies(discussion_id, user_id, body)
           SELECT d.id, ${user.id}, ${content} FROM book_discussions d
           JOIN books b ON b.id = d.book_id AND b.published = true
-          WHERE d.id = ${discussionId} RETURNING id`;
+          WHERE d.id = ${discussionId}
+          RETURNING id, body, created_at AS "createdAt"`;
         if (!rows.length) return json(res, 404, { message: 'Discussão não encontrada.' });
-        return json(res, 201, { id: rows[0].id });
+        const reply = { ...rows[0], author: user.username, isOwner: true, isAdmin: user.role === 'admin' };
+        return json(res, 201, { id: reply.id, reply });
       }
       if (action === 'like') {
         const discussionId = Number(body.discussionId);
@@ -73,14 +130,14 @@ export default async function handler(req, res) {
         const existing = await sql`SELECT discussion_id FROM discussion_likes WHERE discussion_id = ${discussionId} AND user_id = ${user.id}`;
         if (existing.length) {
           await sql`DELETE FROM discussion_likes WHERE discussion_id = ${discussionId} AND user_id = ${user.id}`;
-          return json(res, 200, { liked: false });
+          return json(res, 200, { liked: false, likeCount: await likeCount(sql, discussionId) });
         }
         const inserted = await sql`INSERT INTO discussion_likes(discussion_id, user_id)
           SELECT d.id, ${user.id} FROM book_discussions d
           JOIN books b ON b.id = d.book_id AND b.published = true
           WHERE d.id = ${discussionId} ON CONFLICT DO NOTHING RETURNING discussion_id`;
         if (!inserted.length) return json(res, 404, { message: 'Discussão não encontrada.' });
-        return json(res, 200, { liked: true });
+        return json(res, 200, { liked: true, likeCount: await likeCount(sql, discussionId) });
       }
       return json(res, 400, { message: 'Ação inválida.' });
     }
@@ -93,10 +150,10 @@ export default async function handler(req, res) {
       if (!['post', 'reply'].includes(target) || !Number.isSafeInteger(id) || id < 1 || !content)
         return json(res, 400, { message: 'Edição inválida.' });
       const rows = target === 'reply'
-        ? await sql`UPDATE discussion_replies SET body = ${content}, updated_at = now() WHERE id = ${id} AND (user_id = ${user.id} OR ${user.role} = 'admin') RETURNING id`
-        : await sql`UPDATE book_discussions SET body = ${content}, updated_at = now() WHERE id = ${id} AND (user_id = ${user.id} OR ${user.role} = 'admin') RETURNING id`;
+        ? await sql`UPDATE discussion_replies SET body = ${content}, updated_at = now() WHERE id = ${id} AND (user_id = ${user.id} OR ${user.role} = 'admin') RETURNING id, body`
+        : await sql`UPDATE book_discussions SET body = ${content}, updated_at = now() WHERE id = ${id} AND (user_id = ${user.id} OR ${user.role} = 'admin') RETURNING id, body`;
       if (!rows.length) return json(res, 404, { message: 'Publicação não encontrada ou sem permissão para editar.' });
-      return json(res, 200, { updated: true });
+      return json(res, 200, { updated: true, body: rows[0].body });
     }
 
     if (req.method === 'DELETE') {
