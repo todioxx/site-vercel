@@ -9,6 +9,10 @@ let currentUser = null;
 let posts = [];
 let totalCount = 0;
 let nextCursor = null;
+// Mensagem sendo denunciada no momento (o diálogo é um só para a página toda).
+let reporting = null;
+const reportDialog = $('#reportDialog');
+const reportForm = $('#reportForm');
 
 function element(tag, className, value, parent) {
   const node = document.createElement(tag);
@@ -72,6 +76,21 @@ async function loadMore() {
   catch (error) { setStatus(error.message || 'Não foi possível carregar mais conversas.', true); }
   finally { loadMoreButton.disabled = false; }
 }
+function canReport(item) {
+  return !item.isOwner && currentUser.role !== 'admin';
+}
+function reportAction(parent, target, item, post) {
+  if (item.reportedByMe) {
+    element('span', 'text-action reported', 'Denunciada', parent);
+    return;
+  }
+  actionButton(parent, 'Denunciar', 'text-action', () => {
+    reporting = { target, item, post };
+    reportForm.reset();
+    $('#reportStatus').textContent = '';
+    reportDialog.showModal();
+  });
+}
 // Redesenha só o cartão da conversa alterada, sem recarregar as páginas já abertas.
 function refresh(post) {
   const previous = post.node;
@@ -114,6 +133,7 @@ function renderPost(post) {
       await removePost(post);
     });
   }
+  if (canReport(post)) reportAction(actions, 'post', post, post);
   const replies = element('div', 'reply-list', undefined, card);
   const hiddenReplies = post.replyCount - (post.replies || []).length;
   if (hiddenReplies > 0) {
@@ -181,7 +201,29 @@ function renderReply(post, reply, parent) {
       refresh(post);
     });
   }
+  if (canReport(reply)) reportAction(element('div', 'reply-actions', undefined, item), 'reply', reply, post);
 }
+$('#reportCancel').onclick = () => reportDialog.close();
+reportForm.onsubmit = async event => {
+  event.preventDefault();
+  if (!reporting) return;
+  const button = event.submitter;
+  const { target, item, post } = reporting;
+  button.disabled = true;
+  try {
+    await api('/api/discussions', {
+      method: 'POST',
+      body: { action: 'report', target, id: item.id, reason: reportForm.elements.reason.value, details: reportForm.elements.details.value }
+    });
+    item.reportedByMe = true;
+    reportDialog.close();
+    setStatus('Denúncia enviada. A moderação vai analisar.');
+    refresh(post);
+  } catch (error) {
+    $('#reportStatus').textContent = error.message || 'Não foi possível enviar a denúncia.';
+    $('#reportStatus').classList.add('error');
+  } finally { button.disabled = false; }
+};
 loadMoreButton.onclick = loadMore;
 $('#newDiscussionForm').onsubmit = async event => {
   event.preventDefault();

@@ -2,10 +2,12 @@ import { randomUUID } from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import { db } from '../../lib/db.js';
 import { json, method, readBody } from '../../lib/http.js';
+import { allow, clientIp } from '../../lib/rate-limit.js';
 export default async function handler(req,res){
  if(!method(req,res,['POST']))return;
  try{
   const b=await readBody(req),username=String(b.username||'').trim().toLowerCase(),email=String(b.email||'').trim().toLowerCase(),password=String(b.password||''),confirmPassword=String(b.confirmPassword||'');
+  if(!await allow(db(),res,'registerIp',clientIp(req)))return;
   if(!/^[a-z0-9][a-z0-9._-]{2,29}$/.test(username))return json(res,400,{message:'O usuário deve ter de 3 a 30 caracteres e usar apenas letras, números, ponto, hífen ou underline.'});
   if(!/^\S+@\S+\.\S+$/.test(email))return json(res,400,{message:'Informe um e-mail válido.'});
   if(password.length<8)return json(res,400,{message:'A senha deve ter pelo menos 8 caracteres.'});

@@ -8,6 +8,8 @@ export default async function handler(req, res) {
     const user = await currentUser(req);
     if (!user) return json(res, 401, { message: 'Entre para acessar o catálogo.' });
 
+    // ?id=... devolve só um livro (usado pelo leitor de PDF).
+    const id = String(req.query?.id || '').trim() || null;
     const sql = db();
     const books = await sql`SELECT
       b.id, b.title, b.author, b.description, b.year, b.genre, b.pages,
@@ -25,7 +27,7 @@ export default async function handler(req, res) {
         GROUP BY book_id
       ) ra ON ra.book_id = b.id
       LEFT JOIN book_ratings ur ON ur.book_id = b.id AND ur.user_id = ${user.id}
-      WHERE b.published = true
+      WHERE b.published = true AND (${id}::text IS NULL OR b.id = ${id})
       ORDER BY b.sort_order ASC, b.created_at DESC`;
 
     return json(res, 200, { books });

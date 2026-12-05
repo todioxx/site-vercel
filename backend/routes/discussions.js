@@ -1,6 +1,7 @@
 import { currentUser } from '../lib/auth.js';
 import { db } from '../lib/db.js';
 import { json, method, readBody } from '../lib/http.js';
+import { allow } from '../lib/rate-limit.js';
 
 const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
 
@@ -9,6 +10,7 @@ const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice
 const PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 50;
 const REPLY_PREVIEW = 5;
+const REPORT_REASONS = ['spoiler', 'ofensivo', 'spam', 'outro'];
 const likeCount = async (sql, discussionId) => {
   const [row] = await sql`SELECT COUNT(*)::integer AS total FROM discussion_likes WHERE discussion_id = ${discussionId}`;
   return row.total;
@@ -52,7 +54,9 @@ export default async function handler(req, res) {
         if (!owner.length) return json(res, 404, { message: 'Discussão não encontrada.' });
         const rows = await sql`SELECT
           r.id, r.body, ru.username AS author, r.created_at AS "createdAt",
-          r.user_id = ${user.id} AS "isOwner", (ru.role = 'admin') AS "isAdmin"
+          r.user_id = ${user.id} AS "isOwner", (ru.role = 'admin') AS "isAdmin",
+          EXISTS(SELECT 1 FROM discussion_reports rep WHERE rep.target = 'reply' AND rep.target_id = r.id
+            AND rep.reporter_id = ${user.id} AND rep.status = 'open') AS "reportedByMe"
           FROM discussion_replies r JOIN users ru ON ru.id = r.user_id
           WHERE r.discussion_id = ${discussionId}
             AND (${beforeReply}::bigint IS NULL OR r.id < ${beforeReply}::bigint)
@@ -71,10 +75,14 @@ export default async function handler(req, res) {
         (SELECT COUNT(*)::integer FROM discussion_likes l WHERE l.discussion_id = d.id) AS "likeCount",
         EXISTS(SELECT 1 FROM discussion_likes l WHERE l.discussion_id = d.id AND l.user_id = ${user.id}) AS "likedByMe",
         (SELECT COUNT(*)::integer FROM discussion_replies r WHERE r.discussion_id = d.id) AS "replyCount",
+        EXISTS(SELECT 1 FROM discussion_reports rep WHERE rep.target = 'post' AND rep.target_id = d.id
+          AND rep.reporter_id = ${user.id} AND rep.status = 'open') AS "reportedByMe",
         COALESCE((SELECT json_agg(json_build_object(
           'id', last.id, 'body', last.body, 'author', last.username,
           'createdAt', last.created_at, 'isOwner', last.user_id = ${user.id},
-          'isAdmin', last.role = 'admin'
+          'isAdmin', last.role = 'admin',
+          'reportedByMe', EXISTS(SELECT 1 FROM discussion_reports rep WHERE rep.target = 'reply'
+            AND rep.target_id = last.id AND rep.reporter_id = ${user.id} AND rep.status = 'open')
         ) ORDER BY last.id ASC)
         FROM (
           SELECT r.id, r.body, r.created_at, r.user_id, ru.username, ru.role
@@ -100,6 +108,7 @@ export default async function handler(req, res) {
       const body = await readBody(req);
       const action = body.action;
       if (action === 'create') {
+        if (!await allow(sql, res, 'discussionPost', user.id)) return;
         const bookId = cleanText(body.bookId, 200);
         const content = cleanText(body.body, 5000);
         if (!bookId || !content) return json(res, 400, { message: 'Informe o texto da publicação.' });
@@ -110,6 +119,7 @@ export default async function handler(req, res) {
         return json(res, 201, { id: rows[0].id });
       }
       if (action === 'reply') {
+        if (!await allow(sql, res, 'discussionReply', user.id)) return;
         const discussionId = Number(body.discussionId);
         const content = cleanText(body.body, 3000);
         if (!Number.isSafeInteger(discussionId) || discussionId < 1 || !content)
@@ -124,6 +134,7 @@ export default async function handler(req, res) {
         return json(res, 201, { id: reply.id, reply });
       }
       if (action === 'like') {
+        if (!await allow(sql, res, 'discussionLike', user.id)) return;
         const discussionId = Number(body.discussionId);
         if (!Number.isSafeInteger(discussionId) || discussionId < 1)
           return json(res, 400, { message: 'Discussão inválida.' });
@@ -138,6 +149,34 @@ export default async function handler(req, res) {
           WHERE d.id = ${discussionId} ON CONFLICT DO NOTHING RETURNING discussion_id`;
         if (!inserted.length) return json(res, 404, { message: 'Discussão não encontrada.' });
         return json(res, 200, { liked: true, likeCount: await likeCount(sql, discussionId) });
+      }
+      if (action === 'report') {
+        const target = body.target;
+        const id = positiveId(body.id);
+        const reason = String(body.reason || '');
+        const details = cleanText(body.details, 500);
+        if (!['post', 'reply'].includes(target) || !id) return json(res, 400, { message: 'Mensagem inválida.' });
+        if (!REPORT_REASONS.includes(reason)) return json(res, 400, { message: 'Escolha o motivo da denúncia.' });
+        if (!await allow(sql, res, 'discussionReport', user.id)) return;
+        const found = target === 'reply'
+          ? await sql`SELECT r.id, r.discussion_id AS "discussionId", d.book_id AS "bookId", r.body, r.user_id AS "authorId", u.username AS author
+              FROM discussion_replies r JOIN book_discussions d ON d.id = r.discussion_id
+              JOIN books b ON b.id = d.book_id AND b.published = true JOIN users u ON u.id = r.user_id
+              WHERE r.id = ${id} LIMIT 1`
+          : await sql`SELECT d.id, d.id AS "discussionId", d.book_id AS "bookId", d.body, d.user_id AS "authorId", u.username AS author
+              FROM book_discussions d JOIN books b ON b.id = d.book_id AND b.published = true
+              JOIN users u ON u.id = d.user_id
+              WHERE d.id = ${id} LIMIT 1`;
+        if (!found.length) return json(res, 404, { message: 'Mensagem não encontrada.' });
+        const message = found[0];
+        if (String(message.authorId) === String(user.id)) return json(res, 400, { message: 'Você não pode denunciar a própria mensagem.' });
+        await sql`INSERT INTO discussion_reports
+          (target, target_id, discussion_id, reply_id, book_id, reporter_id, reason, details, body_snapshot, author_username)
+          VALUES (${target}, ${id}, ${message.discussionId}, ${target === 'reply' ? id : null}, ${message.bookId},
+            ${user.id}, ${reason}, ${details}, ${message.body}, ${message.author})
+          ON CONFLICT (target, target_id, reporter_id) WHERE status = 'open' DO NOTHING
+          RETURNING id`;
+        return json(res, 201, { reported: true });
       }
       return json(res, 400, { message: 'Ação inválida.' });
     }

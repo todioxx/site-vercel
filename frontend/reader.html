@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Todiox — Leitor</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="reader.css">
+</head>
+<body class="gated reader-page">
+<header class="reader-top">
+  <a class="reader-back" href="/" aria-label="Voltar ao catálogo">← <span>Catálogo</span></a>
+  <div class="reader-title"><strong id="bookTitle">Carregando…</strong><span id="bookAuthor"></span></div>
+  <div class="reader-tools">
+    <div class="reader-pager">
+      <button id="prevPage" type="button" aria-label="Página anterior" disabled>‹</button>
+      <label class="reader-page-input"><span class="sr-only">Página atual</span><input id="pageInput" type="number" min="1" value="1" inputmode="numeric" disabled><span id="pageTotal">/ —</span></label>
+      <button id="nextPage" type="button" aria-label="Próxima página" disabled>›</button>
+    </div>
+    <div class="reader-zoom">
+      <button id="zoomOut" type="button" aria-label="Diminuir zoom">−</button>
+      <span id="zoomLabel">100%</span>
+      <button id="zoomIn" type="button" aria-label="Aumentar zoom">+</button>
+    </div>
+    <label class="reader-status"><span class="sr-only">Status na estante</span>
+      <select id="shelfStatus">
+        <option value="">Sem status</option>
+        <option value="quero_ler">Quero ler</option>
+        <option value="lendo">Lendo</option>
+        <option value="lido">Lido</option>
+        <option value="abandonado">Abandonado</option>
+      </select>
+    </label>
+    <button id="notesToggle" class="reader-notes-toggle" type="button" aria-expanded="false" aria-controls="notesPanel">Anotações <span id="notesCount" class="reader-count">0</span></button>
+  </div>
+</header>
+<div class="reader-progress" role="progressbar" aria-label="Progresso de leitura" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progressFill"></i></div>
+<div class="reader-body">
+  <main id="stage" class="reader-stage" tabindex="-1">
+    <canvas id="pageCanvas" aria-label="Página do livro" hidden></canvas>
+    <div id="readerMessage" class="reader-message" role="status">Carregando livro…</div>
+    <div id="finishBox" class="reader-finish" hidden>
+      <p>Você chegou à última página.</p>
+      <button id="markRead" type="button">Marcar como lido</button>
+    </div>
+  </main>
+  <aside id="notesPanel" class="reader-notes" hidden aria-labelledby="notesTitle">
+    <div class="reader-notes-head">
+      <div><h2 id="notesTitle">Minhas anotações</h2><p>Só você vê estas anotações.</p></div>
+      <button id="notesClose" type="button" class="reader-notes-close" aria-label="Fechar anotações">×</button>
+    </div>
+    <form id="noteForm" class="reader-note-form">
+      <textarea id="noteBody" maxlength="5000" rows="3" placeholder="Escreva uma anotação…" required></textarea>
+      <div class="reader-note-form-foot">
+        <label><input id="noteOnPage" type="checkbox" checked> <span id="notePageLabel">Na página 1</span></label>
+        <button type="submit">Salvar</button>
+      </div>
+    </form>
+    <p id="notesStatus" class="reader-notes-status" role="status"></p>
+    <div id="notesList" class="reader-notes-list"></div>
+  </aside>
+</div>
+<p id="saveState" class="reader-save" aria-live="polite"></p>
+<script type="module" src="reader.js"></script>
+</body>
+</html>

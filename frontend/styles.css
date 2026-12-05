@@ -128,3 +128,23 @@ body.gated:not(.ok){visibility:hidden}
 .m-discussions{display:inline-flex;align-items:center;justify-content:center;gap:9px}
 .m-discussions-label{line-height:1}
 .m-discussions-count{display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#ffffff1a;color:#fff;font-size:10px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+/* Estante, progresso de leitura e leitor */
+.card .shelf-tag{position:absolute;top:10px;left:10px;padding:4px 9px;border-radius:99px;background:#000a;color:#fff;font-size:10.5px;font-weight:800;letter-spacing:.02em;backdrop-filter:blur(4px)}
+.card .shelf-tag[hidden],.card .card-progress[hidden]{display:none}
+.card .shelf-tag[data-status=lendo]{background:hsl(var(--h) 60% 35% / .9)}
+.card .shelf-tag[data-status=lido]{background:#1f7a4dcc}
+.card .shelf-tag[data-status=abandonado]{background:#55535dcc;color:#ddd}
+.card .card-progress{position:absolute;left:15px;right:15px;bottom:8px;height:4px;border-radius:9px;background:#ffffff33;overflow:hidden}
+.card .card-progress>i{display:block;height:100%;width:0;border-radius:9px;background:#fff}
+.m-shelf{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin:0 0 16px}
+.m-shelf-label{display:flex;align-items:center;gap:10px;font-size:13px;font-weight:700;color:#d8d6df}
+.m-shelf-select{height:36px;padding:0 10px;border:1px solid #ffffff2b;border-radius:10px;background:#ffffff0b;color:#f2f1f5;font:700 13px Manrope,sans-serif;cursor:pointer}
+.m-shelf-select option{background:#242429}
+.m-progress{display:flex;flex-direction:column;gap:6px;flex:1 1 180px;font-size:12px;color:#a9a7b2}
+.m-progress:empty{display:none}
+.m-progress-track{display:block;height:5px;border-radius:9px;background:#ffffff1a;overflow:hidden}
+.m-progress-track>i{display:block;height:100%;border-radius:9px;background:hsl(var(--tint) 70% 72%)}
+.m-notes-link{font-size:12px;font-weight:700;color:#c9c6d1;text-decoration:underline;text-underline-offset:3px}
+.m-notes-link:hover{color:#fff}
+.m-read{display:block;text-align:center;background:#fff;color:#17171a;text-decoration:none;font-weight:800;border-radius:99px;padding:14px;margin-bottom:10px}
+.m-download.secondary{background:transparent;color:#f2f1f5;border:1px solid #ffffff33}

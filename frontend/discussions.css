@@ -33,5 +33,13 @@ button:disabled{opacity:.55;cursor:wait}
 .load-more{display:block;margin:22px auto 0;border:1px solid #ffffff30;border-radius:99px;background:transparent;color:#f2f1f5;padding:11px 22px;font-size:13px;font-weight:700}.load-more:hover{background:#ffffff10}.load-more[hidden]{display:none}
 .older-replies{align-self:flex-start}
 .empty-feed{border:1px dashed #ffffff25;border-radius:16px;padding:28px;color:#aaa8b2;text-align:center;line-height:1.6}
+.text-action.reported{color:#8e8c98;cursor:default}
+.report-dialog{width:min(460px,92vw);padding:26px}.report-dialog::backdrop{background:#050507b8;backdrop-filter:blur(6px)}
+.report-dialog h2{font-size:19px;letter-spacing:-.02em;margin:0 0 6px}.report-help{color:#aaa8b2;font-size:12px;line-height:1.55;margin-bottom:16px}
+.report-dialog fieldset{border:0;padding:0;margin:0 0 14px;display:flex;flex-direction:column;gap:10px}.report-dialog legend{font-size:12px;font-weight:800;color:#d5d3de;margin-bottom:8px}
+.report-dialog label{display:flex;align-items:center;gap:9px;font-size:13px;color:#e0dee7;cursor:pointer}
+.report-dialog textarea{width:100%;min-height:80px;resize:vertical;background:#101014;border:1px solid #ffffff20;border-radius:12px;padding:12px;color:#f2f1f5;font:inherit;font-size:13px}
+.report-dialog .status{margin:8px 0 0}
+.report-dialog .form-footer .text-action{background:transparent;color:#b9b6c6;padding:10px 4px;font-weight:700}.report-dialog .form-footer .text-action:hover{color:#fff}
 .status{min-height:18px;color:#a8d9b4;font-size:12px;margin-bottom:10px}.status.error{color:#ff9b9b}
 @media(max-width:600px){.discussion-header{padding:18px}.discussion-page{margin-top:34px}.new-discussion,.discussion-card{padding:16px}.discussion-page h1{font-size:32px}}

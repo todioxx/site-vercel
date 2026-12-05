@@ -42,6 +42,14 @@ function renderUsers(stats){
   });
 }
 
+// Selo de denúncias abertas; falha em silêncio para não travar o painel se a migração ainda não foi aplicada.
+async function loadReportsBadge(){
+  try{
+    const {openReports=0}=await api('/api/admin/moderation?view=count');
+    const badge=$('#reports-count');badge.hidden=!openReports;badge.textContent=number(openReports);
+  }catch(error){console.error(error);}
+}
+
 async function loadDashboard(){
   const button=$('#refresh-stats');button.disabled=true;button.textContent='Atualizando…';notice.textContent='';
   try{
@@ -53,6 +61,7 @@ async function loadDashboard(){
     renderGenres(books);renderUsers(stats);
     const pending=(userData.users||[]).filter(user=>user.status==='pending_approval').length;
     const badge=$('#pending-count');badge.hidden=!pending;badge.textContent=number(pending);
+    loadReportsBadge();
   }catch(error){
     notice.textContent=error.message||'Não foi possível carregar os indicadores.';
     if((error.message||'').toLowerCase().includes('administrador'))location.replace('/');

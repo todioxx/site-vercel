@@ -10,6 +10,9 @@ const coverViewer = $('#coverViewer'), coverViewerImage = $('#coverViewerImage')
 const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 let current, moved = false, pdfUrl, closing, drag = null;
 const favs = new Map(); // id do livro -> id do registro na coleção Favoritos
+const shelf = new Map(); // id do livro -> { status, currentPage, pageCount } (estante e progresso)
+const SHELF_STATUSES = [['', 'Sem status'], ['quero_ler', 'Quero ler'], ['lendo', 'Lendo'], ['lido', 'Lido'], ['abandonado', 'Abandonado']];
+const SHELF_LABELS = Object.fromEntries(SHELF_STATUSES);
 const busy = new Set();
 let allBooks = [];
 
@@ -180,13 +183,43 @@ function open(book) {
   item('Primeira publicação', String(book.year || 'Não informada'));
   item('Tipo de arquivo', type ? type.toUpperCase() : 'Link externo');
   item('Páginas', book.pages || 'Não informado');
+  const canRead = Boolean(book.file) && (type === 'pdf' || type === '');
+  const shelfBox = add('div', 'm-shelf', '', body);
+  const shelfLabel = add('label', 'm-shelf-label', '', shelfBox);
+  add('span', '', 'Na estante', shelfLabel);
+  const statusSelect = add('select', 'm-shelf-select', '', shelfLabel);
+  SHELF_STATUSES.forEach(([value, label]) => { add('option', '', label, statusSelect).value = value; });
+  statusSelect.onchange = () => saveShelfStatus(book, statusSelect.value, statusSelect);
+  const progressBox = add('div', 'm-progress', '', shelfBox);
+  const notesLink = add('a', 'm-notes-link', 'Minhas anotações', shelfBox);
+  notesLink.href = '/reader.html?bookId=' + encodeURIComponent(book.id) + '&notes=1';
+  api('/api/notes?bookId=' + encodeURIComponent(book.id) + '&countOnly=1')
+    .then(result => { if (result.noteCount) notesLink.textContent = 'Minhas anotações (' + result.noteCount + ')'; })
+    .catch(() => {});
+  const read = canRead ? add('a', 'm-read', '', body) : null;
+  if (read) read.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
+  book._paintShelf = () => {
+    const entry = shelf.get(book.id);
+    statusSelect.value = entry?.status || '';
+    progressBox.replaceChildren();
+    const progress = readingProgress(book);
+    if (progress) {
+      add('span', '', 'Página ' + progress.page + ' de ' + progress.total + ' · ' + progress.percent + '%', progressBox);
+      const track = add('i', 'm-progress-track', '', progressBox);
+      add('i', '', '', track).style.width = progress.percent + '%';
+    }
+    if (read) read.textContent = entry?.currentPage > 1 && entry?.status !== 'lido'
+      ? '▶ Continuar leitura · pág. ' + entry.currentPage
+      : '▶ Ler no site';
+  };
+  book._paintShelf();
   if (MOSTRAR_FAVORITOS) {
     const fav = add('button', 'm-fav', '', body);
     fav.type = 'button';
     fav.dataset.fav = book.id;
     fav.onclick = () => toggleFav(book);
   }
-  const link = add('a', 'm-download', !book.file ? '↓ Baixar PDF de exemplo' : type ? '↓ Baixar ' + type.toUpperCase() : '↓ Baixar arquivo', body);
+  const link = add('a', canRead ? 'm-download secondary' : 'm-download', !book.file ? '↓ Baixar PDF de exemplo' : type ? '↓ Baixar ' + type.toUpperCase() : '↓ Baixar arquivo', body);
   const name = (book.file && linkName(book.file)) || slug(book.title) + (book.file ? (type ? '.' + type : '') : '-exemplo.pdf');
   if (pdfUrl) URL.revokeObjectURL(pdfUrl);
   pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
@@ -238,6 +271,13 @@ function buildRow(genre, books, navLabel) {
       heart.setAttribute('aria-label', 'Favoritar');
       heart.onclick = e => { e.stopPropagation(); toggleFav(book); };
     }
+    const tag = add('small', 'shelf-tag', '', card);
+    tag.dataset.shelfTag = book.id;
+    tag.hidden = true;
+    const bar = add('i', 'card-progress', '', card);
+    bar.dataset.progress = book.id;
+    bar.hidden = true;
+    add('i', '', '', bar);
     card.dataset.q = slug(book.title + ' ' + book.author);
     card.onfocus = () => select(card, book);
     card.onpointerenter = e => { if (e.pointerType === 'mouse') select(card, book); };
@@ -284,6 +324,54 @@ async function loadFavs() {
   const data = await api('/api/favorites');
   favs.clear();
   (data.favorites || []).forEach(id => favs.set(id, id));
+  shelf.clear();
+  (data.shelf || []).forEach(entry => shelf.set(entry.bookId, entry));
+}
+
+// Progresso: usa o total de páginas lido pelo leitor; se ainda não houver, o "pages" do cadastro.
+function readingProgress(book) {
+  const entry = shelf.get(book.id);
+  if (!entry) return null;
+  const total = Number(entry.pageCount) || Number.parseInt(book.pages, 10) || 0;
+  if (entry.status === 'lido') return total ? { page: total, total, percent: 100 } : null;
+  if (!entry.currentPage || !total) return null;
+  const page = Math.min(entry.currentPage, total);
+  return { page, total, percent: Math.round((page / total) * 100) };
+}
+
+function paintShelf() {
+  document.querySelectorAll('[data-shelf-tag]').forEach(el => {
+    const status = shelf.get(el.dataset.shelfTag)?.status;
+    el.hidden = !status;
+    el.textContent = status ? SHELF_LABELS[status] : '';
+    el.dataset.status = status || '';
+  });
+  document.querySelectorAll('[data-progress]').forEach(el => {
+    const book = allBooks.find(item => item.id === el.dataset.progress);
+    const progress = book && readingProgress(book);
+    el.hidden = !progress || progress.percent >= 100;
+    if (progress) el.firstElementChild.style.width = progress.percent + '%';
+  });
+}
+
+async function saveShelfStatus(book, status, select) {
+  if (busy.has('shelf:' + book.id)) return;
+  busy.add('shelf:' + book.id);
+  select.disabled = true;
+  try {
+    const result = await api('/api/favorites', { method: 'PATCH', body: { bookId: book.id, status: status || null } });
+    const entry = result.entry;
+    if (entry && (entry.status || entry.currentPage)) shelf.set(book.id, entry);
+    else shelf.delete(book.id);
+  } catch (err) {
+    console.error(err);
+    alert(err.message || 'Não foi possível atualizar sua estante.');
+  } finally {
+    busy.delete('shelf:' + book.id);
+    select.disabled = false;
+    book._paintShelf?.();
+    paintShelf();
+  }
 }
 
 function paintHearts() {
@@ -345,6 +433,7 @@ function renderMyList() {
   rows.prepend($('#g-minha-lista'));
   $('#nav').prepend($('#nav a[href="#g-minha-lista"]'));
   paintHearts();
+  paintShelf();
   $('#search').dispatchEvent(new Event('input'));
 }
 
@@ -373,10 +462,14 @@ async function load() {
     });
     $('#hTitle').textContent = '';
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);
-    if (MOSTRAR_RECENTES && recentes.length) buildRow('Adicionados recentemente', recentes, 'Recentes');
+    if (MOSTRAR_RECENTES && recentes.length) {
+      buildRow('Adicionados recentemente', recentes, 'Recentes');
+      $('#g-' + slug('Adicionados recentemente')).dataset.recentes = '';
+    }
     groups.forEach((books, genre) => buildRow(genre, books));
     allBooks = [...groups.values()].flat();
     renderMyList();
+    paintShelf();
     if (!groups.size) { empty.hidden = false; $('#hBtn').hidden = true; }
   } catch (err) {
     console.error(err);
@@ -414,6 +507,11 @@ $('#search').oninput = e => {
   const q = slug(e.target.value);
   let total = 0;
   document.querySelectorAll('.row').forEach(row => {
+    // Durante a busca, "Adicionados recentemente" some para o livro aparecer só no seu gênero.
+    if (row.hasAttribute('data-recentes')) {
+      row.hidden = q !== '';
+      return;
+    }
     let n = 0;
     row.querySelectorAll('.card').forEach(c => {
       c.hidden = !c.dataset.q.includes(q);

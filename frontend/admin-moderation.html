@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Moderação — Todiox</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.mod-wrap{width:min(1000px,92vw);margin:48px auto}.mod-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-bottom:24px}.secondary{padding:10px 14px;border:1px solid #ffffff40;border-radius:9px;background:transparent;color:inherit;text-decoration:none;font:inherit;font-size:13px;cursor:pointer}
+.mod-tabs{display:flex;gap:8px;margin:6px 0 20px;border-bottom:1px solid #ffffff18}.mod-tabs button{border:0;border-bottom:2px solid transparent;background:transparent;color:#aaa8b2;padding:10px 4px;margin-right:14px;font:700 13px Manrope,sans-serif;cursor:pointer}.mod-tabs button[aria-selected=true]{color:#fff;border-bottom-color:#fff}.mod-tabs .count{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;margin-left:6px;border-radius:99px;background:#ff7a7a30;color:#ffb3b3;font-size:11px}
+.mod-list{display:flex;flex-direction:column;gap:12px}.mod-card{padding:18px 20px;border:1px solid #ffffff22;border-radius:16px;background:#ffffff08;min-width:0}.mod-card.flagged{border-color:#ff7a7a55}
+.mod-meta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:12px;color:#aaa8b2}.mod-meta strong{color:#f4f2f8}.mod-meta a{color:#d5d3de}.mod-meta a:hover{color:#fff}
+.mod-tag{padding:3px 9px;border-radius:99px;background:#ffffff12;color:#d5d3de;font-size:11px;font-weight:800}.mod-tag.alert{background:#ff7a7a25;color:#ffb3b3}
+.mod-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.6;color:#e0dee7;margin:12px 0;font-size:14px}.mod-body.quote{border-left:2px solid #ffffff30;padding-left:12px}
+.mod-label{font-size:11px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:#8e8c98;margin-top:12px}
+.mod-reasons{display:flex;flex-direction:column;gap:6px;margin:8px 0 4px;padding:0;list-style:none;font-size:12px;color:#c9c6d1}
+.mod-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.mod-actions button{padding:9px 13px;border-radius:9px;border:1px solid #ffffff40;background:transparent;color:inherit;font-weight:700;cursor:pointer}.mod-actions .remove{color:#ffaaaa;border-color:#b66}.mod-actions button:disabled{opacity:.5;cursor:wait}
+.empty{padding:22px;border:1px dashed #ffffff30;border-radius:14px;color:#aaa8b2}#notice{min-height:1.3em;margin:12px 0;color:#ddd}
+.load-more{display:block;margin:18px auto 0}.load-more[hidden]{display:none}
+@media(max-width:600px){.mod-wrap{margin:28px auto}}
+</style>
+</head>
+<body>
+<main class="mod-wrap">
+<header class="mod-head"><div><a class="logo" href="/">Todiox</a><h1>Moderação</h1><p class="lead">Denúncias da comunidade e as últimas mensagens de todos os livros.</p></div><div><a class="secondary" href="/admin.html">Voltar à administração</a></div></header>
+<nav class="mod-tabs" role="tablist">
+  <button type="button" role="tab" id="tab-reports" aria-selected="true" aria-controls="reports">Denúncias<span id="reports-count" class="count" hidden></span></button>
+  <button type="button" role="tab" id="tab-feed" aria-selected="false" aria-controls="feed">Últimas mensagens</button>
+</nav>
+<p id="notice" role="status" aria-live="polite"></p>
+<section id="reports" class="mod-list" role="tabpanel" aria-labelledby="tab-reports">Carregando denúncias…</section>
+<section id="feed" role="tabpanel" aria-labelledby="tab-feed" hidden>
+  <div id="feed-list" class="mod-list"></div>
+  <button id="feed-more" class="secondary load-more" type="button" hidden>Carregar mais mensagens</button>
+</section>
+</main>
+<script type="module" src="/presence.js"></script>
+<script type="module" src="/admin-moderation.js"></script>
+</body></html>

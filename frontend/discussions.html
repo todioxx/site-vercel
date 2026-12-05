@@ -29,6 +29,22 @@
   <section id="discussionFeed" class="discussion-feed"></section>
   <button id="loadMore" class="load-more" type="button" hidden>Carregar mais conversas</button>
 </main>
+<dialog id="reportDialog" class="report-dialog" aria-labelledby="reportTitle">
+  <form id="reportForm">
+    <h2 id="reportTitle">Denunciar mensagem</h2>
+    <p class="report-help">A moderação vai analisar. Quem escreveu a mensagem não fica sabendo quem denunciou.</p>
+    <fieldset>
+      <legend>Motivo</legend>
+      <label><input type="radio" name="reason" value="spoiler" required> Spoiler sem aviso</label>
+      <label><input type="radio" name="reason" value="ofensivo"> Ofensiva ou desrespeitosa</label>
+      <label><input type="radio" name="reason" value="spam"> Spam ou propaganda</label>
+      <label><input type="radio" name="reason" value="outro"> Outro motivo</label>
+    </fieldset>
+    <textarea name="details" maxlength="500" placeholder="Detalhes (opcional, até 500 caracteres)"></textarea>
+    <p id="reportStatus" class="status" role="status"></p>
+    <div class="form-footer"><button type="button" class="text-action" id="reportCancel">Cancelar</button><button type="submit">Enviar denúncia</button></div>
+  </form>
+</dialog>
 <script type="module" src="discussions.js"></script>
 </body>
 </html>

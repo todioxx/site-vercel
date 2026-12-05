@@ -3,6 +3,7 @@ import { json } from '../backend/lib/http.js';
 import bookCovers from '../backend/routes/admin/book-covers.js';
 import githubUploadToken from '../backend/routes/admin/github-upload-token.js';
 import adminBooks from '../backend/routes/admin/books.js';
+import adminModeration from '../backend/routes/admin/moderation.js';
 import adminPresence from '../backend/routes/admin/presence.js';
 import adminUsers from '../backend/routes/admin/users.js';
 import login from '../backend/routes/auth/login.js';
@@ -15,12 +16,14 @@ import favorites from '../backend/routes/favorites.js';
 import ratings from '../backend/routes/ratings.js';
 import discussions from '../backend/routes/discussions.js';
 import me from '../backend/routes/me.js';
+import notes from '../backend/routes/notes.js';
 import heartbeat from '../backend/routes/presence/heartbeat.js';
 
 const routes = new Map([
   ['admin/book-covers', bookCovers],
   ['admin/github-upload-token', githubUploadToken],
   ['admin/books', adminBooks],
+  ['admin/moderation', adminModeration],
   ['admin/presence', adminPresence],
   ['admin/users', adminUsers],
   ['auth/login', login],
@@ -33,6 +36,7 @@ const routes = new Map([
   ['ratings', ratings],
   ['discussions', discussions],
   ['me', me],
+  ['notes', notes],
   ['presence/heartbeat', heartbeat]
 ]);
 

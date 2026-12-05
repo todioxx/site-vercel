@@ -126,6 +126,22 @@ Cada envio cria um commit no repositório correspondente. Prefira arquivos otimi
 - Exclusão de usuários.
 - Cadastro, edição, publicação/ocultação e exclusão de livros.
 - Pop-up de presença e indicador de quantidade de usuários online.
+- Moderação (`/admin-moderation.html`): fila de denúncias agrupadas por mensagem e feed com as últimas mensagens de todos os livros, com opção de remover a mensagem ou mantê-la e arquivar as denúncias.
+
+### Leitura, estante e anotações
+
+- **Leitor de PDF** (`/reader.html?bookId=...`): abre o PDF dentro do site com [PDF.js](https://mozilla.github.io/pdf.js/), hospedado em `frontend/vendor/pdfjs/` (sem CDN). Tem navegação por botões, campo de página e teclado (setas, PageUp/PageDown, Home/End), zoom e ajuste à largura da tela.
+- **Progresso salvo automaticamente**: a página atual é gravada 1,5 s depois que a pessoa para de virar páginas e também ao fechar a aba. Na próxima vez, o livro reabre na mesma página. `?page=N` abre numa página específica.
+- **Estante**: cada livro pode ficar como *Quero ler*, *Lendo*, *Lido* ou *Abandonado*. Abrir o leitor coloca o livro em *Lendo* (se ainda não tinha status ou estava em *Quero ler*). Na última página aparece o botão *Marcar como lido*.
+- **No catálogo**: os cards mostram uma etiqueta de status e uma barra de progresso; o modal do livro tem o seletor da estante, a barra "Página X de Y", o botão *Ler no site / Continuar leitura* e o link para as anotações.
+- **Anotações particulares**: dentro do leitor, cada pessoa escreve anotações ligadas à página atual (ou gerais). Clicar na página da anotação leva até ela. Só a autora vê, edita e apaga; não existe rota de administrador para anotações.
+- O coração / "Minha lista" continua igual e é independente da estante.
+
+### Discussões e denúncias
+
+- Cada livro tem uma página de discussões (`/discussions.html?bookId=...`) com conversas, respostas e curtidas.
+- As conversas carregam em páginas de 20; cada conversa mostra as 5 respostas mais recentes e um botão para ver as anteriores.
+- Membros podem denunciar mensagens de outras pessoas (spoiler, ofensiva, spam ou outro motivo). O autor não vê quem denunciou.
 
 As APIs administrativas verificam a permissão no servidor. A interface não é a única barreira de acesso.
 
@@ -364,6 +380,21 @@ erDiagram
 
 A estrutura real do banco deve ser confirmada no Neon antes de qualquer migração. Backups e uma branch de teste são recomendados antes de mudanças estruturais.
 
+### Migrações
+
+As tabelas criadas depois do schema inicial ficam em `database/migrations/`. Todas usam `IF NOT EXISTS` e podem ser executadas mais de uma vez. Aplique em ordem, uma única vez por banco:
+
+| Arquivo | O que cria |
+|---|---|
+| `20261204_book_discussions.sql` | Conversas, respostas e curtidas (`book_discussions`, `discussion_replies`, `discussion_likes`) |
+| `20261205_book_ratings.sql` | Avaliações de 1 a 5 estrelas (`book_ratings`). **Obrigatória:** sem ela o `GET /api/books` falha |
+| `20261205_discussions_pagination.sql` | Índices da paginação das discussões |
+| `20261205_rate_limits.sql` | Contadores do limite de tentativas (`rate_limits`) |
+| `20261205_moderation.sql` | Denúncias (`discussion_reports`) e índices do feed de moderação |
+| `20261205_reading.sql` | Colunas `is_favorite`, `status`, `current_page`, `page_count` e `updated_at` em `favorites`, e a tabela `book_notes` |
+
+A tabela `favorites` passou a guardar a relação da pessoa com o livro: o coração (`is_favorite`, que fica `true` em todas as linhas antigas), o status da estante e o progresso de leitura. Uma linha só existe enquanto guarda alguma dessas informações.
+
 ---
 
 ## Documentação das APIs
@@ -429,8 +460,18 @@ Retorna os dados públicos do usuário autenticado. Sem sessão válida, retorna
 | Método | Rota | Acesso | Finalidade |
 |---|---|---|---|
 | GET | `/api/books` | Autenticado | Listar livros publicados |
-| GET | `/api/favorites` | Autenticado | Listar IDs dos favoritos |
+| GET | `/api/favorites` | Autenticado | Listar IDs dos favoritos (`favorites`) e a estante com status e progresso (`shelf`) |
 | POST | `/api/favorites` | Autenticado | Alternar favorito de um livro |
+| PATCH | `/api/favorites` | Autenticado | `{ bookId, status }` muda a estante (`null` remove); `{ bookId, currentPage, pageCount }` salva o progresso |
+| GET | `/api/books?id=...` | Autenticado | Um livro só (usado pelo leitor) |
+| GET | `/api/notes?bookId=...` | Autenticado | Anotações da própria pessoa no livro (`countOnly=1` devolve só o total) |
+| POST / PATCH / DELETE | `/api/notes` | Autora | Criar `{ bookId, page, body }`, editar `{ id, body }` ou apagar `{ id }` |
+| POST | `/api/ratings` | Autenticado | Avaliar um livro de 1 a 5 estrelas |
+| GET | `/api/discussions?bookId=...` | Autenticado | Listar conversas (20 por página; `before=<id>` para a próxima página) |
+| GET | `/api/discussions?bookId=...&discussionId=...&beforeReply=<id>` | Autenticado | Listar respostas anteriores de uma conversa |
+| GET | `/api/discussions?bookId=...&countOnly=1` | Autenticado | Total de mensagens do livro |
+| POST | `/api/discussions` | Autenticado | `action`: `create`, `reply`, `like` ou `report` |
+| PATCH / DELETE | `/api/discussions` | Autor ou admin | Editar ou excluir conversa/resposta |
 
 #### `POST /api/favorites`
 
@@ -455,6 +496,10 @@ A API identifica o usuário pela sessão. O mesmo endpoint adiciona o livro se a
 | PATCH | `/api/admin/books` | Admin | Editar livro |
 | DELETE | `/api/admin/books` | Admin | Excluir livro |
 | GET | `/api/admin/presence` | Admin | Consultar presença dos usuários |
+| GET | `/api/admin/moderation?view=reports` | Admin | Denúncias abertas, agrupadas por mensagem |
+| GET | `/api/admin/moderation?view=feed` | Admin | Últimas mensagens de todos os livros (30 por página; `before` com o `nextCursor`) |
+| GET | `/api/admin/moderation?view=count` | Admin | Quantidade de mensagens com denúncia aberta |
+| POST | `/api/admin/moderation` | Admin | `{ action: 'remove' \| 'dismiss', target: 'post' \| 'reply', targetId }` |
 
 #### `PATCH /api/admin/users`
 
@@ -512,6 +557,23 @@ A rota atualiza `last_seen_at` nas sessões ainda válidas do usuário autentica
 ### Autorização administrativa
 
 As rotas administrativas chamam `currentUser(req)` e verificam `user.role === 'admin'` no servidor. Não basta ocultar links ou botões no navegador.
+
+### Limite de tentativas
+
+`backend/lib/rate-limit.js` conta tentativas por janela fixa de tempo na tabela `rate_limits`. Quando o limite é ultrapassado, a API responde HTTP 429 com o cabeçalho `Retry-After` e uma mensagem dizendo quanto tempo aguardar.
+
+| Ação | Limite | Chave |
+|---|---|---|
+| Login | 10 tentativas / 15 min | nome de usuário |
+| Login | 50 tentativas / 15 min | IP |
+| Cadastro | 10 / hora | IP |
+| Nova conversa | 5 / minuto | usuário |
+| Resposta | 10 / minuto | usuário |
+| Curtida | 60 / minuto | usuário |
+| Denúncia | 10 / hora | usuário |
+| Nova anotação | 30 / minuto | usuário |
+
+Os limites por IP são folgados porque redes de universidade costumam colocar muitas pessoas atrás do mesmo IP. As chaves são gravadas como hash SHA-256, então o banco não guarda IPs nem nomes de usuário em texto. Para ajustar um limite, altere o objeto `LIMITS` no próprio arquivo.
 
 ### Boas práticas obrigatórias
 
@@ -728,7 +790,8 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 3. **E-mail:** há endpoints e dependência de e-mail legados no repositório, mas o cadastro atual não dispara confirmação por e-mail.
 4. **Mídia antiga:** o código do catálogo ainda reconhece referências `wix:image://` e o importador pode preservar essas referências. Verifique as capas e downloads antes de afirmar independência completa de qualquer armazenamento antigo da Wix.
 5. **Testes automatizados:** o `package.json` não declara uma suíte abrangente de testes automatizados. Testes manuais e validações adicionais devem acompanhar mudanças importantes.
-6. **Schema:** o arquivo `backend/database/schema.sql` deve ser comparado com o banco real antes de ser executado em produção.
+6. **Leitor de PDF:** só abre arquivos PDF, e o servidor onde o arquivo está precisa permitir leitura por outros sites (CORS). O `raw.githubusercontent.com`, usado hoje para os livros, permite. Quando não for possível, o leitor mostra um link para abrir o arquivo original. EPUB e outros formatos continuam só com download. A página é desenhada como imagem, então ainda não dá para selecionar ou buscar texto dentro do livro.
+7. **Schema:** o arquivo `backend/database/schema.sql` deve ser comparado com o banco real antes de ser executado em produção.
 
 ---
 
