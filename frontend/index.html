@@ -15,12 +15,16 @@
   <input id="search" type="search" placeholder="Buscar livro ou autor" aria-label="Buscar livro ou autor">
   <div id="session"></div>
 </header>
-<section class="hero" aria-live="polite">
-  <p id="hGenre"></p>
-  <h1 id="hTitle"></h1>
-  <p id="hAuthor"></p>
-  <p id="hDesc"></p>
-  <button id="hBtn" class="primary">Ver detalhes</button>
+<section class="hero" aria-label="Curiosidade do Todiox">
+  <div class="curiosity-panel" id="curiosity-panel" aria-live="polite">
+    <div class="curiosity-topline"><span class="curiosity-kicker">TODIOX APRESENTA</span><span class="curiosity-tag">VOCÊ SABIA?</span></div>
+    <p class="curiosity-category" id="curiosity-category">CURIOSIDADES SOBRE O CATÁLOGO</p>
+    <h1 id="curiosity-title">Descubra algo novo sobre seus livros favoritos.</h1>
+    <p class="curiosity-body" id="curiosity-body">Estamos preparando uma curiosidade especial.</p>
+    <div class="curiosity-book" id="curiosity-book"></div>
+    <div class="curiosity-footer"><div class="curiosity-sources" id="curiosity-sources"></div><button class="curiosity-next" id="curiosity-next" type="button">↻ Outra curiosidade</button></div>
+    <p class="curiosity-status" id="curiosity-status" role="status"></p>
+  </div>
 </section>
 <main id="rows"></main>
 <p id="empty" hidden>Nenhum livro encontrado.</p>
@@ -33,5 +37,6 @@
   <img id="coverViewerImage" alt="">
 </dialog>
 <script type="module" src="app.js"></script>
+<script type="module" src="curiosity.js"></script>
 </body>
 </html>
