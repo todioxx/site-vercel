@@ -123,3 +123,8 @@ body.gated:not(.ok){visibility:hidden}
 /* Acesso às discussões abaixo da avaliação do livro */
 .m-discussions{margin-top:5px;padding:7px 13px;border:1px solid #ffffff2b;border-radius:99px;background:#ffffff0b;color:#e9e7ef;font-size:12px;font-weight:700;transition:background .18s,border-color .18s}
 .m-discussions:hover{background:#ffffff18;border-color:#ffffff55}
+
+
+.m-discussions{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.m-discussions-label{line-height:1}
+.m-discussions-count{display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#ffffff1a;color:#fff;font-size:10px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
