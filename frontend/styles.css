@@ -125,7 +125,8 @@ body.gated:not(.ok){visibility:hidden}
 .m-discussions:hover{background:#ffffff18;border-color:#ffffff55}
 
 
-.m-discussions{display:inline-flex;align-items:center;justify-content:center;gap:9px}
+.m-book-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:5px}
+.m-discussions{display:inline-flex;align-items:center;justify-content:center;gap:9px;margin-top:0}
 .m-discussions-label{line-height:1}
 .m-discussions-count{display:inline-flex;align-items:center;justify-content:center;min-width:21px;height:21px;padding:0 6px;border-radius:999px;background:#ffffff1a;color:#fff;font-size:10px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 /* Estante, progresso de leitura e leitor */
@@ -144,7 +145,7 @@ body.gated:not(.ok){visibility:hidden}
 .m-progress:empty{display:none}
 .m-progress-track{display:block;height:5px;border-radius:9px;background:#ffffff1a;overflow:hidden}
 .m-progress-track>i{display:block;height:100%;border-radius:9px;background:hsl(var(--tint) 70% 72%)}
-.m-notes-link{font-size:12px;font-weight:700;color:#c9c6d1;text-decoration:underline;text-underline-offset:3px}
-.m-notes-link:hover{color:#fff}
+.m-notes-link{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 13px;border:1px solid #ffffff2b;border-radius:99px;background:#ffffff0b;color:#e9e7ef;font-size:12px;font-weight:700;text-decoration:none;transition:background .18s,border-color .18s}
+.m-notes-link:hover{background:#ffffff18;border-color:#ffffff55;color:#fff}
 .m-read{display:block;text-align:center;background:#fff;color:#17171a;text-decoration:none;font-weight:800;border-radius:99px;padding:14px;margin-bottom:10px}
 .m-download.secondary{background:transparent;color:#f2f1f5;border:1px solid #ffffff33}
