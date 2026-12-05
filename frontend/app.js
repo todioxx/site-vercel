@@ -346,6 +346,8 @@ async function load() {
       groups.get(genre).push({
         title: d.title, author: d.author || '', desc: d.description || '', year: d.year, genre, pages,
         id: d.id, created: Date.parse(d.createdAt) || 0,
+        ratingAverage: Number(d.ratingAverage || 0), ratingCount: Number(d.ratingCount || 0),
+        userRating: Number(d.userRating || 0),
         hue: (base + groups.get(genre).length * 23) % 360,
         cover: imageUrl(d.coverUrl), file: manualLink(d.downloadUrl)
       });
