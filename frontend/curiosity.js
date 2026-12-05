@@ -23,6 +23,7 @@ function render(item) {
     next.hidden = true;
     return;
   }
+  title.dataset.curiosityId = String(item.id);
   title.textContent = item.title;
   body.textContent = item.body;
   category.textContent = String(item.category || 'LITERATURA').toLocaleUpperCase('pt-BR');
