@@ -18,6 +18,7 @@ import discussions from '../backend/routes/discussions.js';
 import me from '../backend/routes/me.js';
 import notes from '../backend/routes/notes.js';
 import heartbeat from '../backend/routes/presence/heartbeat.js';
+import curiosities from '../backend/routes/curiosities.js';
 
 const routes = new Map([
   ['admin/book-covers', bookCovers],
@@ -37,7 +38,8 @@ const routes = new Map([
   ['discussions', discussions],
   ['me', me],
   ['notes', notes],
-  ['presence/heartbeat', heartbeat]
+  ['presence/heartbeat', heartbeat],
+  ['curiosities', curiosities]
 ]);
 
 function normalizePath(value) {
