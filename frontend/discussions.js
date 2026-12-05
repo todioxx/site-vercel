@@ -24,7 +24,7 @@ function setStatus(message, error = false) {
 function actionButton(parent, label, className, callback) {
   const button = element('button', className || 'text-action', label, parent);
   button.type = 'button';
-  button.onclick = callback;
+  button.onclick = () => Promise.resolve().then(callback).catch(error => setStatus(error.message || 'Não foi possível concluir a ação.', true));
   return button;
 }
 async function reload() {
@@ -121,14 +121,16 @@ $('#newDiscussionForm').onsubmit = async event => {
   finally { button.disabled = false; }
 };
 async function start() {
-  if (!bookId) { setStatus('Livro não informado.', true); return; }
   try {
     const session = await api('/api/me');
     currentUser = session.user;
     document.body.classList.add('ok');
-    await reload();
-  } catch (error) {
+  } catch {
     location.replace('/login.html?returnTo=' + encodeURIComponent(location.pathname + location.search));
+    return;
   }
+  if (!bookId) { setStatus('Livro não informado.', true); return; }
+  try { await reload(); }
+  catch (error) { setStatus(error.message || 'Não foi possível carregar as discussões.', true); }
 }
 start();
