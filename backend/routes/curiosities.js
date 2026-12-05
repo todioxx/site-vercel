@@ -149,7 +149,7 @@ export default async function handler(req, res) {
   if (!method(req, res, ['GET', 'POST', 'PATCH'])) return;
   try {
     const sql = db();
-    const isCron = req.method === 'GET' && req.query?.cron === '1';
+    const isCron = req.method === 'GET' && (req.query?.cron === '1' || req.query?.__route === 'curiosities-cron');
     if (isCron) {
       const secret = process.env.CRON_SECRET;
       if (!secret || req.headers.authorization !== 'Bearer ' + secret) {
@@ -176,13 +176,13 @@ export default async function handler(req, res) {
           ORDER BY c.created_at DESC LIMIT 60`;
         return json(res, 200, { curiosities, configured: Boolean(process.env.OPENAI_API_KEY) });
       }
-      const exclude = String(req.query?.exclude || '').trim();
+      const exclude = Number(req.query?.exclude || 0);
       const rows = req.query?.next === '1'
         ? await sql`SELECT c.id, c.book_id AS "bookId", b.title AS "bookTitle",
             b.author AS "bookAuthor", c.title, c.body, c.category, c.sources,
             c.published_at AS "publishedAt"
             FROM book_curiosities c JOIN books b ON b.id = c.book_id
-            WHERE c.status = 'published' AND c.id <> ${exclude || '0'}
+            WHERE c.status = 'published' AND c.id <> ${Number.isSafeInteger(exclude) && exclude > 0 ? exclude : 0}
             ORDER BY random() LIMIT 1`
         : await sql`SELECT c.id, c.book_id AS "bookId", b.title AS "bookTitle",
             b.author AS "bookAuthor", c.title, c.body, c.category, c.sources,
