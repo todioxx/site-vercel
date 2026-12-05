@@ -13,6 +13,7 @@ import verify from '../backend/routes/auth/verify.js';
 import books from '../backend/routes/books.js';
 import favorites from '../backend/routes/favorites.js';
 import ratings from '../backend/routes/ratings.js';
+import discussions from '../backend/routes/discussions.js';
 import me from '../backend/routes/me.js';
 import heartbeat from '../backend/routes/presence/heartbeat.js';
 
@@ -30,6 +31,7 @@ const routes = new Map([
   ['books', books],
   ['favorites', favorites],
   ['ratings', ratings],
+  ['discussions', discussions],
   ['me', me],
   ['presence/heartbeat', heartbeat]
 ]);
