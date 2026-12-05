@@ -1,0 +1,35 @@
+.discussion-header{display:flex;align-items:center;justify-content:space-between;padding:24px clamp(18px,6vw,86px);border-bottom:1px solid #ffffff12}
+.back-link{color:#c9c6d1;text-decoration:none;font-size:13px}.back-link:hover{color:#fff}
+.discussion-page{width:min(850px,calc(100% - 36px));margin:56px auto 90px}
+.eyebrow{font-size:11px;letter-spacing:.16em;font-weight:800;color:#aaa5ba}
+.discussion-page h1{font-size:clamp(30px,5vw,48px);letter-spacing:-.045em;margin:8px 0 4px}
+.book-author{color:#aaa8b2;margin-bottom:32px}
+.new-discussion,.discussion-card{background:#ffffff08;border:1px solid #ffffff18;border-radius:18px;padding:22px}
+.new-discussion h2,.feed-heading h2{font-size:17px;letter-spacing:-.02em;margin-bottom:14px}
+.new-discussion textarea,.reply-form textarea{width:100%;resize:vertical;min-height:112px;background:#101014;border:1px solid #ffffff20;border-radius:12px;padding:14px;color:#f2f1f5;font:inherit;line-height:1.55}
+.form-footer,.reply-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px}
+.form-footer span{font-size:11px;color:#8f8d98}
+.form-footer button,.reply-footer button{border:0;border-radius:99px;background:#fff;color:#17171a;padding:10px 20px;font-size:13px;font-weight:800}
+button:disabled{opacity:.55;cursor:wait}
+.feed-heading{display:flex;align-items:center;justify-content:space-between;margin:34px 0 14px}
+.feed-heading h2{margin:0}.feed-heading span{font-size:12px;color:#aaa8b2}
+.discussion-feed{display:flex;flex-direction:column;gap:14px}
+.discussion-card{padding:20px}
+.discussion-meta{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.discussion-author{font-size:13px;color:#f4f2f8}
+.discussion-meta time{font-size:11px;color:#8e8c98}
+.discussion-body,.reply-body{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;color:#e0dee7;margin:14px 0}
+.discussion-actions,.reply-actions{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.text-action{border:0;background:transparent;color:#b9b6c6;font-size:12px;padding:3px 0}
+.text-action:hover{color:#fff}.text-action.liked{color:#ff7595}.text-action.danger{color:#ff9b9b}
+.reply-list{margin:18px 0 0 14px;padding-left:16px;border-left:1px solid #ffffff20;display:flex;flex-direction:column;gap:14px}
+.reply-item{padding:0 0 4px}
+.reply-body{font-size:13px;margin:7px 0}
+.reply-actions{margin-top:5px}
+.reply-form{margin-top:18px}
+.reply-form textarea{min-height:66px;font-size:13px}
+.reply-footer{justify-content:flex-end}
+.reply-footer button{padding:8px 16px}
+.empty-feed{border:1px dashed #ffffff25;border-radius:16px;padding:28px;color:#aaa8b2;text-align:center;line-height:1.6}
+.status{min-height:18px;color:#a8d9b4;font-size:12px;margin-bottom:10px}.status.error{color:#ff9b9b}
+@media(max-width:600px){.discussion-header{padding:18px}.discussion-page{margin-top:34px}.new-discussion,.discussion-card{padding:16px}.discussion-page h1{font-size:32px}}
