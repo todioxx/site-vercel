@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Todiox — Discussões</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="discussions.css">
+</head>
+<body class="gated">
+<header class="discussion-header">
+  <a class="logo" href="/">Todiox</a>
+  <a class="back-link" href="/">← Voltar ao catálogo</a>
+</header>
+<main class="discussion-page">
+  <p class="eyebrow">COMUNIDADE TODIOX</p>
+  <h1 id="bookTitle">Discussões</h1>
+  <p id="bookAuthor" class="book-author"></p>
+  <section class="new-discussion">
+    <h2>Comece uma conversa</h2>
+    <form id="newDiscussionForm">
+      <textarea id="newDiscussionBody" maxlength="5000" placeholder="O que você gostaria de discutir sobre este livro?" required></textarea>
+      <div class="form-footer"><span>Até 5.000 caracteres</span><button type="submit">Publicar</button></div>
+    </form>
+  </section>
+  <div class="feed-heading"><h2>Conversas</h2><span id="discussionCount"></span></div>
+  <p id="status" class="status" role="status"></p>
+  <section id="discussionFeed" class="discussion-feed"></section>
+</main>
+<script type="module" src="discussions.js"></script>
+</body>
+</html>
