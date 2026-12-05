@@ -62,10 +62,18 @@ export default async function handler(req, res) {
     );
 
     const data = await response.json().catch(() => ({}));
-    if (!response.ok || !data.token) {
+    const repositoryIsScoped = Array.isArray(data.repositories) && data.repositories.some(
+      repository => Number(repository.id) === REPOSITORY_ID && repository.full_name === 'todioxx/livros'
+    );
+    const permissionsAreMinimal = data.permissions?.contents === 'write' && Object.entries(data.permissions)
+      .every(([permission, level]) => (permission === 'contents' && level === 'write') || (permission === 'metadata' && level === 'read'));
+    const expiresAt = Date.parse(data.expires_at || '');
+    const tokenIsValid = Number.isFinite(expiresAt) && expiresAt > Date.now();
+
+    if (!response.ok || !data.token || !repositoryIsScoped || !permissionsAreMinimal || !tokenIsValid) {
       console.error('GitHub App token creation failed:', response.status, data.message || 'API error');
       return json(res, 502, {
-        message: 'Não foi possível obter autorização temporária do GitHub. Confira a instalação e as permissões do GitHub App.'
+        message: 'O GitHub não emitiu uma autorização válida, limitada ao repositório de livros e às permissões necessárias. Confira a instalação do GitHub App.'
       });
     }
 

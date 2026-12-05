@@ -3,6 +3,117 @@ const form=document.querySelector('#book-form'), list=document.querySelector('#b
 const say=(message)=>{notice.textContent=message;};
 const pdfInput=form.elements.pdfFile, pagesInput=form.elements.pages, pdfPageStatus=document.querySelector('#pdf-page-status');
 let pdfPageCountPromise=null;
+const MAX_COVER_BYTES=2.5*1024*1024, COVER_CACHE_KEY='todiox.uploaded-covers.v1';
+const uploadedCoverCache=new Map();
+try{
+  const saved=JSON.parse(localStorage.getItem(COVER_CACHE_KEY)||'{}');
+  for(const [key,value] of Object.entries(saved)){
+    if(value&&typeof value.url==='string'&&typeof value.path==='string')uploadedCoverCache.set(key,value);
+  }
+}catch{}
+
+function rememberCover(key,value){
+  uploadedCoverCache.set(key,value);
+  while(uploadedCoverCache.size>30)uploadedCoverCache.delete(uploadedCoverCache.keys().next().value);
+  try{localStorage.setItem(COVER_CACHE_KEY,JSON.stringify(Object.fromEntries(uploadedCoverCache)));}catch{}
+}
+
+async function digestHex(algorithm,bytes){
+  if(!crypto.subtle)throw new Error('Este navegador não oferece a validação criptográfica necessária para enviar a capa.');
+  const digest=await crypto.subtle.digest(algorithm,bytes);
+  return [...new Uint8Array(digest)].map(byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+
+async function inspectCover(file){
+  if(file.size>MAX_COVER_BYTES)throw new Error('A capa deve ter no máximo 2,5 MB.');
+  if(file.size<12)throw new Error('A imagem selecionada está vazia ou é inválida.');
+  const bytes=new Uint8Array(await file.arrayBuffer());
+  const starts=(signature)=>signature.every((byte,index)=>bytes[index]===byte);
+  let extension='';
+  if(starts([0xff,0xd8,0xff]))extension='jpg';
+  else if(starts([137,80,78,71,13,10,26,10]))extension='png';
+  else if(bytes[0]===82&&bytes[1]===73&&bytes[2]===70&&bytes[3]===70&&bytes[8]===87&&bytes[9]===69&&bytes[10]===66&&bytes[11]===80)extension='webp';
+  else if(['GIF87a','GIF89a'].includes(String.fromCharCode(...bytes.subarray(0,6))))extension='gif';
+  if(!extension)throw new Error('O conteúdo não corresponde a uma imagem JPG, PNG, WEBP ou GIF válida.');
+  return {bytes,extension};
+}
+
+function gitPath(path){return path.split('/').map(encodeURIComponent).join('/');}
+function rawCoverUrl(path){return 'https://raw.githubusercontent.com/todioxx/livros/main/'+gitPath(path);}
+
+async function inspectExistingCover(token,path,expectedSha,size){
+  const response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+gitPath(path)+'?ref=main',{
+    headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}
+  });
+  if(response.status===404)return {exists:false};
+  const data=await response.json().catch(()=>({}));
+  if(!response.ok){
+    if(response.status===401||response.status===403)throw new Error('O GitHub recusou a autorização para confirmar o envio da capa. Tente solicitar uma nova autorização.');
+    throw new Error('Não foi possível confirmar se a capa já chegou ao GitHub. A tentativa foi preservada para evitar uma cópia duplicada.');
+  }
+  return {exists:true,matches:data.size===size&&data.sha===expectedSha};
+}
+
+async function uploadCoverDirect(file){
+  const {bytes,extension}=await inspectCover(file);
+  const sha256=await digestHex('SHA-256',bytes);
+  const key=sha256+'.'+extension;
+  const cached=uploadedCoverCache.get(key);
+  if(cached?.state==='uploaded')return cached;
+  say('Preparando autorização segura para o GitHub…');
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST'});
+  if(!authorization?.token||authorization.repository!=='todioxx/livros')throw new Error('A autorização temporária não corresponde ao repositório de capas esperado.');
+
+  const prefix=new TextEncoder().encode('blob '+bytes.length+'\0');
+  const gitBytes=new Uint8Array(prefix.length+bytes.length);
+  gitBytes.set(prefix);gitBytes.set(bytes,prefix.length);
+  const expectedBlobSha=await digestHex('SHA-1',gitBytes);
+  let path=cached?.path||('Capas/'+crypto.randomUUID()+'.'+extension);
+
+  if(cached?.state==='pending'){
+    const existing=await inspectExistingCover(authorization.token,path,expectedBlobSha,bytes.length);
+    if(existing.exists&&existing.matches){
+      const result={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,result);return result;
+    }
+    if(existing.exists){path='Capas/'+crypto.randomUUID()+'.'+extension;}
+  }
+
+  const headers={Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
+  const contentBase64=await fileToBase64(file);
+  for(let attempt=0;attempt<3;attempt++){
+    const pending={path,url:rawCoverUrl(path),state:'pending'};
+    rememberCover(key,pending);
+    say('Enviando capa diretamente para todioxx/livros…');
+    let response;
+    try{
+      response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+gitPath(path),{
+        method:'PUT',headers,
+        body:JSON.stringify({message:'Adicionar capa de livro',content:contentBase64,branch:'main'})
+      });
+    }catch{
+      throw new Error('Não foi possível confirmar a resposta do GitHub. A tentativa foi preservada; envie novamente o mesmo arquivo para verificar o resultado sem criar uma cópia duplicada.');
+    }
+    const result=await response.json().catch(()=>({}));
+    if(response.ok){
+      if(result.content?.path!==path||result.content?.sha!==expectedBlobSha){
+        throw new Error('O GitHub respondeu, mas não foi possível validar o arquivo enviado. A tentativa foi preservada para conferência.');
+      }
+      const uploaded={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,uploaded);return uploaded;
+    }
+    if(response.status===401||response.status===403)throw new Error('O GitHub recusou a autorização temporária. Confira a instalação do GitHub App e tente novamente.');
+    if(response.status===409||response.status===422){
+      const existing=await inspectExistingCover(authorization.token,path,expectedBlobSha,bytes.length);
+      if(existing.exists&&existing.matches){
+        const uploaded={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,uploaded);return uploaded;
+      }
+      if(existing.exists&&attempt<2){path='Capas/'+crypto.randomUUID()+'.'+extension;continue;}
+      throw new Error('O GitHub encontrou um conflito com o nome da capa. Nenhum arquivo existente foi sobrescrito; tente novamente.');
+    }
+    throw new Error(result.message||'O GitHub não aceitou o envio da capa. Tente novamente.');
+  }
+  throw new Error('Não foi possível obter um nome exclusivo para a capa.');
+}
+
 async function countPdfPages(file){
   if(!file)return null;
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
@@ -67,6 +178,6 @@ async function uploadPdfDirect(file){
   return {url,path,filename};
 }
 async function load(){try{const {books}=await api('/api/admin/books');list.textContent='';if(!books.length){list.textContent='Nenhum livro cadastrado.';return;}for(const book of books){const card=document.createElement('article');card.className='admin-card';const title=document.createElement('h3');title.textContent=book.title;const meta=document.createElement('p');meta.textContent=book.author+' · '+book.genre+' · '+(book.published?'Publicado':'Oculto');const actions=document.createElement('div');actions.className='admin-actions';const editButton=document.createElement('button');editButton.className='secondary';editButton.textContent='Editar';editButton.onclick=()=>edit(book);const del=document.createElement('button');del.className='secondary danger';del.textContent='Excluir';del.onclick=async()=>{if(!confirm('Excluir “'+book.title+'”? Os favoritos associados a este livro também serão removidos.'))return;try{await api('/api/admin/books',{method:'DELETE',body:{id:book.id}});say('Livro excluído.');await load();}catch(e){say(e.message);}};actions.append(editButton,del);card.append(title,meta,actions);list.append(card);}}catch(e){list.textContent='';say(e.message);if(e.message.includes('administrador'))location.replace('/');}}
-form.onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));delete data.coverFile;delete data.pdfFile;data.published=data.published==='true';data.sortOrder=Number(data.sortOrder||0);try{const pdfFile=form.elements.pdfFile.files[0];if(pdfFile){if(pdfPageCountPromise){try{await pdfPageCountPromise;}catch(error){if(!pagesInput.value)throw error;}}if(!pagesInput.value)throw new Error('Informe a quantidade de páginas antes de salvar.');data.pages=pagesInput.value;const uploadedPdf=await uploadPdfDirect(pdfFile);data.downloadUrl=uploadedPdf.url;}const file=form.elements.coverFile.files[0];if(file){if(file.size>2.5*1024*1024)throw new Error('A capa deve ter no máximo 2,5 MB.');say('Enviando capa ao GitHub…');const contentBase64=await fileToBase64(file);const uploaded=await api('/api/admin/book-covers',{method:'POST',body:{fileName:file.name,mimeType:file.type,contentBase64}});data.coverUrl=uploaded.url;}say('Salvando livro…');await api('/api/admin/books',{method:data.id?'PATCH':'POST',body:data});say('Livro salvo com sucesso.');reset();await load();}catch(e){say(e.message);}};
+form.onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));delete data.coverFile;delete data.pdfFile;data.published=data.published==='true';data.sortOrder=Number(data.sortOrder||0);let uploadedCover=null;try{const pdfFile=form.elements.pdfFile.files[0];if(pdfFile){if(pdfPageCountPromise){try{await pdfPageCountPromise;}catch(error){if(!pagesInput.value)throw error;}}if(!pagesInput.value)throw new Error('Informe a quantidade de páginas antes de salvar.');data.pages=pagesInput.value;const uploadedPdf=await uploadPdfDirect(pdfFile);data.downloadUrl=uploadedPdf.url;}const file=form.elements.coverFile.files[0];if(file){uploadedCover=await uploadCoverDirect(file);data.coverUrl=uploadedCover.url;}say('Salvando livro…');await api('/api/admin/books',{method:data.id?'PATCH':'POST',body:data});say('Livro salvo com sucesso.');reset();await load();}catch(e){if(uploadedCover)say('A capa foi enviada ao GitHub, mas o livro não foi salvo: '+e.message+' A referência do upload foi guardada neste navegador; tente salvar novamente com o mesmo arquivo para evitar um novo envio.');else say(e.message);}};
 document.querySelector('#clear').onclick=reset;
 load();
