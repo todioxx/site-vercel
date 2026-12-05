@@ -1,6 +1,21 @@
 import { api } from '/api-client.js';
 const form=document.querySelector('#book-form'), list=document.querySelector('#books'), notice=document.querySelector('#notice');
 const say=(message)=>{notice.textContent=message;};
+const descriptionInput=form.elements.description;
+const descriptionLabel=descriptionInput.closest('label');
+const descriptionTitle=document.createElement('span');
+descriptionTitle.textContent='Descrição ';
+const descriptionCounter=document.createElement('small');
+descriptionCounter.id='description-count';
+descriptionCounter.textContent='(0 caracteres)';
+descriptionCounter.style.cssText='font-weight:400;opacity:.7;margin-left:4px';
+descriptionTitle.append(descriptionCounter);
+descriptionLabel.insertBefore(descriptionTitle,descriptionInput);
+function updateDescriptionCount(){
+  const count=Array.from(descriptionInput.value).length;
+  descriptionCounter.textContent='('+count+' '+(count===1?'caractere':'caracteres')+')';
+}
+descriptionInput.addEventListener('input',updateDescriptionCount);
 const pdfInput=form.elements.pdfFile, pagesInput=form.elements.pages, pdfPageStatus=document.querySelector('#pdf-page-status');
 let pdfPageCountPromise=null;
 const MAX_COVER_BYTES=2.5*1024*1024, COVER_CACHE_KEY='todiox.uploaded-covers.v1';
@@ -141,8 +156,8 @@ pdfInput.addEventListener('change',()=>{
   });
   pdfPageCountPromise.catch(()=>{});
 });
-function reset(){form.reset();form.elements.id.value='';form.elements.genre.value='Outros';form.elements.sortOrder.value='0';pdfPageCountPromise=null;pdfPageStatus.textContent='';}
-function edit(book){for(const key of ['id','title','author','genre','year','pages','sortOrder','description','coverUrl','downloadUrl'])form.elements[key].value=book[key]??'';form.elements.published.value=String(book.published!==false);form.scrollIntoView({behavior:'smooth'});}
+function reset(){form.reset();form.elements.id.value='';form.elements.genre.value='Outros';form.elements.sortOrder.value='0';pdfPageCountPromise=null;pdfPageStatus.textContent='';updateDescriptionCount();}
+function edit(book){for(const key of ['id','title','author','genre','year','pages','sortOrder','description','coverUrl','downloadUrl'])form.elements[key].value=book[key]??'';form.elements.published.value=String(book.published!==false);updateDescriptionCount();form.scrollIntoView({behavior:'smooth'});}
 function fileToBase64(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));reader.readAsDataURL(file);});}
 async function uploadPdfDirect(file){
   const maxBytes=70*1024*1024;
