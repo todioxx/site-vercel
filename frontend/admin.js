@@ -177,7 +177,130 @@ async function uploadPdfDirect(file){
   const url=result.content?.download_url||'https://raw.githubusercontent.com/todioxx/livros/main/'+path.split('/').map(encodeURIComponent).join('/');
   return {url,path,filename};
 }
-async function load(){try{const {books}=await api('/api/admin/books');list.textContent='';if(!books.length){list.textContent='Nenhum livro cadastrado.';return;}for(const book of books){const card=document.createElement('article');card.className='admin-card';const title=document.createElement('h3');title.textContent=book.title;const meta=document.createElement('p');meta.textContent=book.author+' · '+book.genre+' · '+(book.published?'Publicado':'Oculto');const actions=document.createElement('div');actions.className='admin-actions';const editButton=document.createElement('button');editButton.className='secondary';editButton.textContent='Editar';editButton.onclick=()=>edit(book);const del=document.createElement('button');del.className='secondary danger';del.textContent='Excluir';del.onclick=async()=>{if(!confirm('Excluir “'+book.title+'”? Os favoritos associados a este livro também serão removidos.'))return;try{await api('/api/admin/books',{method:'DELETE',body:{id:book.id}});say('Livro excluído.');await load();}catch(e){say(e.message);}};actions.append(editButton,del);card.append(title,meta,actions);list.append(card);}}catch(e){list.textContent='';say(e.message);if(e.message.includes('administrador'))location.replace('/');}}
+const bookSearch=document.querySelector('#book-search'), genreFilter=document.querySelector('#book-genre-filter'), bookResults=document.querySelector('#books-results');
+let catalogBooks=[];
+
+function normalizeText(value){return String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLocaleLowerCase('pt-BR').trim();}
+
+function coverImageUrl(value){
+  if(value&&typeof value==='object'&&!Array.isArray(value)){
+    value=typeof value.url==='string'?value.url:typeof value.id==='string'?value.id:'';
+  }
+  if(typeof value!=='string')return '';
+  value=value.trim();
+  if(!value)return '';
+
+  const wix=value.match(/^wix:image:\/\/v1\/([A-Za-z0-9._~-]+)(?:\/[^#]*)?(?:#.*)?$/i);
+  if(wix)return 'https://static.wixstatic.com/media/'+encodeURIComponent(wix[1]);
+  if(/^wix:image:\/\//i.test(value))return '';
+
+  if(/^https:\/\//i.test(value)){
+    try{
+      const url=new URL(value);
+      if(url.protocol!=='https:'||!url.hostname||url.username||url.password)return '';
+      return value;
+    }catch{return '';}
+  }
+
+  if(/^[A-Za-z0-9][A-Za-z0-9._~-]{0,255}$/.test(value))
+    return 'https://static.wixstatic.com/media/'+encodeURIComponent(value);
+  return '';
+}
+
+function refreshGenreOptions(){
+  const selected=genreFilter.value;
+  const genres=[...new Set(catalogBooks.map(book=>String(book.genre||'Outros').trim()||'Outros'))]
+    .sort((a,b)=>a.localeCompare(b,'pt-BR',{sensitivity:'base'}));
+  genreFilter.replaceChildren(new Option('Todos os gêneros',''));
+  genres.forEach(genre=>genreFilter.add(new Option(genre,genre)));
+  if(genres.includes(selected))genreFilter.value=selected;
+}
+
+function renderBooks(){
+  const query=normalizeText(bookSearch.value), selectedGenre=genreFilter.value;
+  const visibleBooks=catalogBooks.filter(book=>{
+    const matchesText=!query||normalizeText(book.title+' '+book.author).includes(query);
+    const matchesGenre=!selectedGenre||(String(book.genre||'Outros').trim()||'Outros')===selectedGenre;
+    return matchesText&&matchesGenre;
+  });
+  list.replaceChildren();
+  list.setAttribute('aria-busy','false');
+  if(!visibleBooks.length){
+    list.textContent=catalogBooks.length?'Nenhum livro encontrado com esses filtros.':'Nenhum livro cadastrado.';
+  }
+  bookResults.textContent=catalogBooks.length
+    ?visibleBooks.length+' de '+catalogBooks.length+(catalogBooks.length===1?' livro':' livros')
+    :'';
+
+  visibleBooks.forEach(book=>{
+    const item=document.createElement('div');
+    item.className='admin-book-item';
+    const card=document.createElement('button');
+    card.type='button';
+    card.className='card admin-book-card';
+    card.setAttribute('aria-label','Editar '+book.title+(book.author?' — '+book.author:''));
+    card.onclick=()=>edit(book);
+    const coverUrl=coverImageUrl(book.coverUrl);
+    if(coverUrl){
+      const cover=document.createElement('img');
+      cover.src=coverUrl;
+      cover.alt='Capa de '+book.title;
+      cover.loading='lazy';
+      cover.decoding='async';
+      cover.onerror=()=>cover.remove();
+      card.append(cover);
+    }
+    const title=document.createElement('b');
+    title.textContent=book.title||'Sem título';
+    const author=document.createElement('span');
+    author.textContent=book.author||'';
+    card.append(title,author);
+
+    const meta=document.createElement('p');
+    meta.className='admin-book-meta';
+    meta.textContent=(book.genre||'Outros')+' · '+(book.published?'Publicado':'Oculto');
+    const actions=document.createElement('div');
+    actions.className='admin-actions';
+    const editButton=document.createElement('button');
+    editButton.type='button';
+    editButton.className='secondary';
+    editButton.textContent='Editar';
+    editButton.onclick=()=>edit(book);
+    const deleteButton=document.createElement('button');
+    deleteButton.type='button';
+    deleteButton.className='secondary danger';
+    deleteButton.textContent='Excluir';
+    deleteButton.onclick=async()=>{
+      if(!confirm('Excluir “'+book.title+'”? Os favoritos associados a este livro também serão removidos.'))return;
+      try{
+        await api('/api/admin/books',{method:'DELETE',body:{id:book.id}});
+        say('Livro excluído.');
+        await load();
+      }catch(error){say(error.message);}
+    };
+    actions.append(editButton,deleteButton);
+    item.append(card,meta,actions);
+    list.append(item);
+  });
+}
+
+bookSearch.addEventListener('input',renderBooks);
+genreFilter.addEventListener('change',renderBooks);
+
+async function load(){
+  try{
+    const {books}=await api('/api/admin/books');
+    catalogBooks=Array.isArray(books)?books:[];
+    refreshGenreOptions();
+    renderBooks();
+  }catch(error){
+    list.textContent='';
+    list.setAttribute('aria-busy','false');
+    bookResults.textContent='';
+    say(error.message);
+    if(error.message.includes('administrador'))location.replace('/');
+  }
+}
 form.onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));delete data.coverFile;delete data.pdfFile;data.published=data.published==='true';data.sortOrder=Number(data.sortOrder||0);let uploadedCover=null;try{const pdfFile=form.elements.pdfFile.files[0];if(pdfFile){if(pdfPageCountPromise){try{await pdfPageCountPromise;}catch(error){if(!pagesInput.value)throw error;}}if(!pagesInput.value)throw new Error('Informe a quantidade de páginas antes de salvar.');data.pages=pagesInput.value;const uploadedPdf=await uploadPdfDirect(pdfFile);data.downloadUrl=uploadedPdf.url;}const file=form.elements.coverFile.files[0];if(file){uploadedCover=await uploadCoverDirect(file);data.coverUrl=uploadedCover.url;}say('Salvando livro…');await api('/api/admin/books',{method:data.id?'PATCH':'POST',body:data});say('Livro salvo com sucesso.');reset();await load();}catch(e){if(uploadedCover)say('A capa foi enviada ao GitHub, mas o livro não foi salvo: '+e.message+' A referência do upload foi guardada neste navegador; tente salvar novamente com o mesmo arquivo para evitar um novo envio.');else say(e.message);}};
 document.querySelector('#clear').onclick=reset;
 load();

@@ -9,3 +9,7 @@ dist/
 # Capas enviadas não devem ser versionadas no Git.
 /backend/storage/book-covers/*
 !/backend/storage/book-covers/README.md
+
+.vercel
+.env*
+!.env.example

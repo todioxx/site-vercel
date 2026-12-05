@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/styles.css">
 <style>
 .admin-wrap{width:min(1050px,92vw);margin:48px auto}.admin-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px}.admin-card,.admin-form{padding:18px;border:1px solid #ffffff22;border-radius:16px;background:#ffffff08}.admin-card h3{margin:0 0 8px}.admin-card p{opacity:.75;overflow-wrap:anywhere}.admin-form{margin:24px 0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.admin-form label{display:grid;gap:6px;font-size:13px}.admin-form input,.admin-form textarea,.admin-form select{width:100%;padding:11px;border-radius:9px;border:1px solid #ffffff30;background:#111;color:inherit;font:inherit}.admin-form textarea{min-height:90px}.wide{grid-column:1/-1}.admin-actions{display:flex;gap:8px;flex-wrap:wrap}.admin-actions button,.admin-head button{cursor:pointer}.secondary{padding:10px 14px;border:1px solid #ffffff40;border-radius:9px;background:transparent;color:inherit;text-decoration:none}.danger{border-color:#b66;color:#f99}@media(max-width:600px){.admin-form{grid-template-columns:1fr}.wide{grid-column:auto}}
+.admin-catalog{margin-top:30px}.admin-catalog-controls{display:grid;grid-template-columns:minmax(0,2fr) minmax(180px,1fr);gap:12px;margin:16px 0}.admin-catalog-controls label{display:grid;gap:6px;font-size:13px}.admin-catalog-controls input,.admin-catalog-controls select{width:100%;min-width:0;padding:11px;border-radius:9px;border:1px solid #ffffff30;background:#111;color:inherit;font:inherit}.admin-catalog-controls option{background:#111}.admin-results{min-height:1.5em;color:#aaa8b2;font-size:13px}.admin-book-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(125px,16vw,210px),1fr));gap:22px;padding:18px 0}.admin-book-item{min-width:0}.admin-book-card{width:100%;height:auto;aspect-ratio:21/30;overflow:hidden;text-align:left}.admin-book-card img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;border-radius:inherit}.admin-book-card::before{content:"";position:absolute;inset:0;z-index:1;pointer-events:none;border-radius:inherit;background:linear-gradient(180deg,transparent 40%,#000d)}.admin-book-card b,.admin-book-card span{position:relative;z-index:2;overflow-wrap:anywhere}.admin-book-meta{min-height:2.8em;margin:9px 2px 8px;color:#aaa8b2;font-size:12px;line-height:1.45;overflow-wrap:anywhere}.admin-book-item .admin-actions{gap:7px}.admin-book-item .secondary{padding:8px 11px;font-size:12px}@media(max-width:600px){.admin-catalog-controls{grid-template-columns:1fr}.admin-book-grid{grid-template-columns:repeat(auto-fill,minmax(clamp(125px,38vw,180px),1fr));gap:16px}}
 </style>
 </head>
 <body>
@@ -35,7 +36,15 @@
 <label><span>Visível no catálogo</span><select name="published"><option value="true">Sim</option><option value="false">Não</option></select></label>
 <div class="wide admin-actions"><button class="primary" type="submit">Salvar livro</button><button class="secondary" id="clear" type="button">Limpar formulário</button></div>
 </form>
-<h2>Livros cadastrados</h2><div id="books" class="admin-grid">Carregando…</div>
+<section class="admin-catalog" aria-labelledby="books-heading">
+<h2 id="books-heading">Livros cadastrados</h2>
+<div class="admin-catalog-controls">
+<label for="book-search">Buscar por título ou autor<input id="book-search" type="search" placeholder="Digite um título ou autor" autocomplete="off"></label>
+<label for="book-genre-filter">Gênero literário<select id="book-genre-filter"><option value="">Todos os gêneros</option></select></label>
+</div>
+<p id="books-results" class="admin-results" role="status" aria-live="polite"></p>
+<div id="books" class="admin-book-grid" aria-live="polite" aria-busy="true">Carregando…</div>
+</section>
 </main>
 <script type="module" src="/presence.js"></script>\n<script type="module" src="/admin.js"></script>
 </body></html>
