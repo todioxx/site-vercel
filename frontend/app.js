@@ -146,6 +146,11 @@ function open(book) {
       : 'Ainda sem avaliações';
   };
   paintRating();
+  const discussionsButton = add('button', 'm-discussions', 'Discussões', ratingBox);
+  discussionsButton.type = 'button';
+  discussionsButton.onclick = () => {
+    location.href = '/discussions.html?bookId=' + encodeURIComponent(book.id);
+  };
   book._paintRating = paintRating;
   add('p', '', book.genre, body);
   add('h3', '', book.title, body);
