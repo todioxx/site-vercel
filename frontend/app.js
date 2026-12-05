@@ -50,10 +50,6 @@ function select(card, book) {
   document.querySelector('.card.active')?.classList.remove('active');
   card.classList.add('active');
   current = book;
-  $('#hGenre').textContent = book.genre;
-  $('#hTitle').textContent = book.title;
-  $('#hAuthor').textContent = book.author;
-  $('#hDesc').textContent = book.desc;
   document.documentElement.style.setProperty('--tint', book.hue);
 }
 
@@ -471,11 +467,9 @@ async function load() {
     allBooks = [...groups.values()].flat();
     renderMyList();
     paintShelf();
-    if (!groups.size) { empty.hidden = false; $('#hBtn').hidden = true; }
+    if (!groups.size) empty.hidden = false;
   } catch (err) {
     console.error(err);
-    $('#hTitle').textContent = '';
-    $('#hBtn').hidden = true;
     empty.textContent = 'Não foi possível carregar os livros. Recarregue a página.';
     empty.hidden = false;
   }
@@ -532,7 +526,6 @@ searchInput.oninput = e => {
   empty.hidden = total > 0;
 };
 
-$('#hBtn').onclick = () => open(current);
 $('.close').onclick = shut;
 modal.addEventListener('cancel', e => { e.preventDefault(); shut(); });
 modal.onclick = e => { if (e.target === modal) shut(); };
