@@ -1,2 +1,0 @@
-import { consumeVerificationToken } from '../../lib/auth.js';
-export default async function handler(req,res){ if(req.method!=='GET') return res.status(405).end(); try { const token=String(req.query?.token||''); const userId=token?await consumeVerificationToken(token):null; if(!userId) return res.redirect(302,'/login.html?verifyError=1'); return res.redirect(302,'/login.html?verified=1'); } catch(e){ console.error(e); return res.redirect(302,'/login.html?verifyError=1'); } }

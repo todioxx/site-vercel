@@ -7,12 +7,6 @@
       "destination": "/api/dispatch?__route=:path*"
     }
   ],
-  "crons": [
-    {
-      "path": "/api/curiosities-cron",
-      "schedule": "0 8 * * *"
-    }
-  ],
   "functions": {
     "api/dispatch.js": {
       "maxDuration": 60

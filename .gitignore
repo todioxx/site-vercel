@@ -1,9 +1,9 @@
 .env
 .env.*
+.env*
 !.env.example
 node_modules/
 dist/
-.wix/
 *.log
 
 # Capas enviadas não devem ser versionadas no Git.
@@ -11,5 +11,3 @@ dist/
 !/backend/storage/book-covers/README.md
 
 .vercel
-.env*
-!.env.example
