@@ -504,7 +504,15 @@ document.addEventListener('keydown', e => {
   card.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' });
 });
 
-$('#search').oninput = e => {
+const searchInput = $('#search');
+const setHeroHidden = hidden => document.body.classList.toggle('search-active', hidden);
+
+searchInput.addEventListener('focus', () => setHeroHidden(true));
+searchInput.addEventListener('blur', () => setHeroHidden(searchInput.value.trim() !== ''));
+
+searchInput.oninput = e => {
+  // A busca limpa o painel de destaque sem alterar a filtragem do catálogo.
+  setHeroHidden(e.target.value.trim() !== '');
   const q = slug(e.target.value);
   let total = 0;
   document.querySelectorAll('.row').forEach(row => {
