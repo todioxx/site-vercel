@@ -3,17 +3,17 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vercel dev",
+    "start:local": "vercel dev",
     "check": "node --check frontend/api-client.js"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
     "bcryptjs": "^3.0.2",
-    "resend": "^4.8.0",
-    "csv-parse": "^5.6.0"
+    "csv-parse": "^5.6.0",
+    "resend": "^4.8.0"
   },
   "devDependencies": {
-    "vercel": "^41.7.8"
+    "vercel": "^68.6.0"
   },
   "engines": {
     "node": ">=22"
