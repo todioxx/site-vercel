@@ -125,7 +125,7 @@ A curiosidade deve se referir especificamente a "${book.title}" de ${book.author
   const category = clean(parsed.category) || 'Literatura';
   const sources = collectSources(result);
   const domains = new Set(sources.map(source => new URL(source.url).hostname.replace(/^www\./, '')));
-  const wordCount = body.split(/\\s+/).filter(Boolean).length;
+  const wordCount = body.split(/\s+/).filter(Boolean).length;
   if (title.length < 8 || title.length > 180 || body.length < 40 || body.length > 900 || wordCount < 40 || wordCount > 110) {
     throw new Error('A curiosidade gerada não passou pela validação de tamanho.');
   }
