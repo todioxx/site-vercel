@@ -3,14 +3,11 @@ const form=document.querySelector('#book-form'), list=document.querySelector('#b
 const say=(message)=>{notice.textContent=message;};
 const descriptionInput=form.elements.description;
 const descriptionLabel=descriptionInput.closest('label');
-const descriptionTitle=document.createElement('span');
-descriptionTitle.textContent='Descrição ';
 const descriptionCounter=document.createElement('small');
 descriptionCounter.id='description-count';
 descriptionCounter.textContent='(0 caracteres)';
 descriptionCounter.style.cssText='font-weight:400;opacity:.7;margin-left:4px';
-descriptionTitle.append(descriptionCounter);
-descriptionLabel.insertBefore(descriptionTitle,descriptionInput);
+descriptionLabel.insertBefore(descriptionCounter,descriptionInput);
 function updateDescriptionCount(){
   const count=Array.from(descriptionInput.value).length;
   descriptionCounter.textContent='('+count+' '+(count===1?'caractere':'caracteres')+')';
