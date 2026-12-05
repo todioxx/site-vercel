@@ -4,13 +4,12 @@
   "type": "module",
   "scripts": {
     "start:local": "vercel dev",
-    "check": "node --check frontend/api-client.js"
+    "check": "node backend/scripts/check-syntax.mjs"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",
     "bcryptjs": "^3.0.2",
-    "csv-parse": "^5.6.0",
-    "resend": "^4.8.0"
+    "csv-parse": "^5.6.0"
   },
   "devDependencies": {
     "vercel": "^68.6.0"
