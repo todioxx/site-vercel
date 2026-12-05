@@ -43,9 +43,8 @@ Plataforma de catálogo de livros com autenticação, favoritos e painel adminis
 - `backend/lib/`: autenticação, acesso ao banco e utilitários do servidor.
 - `backend/database/`: schema do PostgreSQL.
 - `backend/scripts/` e `backend/data/`: rotinas administrativas e dados de importação.
-- `backend/storage/book-covers/`: capas de livros versionadas no GitHub.
 
-A Vercel mantém `api/` na raiz para preservar as rotas. Os arquivos enviados pelos administradores não devem ser guardados permanentemente no disco da Vercel; a pasta `backend/storage/book-covers/` documenta e organiza a integração, enquanto os arquivos reais deverão ficar em armazenamento persistente externo. O Neon guardará a URL pública de cada capa.
+A Vercel mantém `api/` na raiz para descobrir as funções serverless. Os arquivos de livros e capas ficam no repositório separado `todioxx/livros`; o Neon armazena somente as URLs.
 
 
 
@@ -79,7 +78,7 @@ Configure na Vercel:
 - `GITHUB_APP_INSTALLATION_ID`: ID da instalação no repositório `todioxx/livros`.
 - `GITHUB_APP_PRIVATE_KEY`: chave privada PEM, mantida somente como variável secreta.
 
-O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O token temporário é limitado ao repositório de livros. Não configure nem use o antigo `GITHUB_TOKEN` para o upload de capas: a rota antiga de upload para o repositório do site foi removida.
+O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O token temporário é limitado ao repositório de livros e à permissão necessária para upload.
 
 ## Funcionalidades
 
@@ -603,22 +602,17 @@ O script `npm run check` declarado no `package.json` verifica apenas o arquivo i
 
 ## Variáveis de ambiente
 
-O modelo `.env.example` lista:
+O arquivo `.env.example` documenta somente as variáveis utilizadas pelo fluxo atual:
 
 | Variável | Uso | Observação |
 |---|---|---|
-| `DATABASE_URL` | Conexão PostgreSQL Neon | Obrigatória para APIs que acessam o banco |
-| `APP_URL` | URL base usada pela rota legada de verificação | Necessária somente para esse fluxo de e-mail |
-| `RESEND_API_KEY` | Chave do Resend | Associada ao endpoint legado de reenvio |
-| `EMAIL_FROM` | Remetente de e-mail | Associada ao endpoint legado de reenvio |
-| `ADMIN_EMAIL` | E-mail comparado no cadastro para definir o papel inicial | Não substitui a aprovação da conta |
-| `GITHUB_APP_ID` | Identificador do GitHub App usado para autorizar upload direto de PDFs | Necessário para PDFs |
-| `GITHUB_APP_INSTALLATION_ID` | Identificador da instalação do App | Necessário para PDFs |
-| `GITHUB_APP_PRIVATE_KEY` | Chave privada PEM do GitHub App | Segredo; nunca expor ao navegador |
+| `DATABASE_URL` | Conexão PostgreSQL Neon | Obrigatória para as APIs que acessam o banco |
+| `ADMIN_EMAIL` | Define o papel inicial no cadastro quando o e-mail coincide | A conta ainda precisa de aprovação |
+| `GITHUB_APP_ID` | Identificador do GitHub App | Necessário para upload de capas e PDFs |
+| `GITHUB_APP_INSTALLATION_ID` | Instalação do App no repositório `todioxx/livros` | Necessário para upload |
+| `GITHUB_APP_PRIVATE_KEY` | Chave privada PEM do App | Segredo; nunca expor ao navegador |
 
-**Atenção ao fluxo de e-mail:** embora existam no repositório arquivos de verificação e reenvio de e-mail, o fluxo atual de `api/auth/register.js` cria diretamente a conta com status `pending_approval` e não dispara e-mail. As rotas de verificação e a dependência Resend permanecem no código como legado. Não considere o envio de e-mail ativo apenas porque essas variáveis aparecem no exemplo.
-
-Mantenha os valores reais somente no painel de variáveis da Vercel e/ou no arquivo local ignorado pelo Git.
+Não são mais necessárias as antigas variáveis `APP_URL`, `RESEND_API_KEY` e `EMAIL_FROM`, pois o fluxo de confirmação por e-mail foi removido. Mantenha valores reais somente nas variáveis de ambiente da Vercel ou em arquivo local ignorado pelo Git.
 
 ---
 
