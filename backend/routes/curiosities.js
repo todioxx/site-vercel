@@ -97,7 +97,7 @@ A curiosidade deve se referir especificamente a "${book.title}" de ${book.author
       max_output_tokens: 1200,
       input: prompt
     }),
-    signal: AbortSignal.timeout(110000)
+    signal: AbortSignal.timeout(50000)
   });
   if (!response.ok) {
     const detail = await response.text().catch(() => '');
