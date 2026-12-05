@@ -16,6 +16,12 @@ export default async function handler(req, res) {
       if (!bookId) return json(res, 400, { message: 'Livro inválido.' });
       const books = await sql`SELECT id, title, author FROM books WHERE id = ${bookId} AND published = true LIMIT 1`;
       if (!books.length) return json(res, 404, { message: 'Livro não encontrado.' });
+      if (req.query?.countOnly === '1') {
+        const [counts] = await sql`SELECT
+          ((SELECT COUNT(*) FROM book_discussions WHERE book_id = ${bookId}) +
+           (SELECT COUNT(*) FROM discussion_replies r JOIN book_discussions d ON d.id = r.discussion_id WHERE d.book_id = ${bookId}))::integer AS "messageCount"`;
+        return json(res, 200, { messageCount: counts.messageCount });
+      }
       const posts = await sql`SELECT
         d.id, d.body, d.created_at AS "createdAt", d.updated_at AS "updatedAt",
         u.username AS author, u.id = ${user.id} AS "isOwner",
