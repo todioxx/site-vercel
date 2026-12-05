@@ -146,8 +146,22 @@ function open(book) {
       : 'Ainda sem avaliações';
   };
   paintRating();
-  const discussionsButton = add('button', 'm-discussions', 'Discussões', ratingBox);
+  const discussionsButton = add('button', 'm-discussions', '', ratingBox);
   discussionsButton.type = 'button';
+  add('span', 'm-discussions-label', 'Discussões', discussionsButton);
+  const discussionsCount = add('span', 'm-discussions-count', '0', discussionsButton);
+  const paintDiscussionCount = async () => {
+    try {
+      const result = await api('/api/discussions?bookId=' + encodeURIComponent(book.id) + '&countOnly=1');
+      const count = Math.max(0, Number(result.messageCount) || 0);
+      discussionsCount.textContent = count > 99 ? '99+' : String(count);
+      discussionsButton.setAttribute('aria-label', 'Discussões, ' + (count > 99 ? 'mais de 99' : count) + ' mensagens');
+    } catch {
+      discussionsCount.textContent = '0';
+      discussionsButton.setAttribute('aria-label', 'Discussões');
+    }
+  };
+  paintDiscussionCount();
   discussionsButton.onclick = () => {
     location.href = '/discussions.html?bookId=' + encodeURIComponent(book.id);
   };
