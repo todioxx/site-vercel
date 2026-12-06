@@ -2,7 +2,10 @@ import { createPrivateKey, createSign } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
 import { json, method } from '../../lib/http.js';
 
-const REPOSITORY_ID = 1482793226; // todioxx/livros
+const REPOSITORIES = {
+  cover: { id: 1485307705, name: 'todioxx/assets-site' },
+  pdf: { id: 1482793226, name: 'todioxx/livros' }
+};
 
 function base64url(value) {
   return Buffer.from(value).toString('base64url');
@@ -43,6 +46,10 @@ export default async function handler(req, res) {
       });
     }
 
+    const assetType = req.body?.assetType;
+    const target = REPOSITORIES[assetType];
+    if (!target) return json(res, 400, { message: 'Tipo de upload inválido.' });
+
     const jwt = createAppJwt(appId, privateKey);
     const response = await fetch(
       'https://api.github.com/app/installations/' + encodeURIComponent(installationId) + '/access_tokens',
@@ -55,7 +62,7 @@ export default async function handler(req, res) {
           'Content-Type': 'application/json'
         },
         body: JSON.stringify({
-          repository_ids: [REPOSITORY_ID],
+          repository_ids: [target.id],
           permissions: { contents: 'write' }
         })
       }
@@ -63,7 +70,7 @@ export default async function handler(req, res) {
 
     const data = await response.json().catch(() => ({}));
     const repositoryIsScoped = Array.isArray(data.repositories) && data.repositories.some(
-      repository => Number(repository.id) === REPOSITORY_ID && repository.full_name === 'todioxx/livros'
+      repository => Number(repository.id) === target.id && repository.full_name === target.name
     );
     const permissionsAreMinimal = data.permissions?.contents === 'write' && Object.entries(data.permissions)
       .every(([permission, level]) => (permission === 'contents' && level === 'write') || (permission === 'metadata' && level === 'read'));
@@ -81,7 +88,7 @@ export default async function handler(req, res) {
     return json(res, 200, {
       token: data.token,
       expiresAt: data.expires_at,
-      repository: 'todioxx/livros'
+      repository: target.name
     });
   } catch (error) {
     console.error('GitHub upload authorization error:', error);

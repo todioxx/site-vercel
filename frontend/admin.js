@@ -15,7 +15,7 @@ function updateDescriptionCount(){
 descriptionInput.addEventListener('input',updateDescriptionCount);
 const pdfInput=form.elements.pdfFile, pagesInput=form.elements.pages, pdfPageStatus=document.querySelector('#pdf-page-status');
 let pdfPageCountPromise=null;
-const MAX_COVER_BYTES=2.5*1024*1024, COVER_CACHE_KEY='todiox.uploaded-covers.v1';
+const MAX_COVER_BYTES=2.5*1024*1024, COVER_CACHE_KEY='todiox.uploaded-covers.assets-site.v2';
 const uploadedCoverCache=new Map();
 try{
   const saved=JSON.parse(localStorage.getItem(COVER_CACHE_KEY)||'{}');
@@ -51,10 +51,10 @@ async function inspectCover(file){
 }
 
 function gitPath(path){return path.split('/').map(encodeURIComponent).join('/');}
-function rawCoverUrl(path){return 'https://raw.githubusercontent.com/todioxx/livros/main/'+gitPath(path);}
+function rawCoverUrl(path){return 'https://raw.githubusercontent.com/todioxx/assets-site/main/'+gitPath(path);}
 
 async function inspectExistingCover(token,path,expectedSha,size){
-  const response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+gitPath(path)+'?ref=main',{
+  const response=await fetch('https://api.github.com/repos/todioxx/assets-site/contents/'+gitPath(path)+'?ref=main',{
     headers:{Authorization:'Bearer '+token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28'}
   });
   if(response.status===404)return {exists:false};
@@ -73,57 +73,48 @@ async function uploadCoverDirect(file){
   const cached=uploadedCoverCache.get(key);
   if(cached?.state==='uploaded')return cached;
   say('Preparando autorização segura para o GitHub…');
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST'});
-  if(!authorization?.token||authorization.repository!=='todioxx/livros')throw new Error('A autorização temporária não corresponde ao repositório de capas esperado.');
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'cover'}});
+  if(!authorization?.token||authorization.repository!=='todioxx/assets-site')throw new Error('A autorização temporária não corresponde ao repositório de capas esperado.');
 
   const prefix=new TextEncoder().encode('blob '+bytes.length+'\0');
   const gitBytes=new Uint8Array(prefix.length+bytes.length);
   gitBytes.set(prefix);gitBytes.set(bytes,prefix.length);
   const expectedBlobSha=await digestHex('SHA-1',gitBytes);
-  let path=cached?.path||('Capas/'+crypto.randomUUID()+'.'+extension);
-
-  if(cached?.state==='pending'){
-    const existing=await inspectExistingCover(authorization.token,path,expectedBlobSha,bytes.length);
-    if(existing.exists&&existing.matches){
-      const result={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,result);return result;
-    }
-    if(existing.exists){path='Capas/'+crypto.randomUUID()+'.'+extension;}
+  const path='book-covers/'+sha256+'.'+extension;
+  const existing=await inspectExistingCover(authorization.token,path,expectedBlobSha,bytes.length);
+  if(existing.exists){
+    if(!existing.matches)throw new Error('Já existe um arquivo com esse identificador, mas o conteúdo não corresponde. Nenhum arquivo foi sobrescrito.');
+    const uploaded={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,uploaded);return uploaded;
   }
 
   const headers={Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
   const contentBase64=await fileToBase64(file);
-  for(let attempt=0;attempt<3;attempt++){
-    const pending={path,url:rawCoverUrl(path),state:'pending'};
-    rememberCover(key,pending);
-    say('Enviando capa diretamente para todioxx/livros…');
-    let response;
-    try{
-      response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+gitPath(path),{
-        method:'PUT',headers,
-        body:JSON.stringify({message:'Adicionar capa de livro',content:contentBase64,branch:'main'})
-      });
-    }catch{
-      throw new Error('Não foi possível confirmar a resposta do GitHub. A tentativa foi preservada; envie novamente o mesmo arquivo para verificar o resultado sem criar uma cópia duplicada.');
+  say('Enviando capa diretamente para todioxx/assets-site…');
+  let response;
+  try{
+    response=await fetch('https://api.github.com/repos/todioxx/assets-site/contents/'+gitPath(path),{
+      method:'PUT',headers,
+      body:JSON.stringify({message:'Adicionar capa de livro',content:contentBase64,branch:'main'})
+    });
+  }catch{
+    throw new Error('Não foi possível confirmar a resposta do GitHub. A capa usa um caminho determinístico; tente salvar novamente para verificar o resultado sem criar uma cópia duplicada.');
+  }
+  const result=await response.json().catch(()=>({}));
+  if(response.ok){
+    if(result.content?.path!==path||result.content?.sha!==expectedBlobSha){
+      throw new Error('O GitHub respondeu, mas não foi possível validar o arquivo enviado.');
     }
-    const result=await response.json().catch(()=>({}));
-    if(response.ok){
-      if(result.content?.path!==path||result.content?.sha!==expectedBlobSha){
-        throw new Error('O GitHub respondeu, mas não foi possível validar o arquivo enviado. A tentativa foi preservada para conferência.');
-      }
+    const uploaded={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,uploaded);return uploaded;
+  }
+  if(response.status===401||response.status===403)throw new Error('O GitHub recusou a autorização temporária. Confira o acesso do GitHub App ao assets-site.');
+  if(response.status===409||response.status===422){
+    const afterConflict=await inspectExistingCover(authorization.token,path,expectedBlobSha,bytes.length);
+    if(afterConflict.exists&&afterConflict.matches){
       const uploaded={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,uploaded);return uploaded;
     }
-    if(response.status===401||response.status===403)throw new Error('O GitHub recusou a autorização temporária. Confira a instalação do GitHub App e tente novamente.');
-    if(response.status===409||response.status===422){
-      const existing=await inspectExistingCover(authorization.token,path,expectedBlobSha,bytes.length);
-      if(existing.exists&&existing.matches){
-        const uploaded={path,url:rawCoverUrl(path),state:'uploaded'};rememberCover(key,uploaded);return uploaded;
-      }
-      if(existing.exists&&attempt<2){path='Capas/'+crypto.randomUUID()+'.'+extension;continue;}
-      throw new Error('O GitHub encontrou um conflito com o nome da capa. Nenhum arquivo existente foi sobrescrito; tente novamente.');
-    }
-    throw new Error(result.message||'O GitHub não aceitou o envio da capa. Tente novamente.');
+    throw new Error('O GitHub encontrou um conflito no envio da capa. Nenhum arquivo existente foi sobrescrito; tente novamente.');
   }
-  throw new Error('Não foi possível obter um nome exclusivo para a capa.');
+  throw new Error(result.message||'O GitHub não aceitou o envio da capa. Tente novamente.');
 }
 
 async function countPdfPages(file){
@@ -163,7 +154,8 @@ async function uploadPdfDirect(file){
   const signature=new Uint8Array(await file.slice(0,5).arrayBuffer());
   if(String.fromCharCode(...signature)!=='%PDF-')throw new Error('O arquivo selecionado não parece ser um PDF válido.');
   say('Preparando autorização segura para o GitHub…');
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST'});
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'pdf'}});
+  if(!authorization?.token||authorization.repository!=='todioxx/livros')throw new Error('A autorização temporária não corresponde ao repositório de PDFs esperado.');
   const contentBase64=await fileToBase64(file);
   const dot=file.name.lastIndexOf('.');
   const baseName=dot>0?file.name.slice(0,dot):file.name;

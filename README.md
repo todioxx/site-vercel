@@ -44,7 +44,7 @@ Plataforma de catálogo de livros com autenticação, favoritos e painel adminis
 - `backend/database/`: schema do PostgreSQL.
 - `backend/scripts/` e `backend/data/`: rotinas administrativas e dados de importação.
 
-A Vercel mantém `api/` na raiz para descobrir as funções serverless. Os arquivos de livros e capas ficam no repositório separado `todioxx/livros`; o Neon armazena somente as URLs.
+A Vercel mantém `api/` na raiz para descobrir as funções serverless. As capas ficam em `todioxx/assets-site/book-covers/` e os PDFs em `todioxx/livros/PDFs/`; o Neon armazena somente as URLs.
 
 
 
@@ -69,16 +69,16 @@ A Vercel publica `frontend/` como diretório estático. As rotas de `api/` conti
 
 ## Armazenamento de capas e PDFs no GitHub
 
-Capas e PDFs são enviados diretamente do navegador para o repositório separado `todioxx/livros`, nas pastas `Capas/` e `PDFs/`. Os arquivos não são gravados no repositório do site nem passam pelo armazenamento efêmero da Vercel. O Neon guarda as URLs dos arquivos.
+Capas e PDFs são enviados diretamente do navegador para repositórios separados: capas em `todioxx/assets-site/book-covers/` e PDFs em `todioxx/livros/PDFs/`. Os arquivos não são gravados no repositório do site nem passam pelo armazenamento efêmero da Vercel. O Neon guarda as URLs dos arquivos.
 
-O envio usa o GitHub App configurado no servidor. A API valida a sessão e a permissão de administrador, solicita um token de instalação temporário limitado ao repositório `todioxx/livros` e à permissão `Contents: write`, e o navegador usa esse token apenas durante o upload. A chave privada nunca é enviada ao navegador.
+O envio usa o GitHub App configurado no servidor. A API valida a sessão e a permissão de administrador, solicita um token de instalação temporário limitado ao repositório de destino de cada operação e à permissão `Contents: write`. O navegador usa o token apenas durante o upload. A chave privada nunca é enviada ao navegador.
 
 Configure na Vercel:
 - `GITHUB_APP_ID`: App ID do GitHub App.
-- `GITHUB_APP_INSTALLATION_ID`: ID da instalação no repositório `todioxx/livros`.
+- `GITHUB_APP_INSTALLATION_ID`: ID da instalação do App, autorizada para `todioxx/livros` e `todioxx/assets-site`.
 - `GITHUB_APP_PRIVATE_KEY`: chave privada PEM, mantida somente como variável secreta.
 
-O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O token temporário é limitado ao repositório de livros e à permissão necessária para upload.
+O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O token temporário é limitado ao repositório solicitado pela operação: `assets-site` para capas ou `livros` para PDFs.
 
 ## Funcionalidades
 
@@ -609,7 +609,7 @@ O arquivo `.env.example` documenta somente as variáveis utilizadas pelo fluxo a
 | `DATABASE_URL` | Conexão PostgreSQL Neon | Obrigatória para as APIs que acessam o banco |
 | `ADMIN_EMAIL` | Define o papel inicial no cadastro quando o e-mail coincide | A conta ainda precisa de aprovação |
 | `GITHUB_APP_ID` | Identificador do GitHub App | Necessário para upload de capas e PDFs |
-| `GITHUB_APP_INSTALLATION_ID` | Instalação do App no repositório `todioxx/livros` | Necessário para upload |
+| `GITHUB_APP_INSTALLATION_ID` | Instalação do App com acesso a `todioxx/livros` e `todioxx/assets-site` | Necessário para upload |
 | `GITHUB_APP_PRIVATE_KEY` | Chave privada PEM do App | Segredo; nunca expor ao navegador |
 
 Não são mais necessárias as antigas variáveis `APP_URL`, `RESEND_API_KEY` e `EMAIL_FROM`, pois o fluxo de confirmação por e-mail foi removido. Mantenha valores reais somente nas variáveis de ambiente da Vercel ou em arquivo local ignorado pelo Git.
@@ -661,7 +661,7 @@ node backend/scripts/import-books.mjs ./backend/data/Livros.csv
 
 Não coloque a conexão real em arquivos versionados, comandos compartilhados ou capturas de tela.
 
-O script ainda pode preservar referências antigas de mídia no formato Wix. O catálogo mantém compatibilidade com esses registros históricos; migre as capas para URLs do repositório independente `todioxx/livros` antes de remover essa compatibilidade.
+O script ainda pode preservar referências antigas de mídia no formato Wix. O catálogo mantém compatibilidade com esses registros históricos; migre as capas para URLs do repositório independente `todioxx/assets-site` antes de remover essa compatibilidade.
 
 ---
 
@@ -727,7 +727,7 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 
 ## Limitações e pontos de atenção
 
-1. **Upload de arquivos:** capas e PDFs são enviados diretamente do navegador para `todioxx/livros` por token temporário do GitHub App. A Vercel participa da autorização, não do tráfego do arquivo.
+1. **Upload de arquivos:** capas são enviadas diretamente para `todioxx/assets-site/book-covers/` e PDFs para `todioxx/livros/PDFs/`, usando tokens temporários do GitHub App. A Vercel participa da autorização, não do tráfego do arquivo.
 2. **Presença:** é uma estimativa baseada em heartbeat e janela de 60 segundos, não uma conexão em tempo real por WebSocket.
 3. **E-mail:** o fluxo atual não envia confirmação automática. O cadastro aguarda aprovação administrativa.
 4. **Mídia antiga:** ainda existem registros do catálogo com referências `wix:image://`; por isso, parte das capas ainda depende de arquivos hospedados na Wix. Essa é a pendência principal para independência completa.
