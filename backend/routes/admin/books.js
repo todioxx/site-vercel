@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createPrivateKey, createSign, randomUUID } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
 import { json, method, readBody } from '../../lib/http.js';
@@ -17,6 +17,110 @@ const fields = body => ({
   published: body.published !== false
 });
 const validUrl = value => !value || /^https:\/\//i.test(value);
+
+function base64url(value) {
+  return Buffer.from(value).toString('base64url');
+}
+
+function createGitHubAppJwt(appId, privateKey) {
+  const now = Math.floor(Date.now() / 1000);
+  const header = base64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
+  const payload = base64url(JSON.stringify({ iat: now - 30, exp: now + 8 * 60, iss: appId }));
+  const unsigned = header + '.' + payload;
+  const signer = createSign('RSA-SHA256');
+  signer.update(unsigned);
+  signer.end();
+  const keyType = privateKey.includes('-----BEGIN RSA PRIVATE KEY-----') ? 'pkcs1' : 'pkcs8';
+  const keyObject = createPrivateKey({ key: privateKey, format: 'pem', type: keyType });
+  return unsigned + '.' + signer.sign(keyObject, 'base64url');
+}
+
+function getManagedCoverPath(value) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'raw.githubusercontent.com' ||
+        url.username || url.password || url.search || url.hash) return null;
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    if (parts.length !== 4 || parts[0] !== 'todioxx' || parts[1] !== 'assets-site' ||
+        parts[2] !== 'main' || parts[3].includes('/') || parts[3] === '.' || parts[3] === '..') return null;
+    if (!/^[a-z0-9][a-z0-9._-]*\.(?:jpg|jpeg|png|webp|gif)$/i.test(parts[3])) return null;
+    return 'book-covers/' + parts[3];
+  } catch {
+    return null;
+  }
+}
+
+async function deleteUnreferencedCover(sql, oldCoverUrl) {
+  const path = getManagedCoverPath(oldCoverUrl);
+  if (!path) return;
+
+  const references = await sql`SELECT COUNT(*)::int AS count FROM books WHERE cover_url=${oldCoverUrl}`;
+  if (Number(references[0]?.count || 0) > 0) return;
+
+  const appId = process.env.GITHUB_APP_ID;
+  const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
+  const privateKey = (process.env.GITHUB_APP_PRIVATE_KEY || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n');
+  if (!appId || !installationId || !privateKey) throw new Error('Credenciais do GitHub App indisponíveis para limpar a capa antiga.');
+
+  const jwt = createGitHubAppJwt(appId, privateKey);
+  const tokenResponse = await fetch(
+    'https://api.github.com/app/installations/' + encodeURIComponent(installationId) + '/access_tokens',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + jwt,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        repository_ids: [1485307705],
+        permissions: { contents: 'write' }
+      })
+    }
+  );
+  const tokenData = await tokenResponse.json().catch(() => ({}));
+  const scoped = Array.isArray(tokenData.repositories) && tokenData.repositories.some(
+    repository => Number(repository.id) === 1485307705 && repository.full_name === 'todioxx/assets-site'
+  );
+  if (!tokenResponse.ok || !tokenData.token || !scoped || tokenData.permissions?.contents !== 'write') {
+    throw new Error('Não foi possível obter autorização restrita para remover a capa antiga.');
+  }
+
+  const headers = {
+    Authorization: 'Bearer ' + tokenData.token,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  const fileResponse = await fetch('https://api.github.com/repos/todioxx/assets-site/contents/' + encodedPath + '?ref=main', { headers });
+  if (fileResponse.status === 404) return;
+  const fileData = await fileResponse.json().catch(() => ({}));
+  if (!fileResponse.ok || !fileData.sha || fileData.path !== path) {
+    throw new Error('Não foi possível confirmar o arquivo antigo no GitHub.');
+  }
+
+  const deleteResponse = await fetch('https://api.github.com/repos/todioxx/assets-site/contents/' + encodedPath, {
+    method: 'DELETE',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'Remover capa substituída sem referências',
+      sha: fileData.sha,
+      branch: 'main'
+    })
+  });
+  if (!deleteResponse.ok && deleteResponse.status !== 404) {
+    const errorData = await deleteResponse.json().catch(() => ({}));
+    throw new Error(errorData.message || 'O GitHub não aceitou a exclusão da capa antiga.');
+  }
+}
+
 
 export default async function handler(req, res) {
   if (!method(req, res, ['GET', 'POST', 'PATCH', 'DELETE'])) return;
@@ -51,8 +155,19 @@ export default async function handler(req, res) {
     }
 
     if (!b.id) return json(res, 400, { message: 'ID do livro não informado.' });
+    const previous = await sql`SELECT cover_url FROM books WHERE id=${b.id} LIMIT 1`;
+    if (!previous.length) return json(res, 404, { message: 'Livro não encontrado.' });
+    const oldCoverUrl = previous[0].cover_url || null;
     const updated = await sql`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`;
     if (!updated.length) return json(res, 404, { message: 'Livro não encontrado.' });
+
+    if (oldCoverUrl && oldCoverUrl !== (b.coverUrl || null)) {
+      try {
+        await deleteUnreferencedCover(sql, oldCoverUrl);
+      } catch (cleanupError) {
+        console.error('A capa antiga foi mantida porque a limpeza não pôde ser concluída:', cleanupError);
+      }
+    }
     return json(res, 200, { ok: true });
   } catch (error) {
     console.error(error);
