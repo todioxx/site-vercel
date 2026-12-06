@@ -42,10 +42,11 @@ function getManagedCoverPath(value) {
     if (url.protocol !== 'https:' || url.hostname !== 'raw.githubusercontent.com' ||
         url.username || url.password || url.search || url.hash) return null;
     const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-    if (parts.length !== 4 || parts[0] !== 'todioxx' || parts[1] !== 'assets-site' ||
-        parts[2] !== 'main' || parts[3].includes('/') || parts[3] === '.' || parts[3] === '..') return null;
-    if (!/^[a-z0-9][a-z0-9._-]*\.(?:jpg|jpeg|png|webp|gif)$/i.test(parts[3])) return null;
-    return 'book-covers/' + parts[3];
+    if (parts.length !== 5 || parts[0] !== 'todioxx' || parts[1] !== 'assets-site' ||
+        parts[2] !== 'main' || parts[3] !== 'book-covers' ||
+        parts[4].includes('/') || parts[4] === '.' || parts[4] === '..') return null;
+    if (!/^[a-z0-9][a-z0-9._-]*\.(?:jpg|jpeg|png|webp|gif)$/i.test(parts[4])) return null;
+    return 'book-covers/' + parts[4];
   } catch {
     return null;
   }
