@@ -12,7 +12,8 @@ export const LIMITS = {
   discussionReply: { max: 10, windowSeconds: 60 },
   discussionLike: { max: 60, windowSeconds: 60 },
   discussionReport: { max: 10, windowSeconds: 60 * 60 },
-  noteCreate: { max: 30, windowSeconds: 60 }
+  noteCreate: { max: 30, windowSeconds: 60 },
+  profileSearch: { max: 20, windowSeconds: 60 }
 };
 
 export function clientIp(req) {

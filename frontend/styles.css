@@ -67,6 +67,8 @@ body.gated:not(.ok){visibility:hidden}
 #session button:hover{background:#ffffff14}
 #session .admin-link{color:#fff;text-decoration:none;border:1px solid #ffffff30;border-radius:99px;padding:8px 13px;font-size:13px;font-weight:700;white-space:nowrap}
 #session .admin-link:hover{background:#ffffff14}
+#session .profile-link{color:#fff;text-decoration:none;border:1px solid #ffffff30;border-radius:99px;padding:8px 13px;font-size:13px;font-weight:700;white-space:nowrap}
+#session .profile-link:hover{background:#ffffff14}
 @media(max-width:700px){#session{grid-column:1;grid-row:4;justify-self:center}}
 .auth{max-width:420px;margin:0 auto;padding:12vh 20px 40px;display:flex;flex-direction:column;gap:14px}
 .auth .logo{text-align:center;margin-bottom:12px}

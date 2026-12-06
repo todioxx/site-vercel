@@ -540,6 +540,9 @@ function renderSession(user) {
     admin.href = '/admin.html';
     admin.setAttribute('aria-label', 'Abrir painel de administração');
   }
+  const profile = add('a', 'profile-link', 'Perfil', el);
+  profile.href = '/profile.html';
+  profile.setAttribute('aria-label', 'Abrir meu perfil');
   const b = add('button', '', 'Sair', el);
   b.type = 'button';
   b.onclick = async () => { try { await api('/api/auth/logout', { method: 'POST' }); } finally { location.replace('/login.html'); } };

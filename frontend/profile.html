@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<title>Perfil — Todiox</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<link rel="stylesheet" href="profile.css">
+</head>
+<body>
+<div id="ambient"></div>
+<header class="top profile-top">
+  <a class="logo" href="/">Todiox</a>
+  <a class="profile-back" href="/">Voltar ao catálogo</a>
+</header>
+<main class="profile-page">
+  <p id="profileMessage" class="profile-message" role="status" aria-live="polite">Carregando perfil…</p>
+  <section id="profileOverview" class="profile-overview" hidden>
+    <div id="profileAvatar" class="profile-avatar" aria-hidden="true"></div>
+    <div class="profile-identity">
+      <h1 id="profileDisplayName"></h1>
+      <p id="profileUsername" class="profile-username"></p>
+      <p id="profileJoined" class="profile-joined"></p>
+      <p id="profileBio" class="profile-bio"></p>
+    </div>
+  </section>
+  <section id="profilePrivacyNote" class="profile-note" hidden>
+    <p>Este perfil está visível apenas para o próprio usuário.</p>
+  </section>
+  <section id="profileStats" class="profile-stats" aria-label="Estatísticas de leitura" hidden></section>
+
+  <details id="profileEditor" class="profile-editor" hidden>
+    <summary>Editar perfil</summary>
+    <form id="profileForm">
+      <label>Nome de usuário
+        <input name="username" minlength="3" maxlength="30" pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,29}" autocomplete="username" required>
+        <small>Use letras, números, ponto, hífen ou underline. O nome também é usado para entrar.</small>
+      </label>
+      <label>Nome de exibição<input name="displayName" maxlength="80" autocomplete="name"></label>
+      <label>URL do avatar<input name="avatarUrl" type="url" maxlength="2048" placeholder="https://…" autocomplete="url"></label>
+      <label>Biografia<textarea name="bio" maxlength="500" rows="4"></textarea></label>
+      <fieldset>
+        <legend>Privacidade</legend>
+        <label class="profile-check"><input name="profileVisible" type="checkbox"> Permitir que outras pessoas encontrem e vejam meu perfil</label>
+        <label class="profile-check"><input name="shelfVisible" type="checkbox"> Exibir minha estante, favoritos e estatísticas no perfil público</label>
+        <small>As opções começam desativadas. Você pode ativá-las quando quiser.</small>
+      </fieldset>
+      <p class="profile-form-message" id="profileFormMessage" role="status" aria-live="polite"></p>
+      <button class="primary" type="submit">Salvar alterações</button>
+    </form>
+  </details>
+
+  <section id="profileShelfSection" class="profile-section" hidden>
+    <h2>Estante de leitura</h2>
+    <div id="profileShelf" class="profile-books"></div>
+  </section>
+  <section id="profileFavoritesSection" class="profile-section" hidden>
+    <h2>Favoritos</h2>
+    <div id="profileFavorites" class="profile-books"></div>
+  </section>
+
+  <section id="discoverSection" class="profile-section discover-section" hidden>
+    <h2>Descobrir leitores</h2>
+    <label for="discoverSearch">Pesquise por nome de usuário ou nome de exibição</label>
+    <input id="discoverSearch" type="search" maxlength="50" autocomplete="off" placeholder="Digite pelo menos 2 caracteres">
+    <p id="discoverMessage" class="discover-message" role="status" aria-live="polite"></p>
+    <div id="discoverResults" class="discover-results"></div>
+  </section>
+</main>
+<script type="module" src="profile.js"></script>
+</body>
+</html>

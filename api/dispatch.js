@@ -16,6 +16,8 @@ import me from '../backend/routes/me.js';
 import notes from '../backend/routes/notes.js';
 import heartbeat from '../backend/routes/presence/heartbeat.js';
 import curiosities from '../backend/routes/curiosities.js';
+import profile from '../backend/routes/profile.js';
+import profileSearch from '../backend/routes/profile-search.js';
 
 const routes = new Map([
   ['admin/github-upload-token', githubUploadToken],
@@ -33,7 +35,9 @@ const routes = new Map([
   ['me', me],
   ['notes', notes],
   ['presence/heartbeat', heartbeat],
-  ['curiosities', curiosities]
+  ['curiosities', curiosities],
+  ['profile', profile],
+  ['profile-search', profileSearch]
 ]);
 
 function normalizePath(value) {
