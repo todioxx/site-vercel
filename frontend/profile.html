@@ -18,39 +18,48 @@
 <main class="profile-page">
   <p id="profileMessage" class="profile-message" role="status" aria-live="polite">Carregando perfil…</p>
   <section id="profileOverview" class="profile-overview" hidden>
+    <div id="profileOwnerControls" class="profile-owner-controls" hidden>
+      <button id="editProfileButton" class="profile-edit-button" type="button">Editar perfil</button>
+      <div id="profileEditActions" class="profile-edit-actions" hidden>
+        <button id="profileSaveButton" class="primary" type="submit" form="profileForm">Salvar alterações</button>
+        <button id="profileCancelButton" class="profile-cancel-button" type="button">Cancelar</button>
+      </div>
+      <div class="profile-public-control">
+        <button id="profileVisibilitySwitch" class="profile-switch" type="button" role="switch" aria-checked="false" aria-label="Visibilidade do perfil">
+          <span class="profile-switch-track" aria-hidden="true"><span></span></span>
+          <span id="profileVisibilityLabel">Perfil privado</span>
+        </button>
+        <p id="profileVisibilityMessage" class="profile-visibility-message" role="status" aria-live="polite"></p>
+      </div>
+    </div>
     <div id="profileAvatar" class="profile-avatar" aria-hidden="true"></div>
     <div class="profile-identity">
-      <h1 id="profileDisplayName"></h1>
-      <p id="profileUsername" class="profile-username"></p>
-      <p id="profileJoined" class="profile-joined"></p>
-      <p id="profileBio" class="profile-bio"></p>
+      <div id="profileDisplayView">
+        <h1 id="profileDisplayName"></h1>
+        <p id="profileUsername" class="profile-username"></p>
+        <p id="profileJoined" class="profile-joined"></p>
+        <p id="profileBio" class="profile-bio"></p>
+      </div>
+      <form id="profileForm" class="profile-inline-form" hidden>
+        <label>Nome de usuário
+          <input name="username" minlength="3" maxlength="30" pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,29}" autocomplete="username" required>
+          <small>Use letras, números, ponto, hífen ou underline. O nome também é usado para entrar.</small>
+        </label>
+        <label>Nome de exibição<input name="displayName" maxlength="80" autocomplete="name"></label>
+        <label>Biografia<textarea name="bio" maxlength="500" rows="4"></textarea></label>
+        <fieldset>
+          <legend>Privacidade da estante</legend>
+          <label class="profile-check"><input name="shelfVisible" type="checkbox"> Exibir minha estante, favoritos e estatísticas no perfil público</label>
+          <small>Essa opção é independente da visibilidade do perfil.</small>
+        </fieldset>
+      </form>
+      <p class="profile-form-message" id="profileFormMessage" role="status" aria-live="polite"></p>
     </div>
   </section>
   <section id="profilePrivacyNote" class="profile-note" hidden>
     <p>Este perfil está visível apenas para o próprio usuário.</p>
   </section>
   <section id="profileStats" class="profile-stats" aria-label="Estatísticas de leitura" hidden></section>
-
-  <details id="profileEditor" class="profile-editor" hidden>
-    <summary>Editar perfil</summary>
-    <form id="profileForm">
-      <label>Nome de usuário
-        <input name="username" minlength="3" maxlength="30" pattern="[a-zA-Z0-9][a-zA-Z0-9._-]{2,29}" autocomplete="username" required>
-        <small>Use letras, números, ponto, hífen ou underline. O nome também é usado para entrar.</small>
-      </label>
-      <label>Nome de exibição<input name="displayName" maxlength="80" autocomplete="name"></label>
-      <label>URL do avatar<input name="avatarUrl" type="url" maxlength="2048" placeholder="https://…" autocomplete="url"></label>
-      <label>Biografia<textarea name="bio" maxlength="500" rows="4"></textarea></label>
-      <fieldset>
-        <legend>Privacidade</legend>
-        <label class="profile-check"><input name="profileVisible" type="checkbox"> Permitir que outras pessoas encontrem e vejam meu perfil</label>
-        <label class="profile-check"><input name="shelfVisible" type="checkbox"> Exibir minha estante, favoritos e estatísticas no perfil público</label>
-        <small>As opções começam desativadas. Você pode ativá-las quando quiser.</small>
-      </fieldset>
-      <p class="profile-form-message" id="profileFormMessage" role="status" aria-live="polite"></p>
-      <button class="primary" type="submit">Salvar alterações</button>
-    </form>
-  </details>
 
   <section id="profileShelfSection" class="profile-section" hidden>
     <h2>Estante de leitura</h2>

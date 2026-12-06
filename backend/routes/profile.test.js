@@ -26,7 +26,7 @@ function fakeSql(run) {
 
 const approvedProfile = {
   id: 'internal-user-id', username: 'leitor', displayName: 'Leitor Todiox',
-  avatarUrl: null, bio: 'Olá', createdAt: '2026-01-01T00:00:00.000Z',
+  bio: 'Olá', createdAt: '2026-01-01T00:00:00.000Z',
   profileVisible: true, shelfVisible: false
 };
 
@@ -56,7 +56,7 @@ test('edição válida usa o id da sessão como proprietário', async () => {
   });
   const handler = createProfileHandler({ currentUserFn: async () => ({ id: sessionId, username: 'leitor' }), dbFn: () => sql });
   const res = response();
-  await handler({ method: 'PATCH', body: { username: 'leitor', displayName: 'Leitora', avatarUrl: '', bio: '', profileVisible: true, shelfVisible: false }, headers: {} }, res);
+  await handler({ method: 'PATCH', body: { username: 'leitor', displayName: 'Leitora', bio: '', profileVisible: true, shelfVisible: false }, headers: {} }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.username, 'leitor');
 });
@@ -79,6 +79,7 @@ test('perfil público remove id interno e não retorna estante privada', async (
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.profile.username, 'leitor');
   assert.equal('id' in res.body.profile, false);
+  assert.equal('avatarUrl' in res.body.profile, false);
   assert.equal(res.body.stats, null);
   assert.deepEqual(res.body.shelf, []);
   assert.deepEqual(res.body.favorites, []);
@@ -92,13 +93,13 @@ test('pesquisa exige sessão antes de consultar usuários', async () => {
   assert.equal(res.statusCode, 401);
 });
 
-test('pesquisa limita resultados a perfis aprovados e explicitamente visíveis', async () => {
+test('pesquisa limita resultados a perfis aprovados e explicitamente visíveis sem retornar avatar', async () => {
   const sql = fakeSql(({ query }) => {
     assert.match(query, /u\.status = 'approved'/);
     assert.match(query, /COALESCE\(p\.profile_visible, false\) = true/);
     assert.match(query, /LIMIT \$4/);
-    assert.doesNotMatch(query.slice(0, query.indexOf('FROM')), /email|password_hash|u\.id/);
-    return [{ username: 'leitor', displayName: 'Leitor Todiox', avatarUrl: null }];
+    assert.doesNotMatch(query.slice(0, query.indexOf('FROM')), /email|password_hash|u\.id|avatar_url/);
+    return [{ username: 'leitor', displayName: 'Leitor Todiox' }];
   });
   const handler = createProfileSearchHandler({
     currentUserFn: async () => ({ id: 'viewer-id' }), dbFn: () => sql,
@@ -107,7 +108,7 @@ test('pesquisa limita resultados a perfis aprovados e explicitamente visíveis',
   const res = response();
   await handler({ method: 'GET', query: { q: 'lei' }, headers: {} }, res);
   assert.equal(res.statusCode, 200);
-  assert.deepEqual(res.body.users, [{ username: 'leitor', displayName: 'Leitor Todiox', avatarUrl: null }]);
+  assert.deepEqual(res.body.users, [{ username: 'leitor', displayName: 'Leitor Todiox' }]);
 });
 
 test('pesquisa interrompe consultas quando o limite é excedido', async () => {
@@ -122,11 +123,28 @@ test('pesquisa interrompe consultas quando o limite é excedido', async () => {
   assert.equal(res.body.message, 'Limite de buscas excedido.');
 });
 
-test('URL de avatar com protocolo inseguro é recusada', async () => {
-  const sql = fakeSql(({ index }) => index === 0 ? [{ ...approvedProfile, shelfVisible: true }] : []);
+test('API recusa tentativa de fornecer URL de avatar', async () => {
+  const sql = fakeSql(() => { throw new Error('DB não deveria ser chamado'); });
   const handler = createProfileHandler({ currentUserFn: async () => ({ id: 'internal-user-id', username: 'leitor' }), dbFn: () => sql });
   const res = response();
-  await handler({ method: 'PATCH', body: { avatarUrl: 'javascript:alert(1)' }, headers: {} }, res);
+  await handler({ method: 'PATCH', body: { avatarUrl: 'https://example.com/avatar.jpg' }, headers: {} }, res);
   assert.equal(res.statusCode, 400);
-  assert.equal(sql.calls.length, 1);
+  assert.equal(res.body.message, 'Campo não permitido.');
+  assert.equal(sql.calls.length, 0);
+});
+
+test('perfil não lê nem atualiza coluna avatar_url', async () => {
+  const sql = fakeSql(({ query, index }) => {
+    if (index === 0) {
+      assert.doesNotMatch(query, /avatar_url/i);
+      return [{ ...approvedProfile, profileVisible: false, shelfVisible: false }];
+    }
+    assert.doesNotMatch(query, /avatar_url/i);
+    return [{ username: 'leitor' }];
+  });
+  const handler = createProfileHandler({ currentUserFn: async () => ({ id: 'internal-user-id', username: 'leitor' }), dbFn: () => sql });
+  const res = response();
+  await handler({ method: 'PATCH', body: { profileVisible: true }, headers: {} }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(sql.calls.length, 2);
 });

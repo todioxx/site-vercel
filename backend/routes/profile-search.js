@@ -18,8 +18,7 @@ export function createProfileSearchHandler({ currentUserFn = currentUser, dbFn =
     if (query.length > 50) return json(res, 400, { message: 'A busca deve ter até 50 caracteres.' });
     const normalized = query.toLowerCase();
     const users = await sql`SELECT u.username,
-      COALESCE(NULLIF(p.display_name, ''), u.username) AS "displayName",
-      p.avatar_url AS "avatarUrl"
+      COALESCE(NULLIF(p.display_name, ''), u.username) AS "displayName"
       FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
       WHERE u.status = 'approved' AND COALESCE(p.profile_visible, false) = true
         AND u.id <> ${viewer.id}

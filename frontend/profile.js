@@ -3,9 +3,17 @@ import { api } from '/api-client.js';
 const $ = selector => document.querySelector(selector);
 const message = $('#profileMessage');
 const overview = $('#profileOverview');
-const editor = $('#profileEditor');
 const form = $('#profileForm');
 const formMessage = $('#profileFormMessage');
+const displayView = $('#profileDisplayView');
+const ownerControls = $('#profileOwnerControls');
+const editButton = $('#editProfileButton');
+const editActions = $('#profileEditActions');
+const saveButton = $('#profileSaveButton');
+const cancelButton = $('#profileCancelButton');
+const visibilitySwitch = $('#profileVisibilitySwitch');
+const visibilityLabel = $('#profileVisibilityLabel');
+const visibilityMessage = $('#profileVisibilityMessage');
 const discoverSection = $('#discoverSection');
 const discoverInput = $('#discoverSearch');
 const discoverMessage = $('#discoverMessage');
@@ -38,20 +46,10 @@ function imageSource(value) {
   } catch { return ''; }
 }
 
-function paintAvatar(target, source, label, small = false) {
+function paintAvatar(target, label, small = false) {
   target.replaceChildren();
   target.setAttribute('aria-label', label || 'Avatar');
-  const url = imageSource(source);
-  if (url) {
-    const image = document.createElement('img');
-    image.src = url;
-    image.alt = '';
-    image.referrerPolicy = 'no-referrer';
-    image.onerror = () => { target.replaceChildren(document.createTextNode(initials(label))); };
-    target.append(image);
-  } else {
-    target.textContent = initials(label);
-  }
+  target.textContent = initials(label);
   if (small) target.classList.add('discover-avatar');
 }
 
@@ -111,17 +109,29 @@ function renderBooks(target, books, includeStatus = false) {
 function fillEditor(profile) {
   form.elements.username.value = profile.username || '';
   form.elements.displayName.value = profile.displayName === profile.username ? '' : (profile.displayName || '');
-  form.elements.avatarUrl.value = profile.avatarUrl || '';
   form.elements.bio.value = profile.bio || '';
-  form.elements.profileVisible.checked = Boolean(profile.profileVisible);
   form.elements.shelfVisible.checked = Boolean(profile.shelfVisible);
+}
+
+function setEditing(editing) {
+  form.hidden = !editing;
+  displayView.hidden = editing;
+  editButton.hidden = editing;
+  editActions.hidden = !editing;
+  formMessage.textContent = '';
+  if (editing) form.elements.username.focus({ preventScroll: true });
+}
+
+function setVisibility(visible) {
+  visibilitySwitch.setAttribute('aria-checked', String(Boolean(visible)));
+  visibilityLabel.textContent = visible ? 'Perfil público' : 'Perfil privado';
 }
 
 function renderProfile(result) {
   currentProfile = result.profile;
   const profile = result.profile;
   const heading = profile.displayName || profile.username;
-  paintAvatar($('#profileAvatar'), profile.avatarUrl, heading);
+  paintAvatar($('#profileAvatar'), heading);
   $('#profileDisplayName').textContent = heading;
   $('#profileUsername').textContent = '@' + profile.username;
   $('#profileJoined').textContent = 'No Todiox desde ' + formatDate(profile.createdAt);
@@ -132,15 +142,17 @@ function renderProfile(result) {
   const privateNote = $('#profilePrivacyNote');
   privateNote.hidden = true;
   if (result.isOwn) {
-    editor.hidden = false;
+    ownerControls.hidden = false;
     fillEditor(profile);
+    setEditing(false);
+    setVisibility(profile.profileVisible);
     $('#profileShelfSection').hidden = false;
     $('#profileFavoritesSection').hidden = false;
     renderBooks($('#profileShelf'), result.shelf || [], true);
     renderBooks($('#profileFavorites'), result.favorites || []);
     renderStats(result.stats);
   } else {
-    editor.hidden = true;
+    ownerControls.hidden = true;
     const shelfVisible = Boolean(profile.shelfVisible);
     privateNote.hidden = shelfVisible;
     $('#profileShelfSection').hidden = !shelfVisible;
@@ -172,34 +184,83 @@ async function loadProfile() {
   }
 }
 
+editButton.addEventListener('click', () => {
+  fillEditor(currentProfile);
+  setEditing(true);
+});
+
+cancelButton.addEventListener('click', () => {
+  fillEditor(currentProfile);
+  setEditing(false);
+});
+
+visibilitySwitch.addEventListener('click', async () => {
+  if (!currentProfile || visibilitySwitch.disabled) return;
+  const previous = Boolean(currentProfile.profileVisible);
+  const next = !previous;
+  visibilitySwitch.disabled = true;
+  visibilityMessage.textContent = 'Salvando…';
+  setVisibility(next);
+  try {
+    await api('/api/profile', { method: 'PATCH', body: { profileVisible: next } });
+    currentProfile.profileVisible = next;
+    visibilityMessage.textContent = 'Visibilidade atualizada.';
+  } catch (error) {
+    setVisibility(previous);
+    visibilityMessage.textContent = error.message || 'Não foi possível alterar a visibilidade.';
+  } finally {
+    visibilitySwitch.disabled = false;
+  }
+});
+
 form.addEventListener('submit', async event => {
   event.preventDefault();
   if (!form.reportValidity()) return;
-  const button = form.querySelector('[type="submit"]');
-  button.disabled = true;
+  if (saveButton.disabled) return;
+  const username = form.elements.username.value.trim().toLowerCase();
+  const displayName = form.elements.displayName.value.trim();
+  const bio = form.elements.bio.value.trim();
+  const shelfVisible = form.elements.shelfVisible.checked;
+  const body = {};
+  if (username !== currentProfile.username) body.username = username;
+  if (displayName !== (currentProfile.displayName === currentProfile.username ? '' : currentProfile.displayName)
+      || (username !== currentProfile.username && !displayName && currentProfile.displayName === currentProfile.username)) {
+    body.displayName = displayName;
+  }
+  if (bio !== (currentProfile.bio || '')) body.bio = bio;
+  if (shelfVisible !== Boolean(currentProfile.shelfVisible)) body.shelfVisible = shelfVisible;
+  if (!Object.keys(body).length) { setEditing(false); return; }
+  saveButton.disabled = true;
+  cancelButton.disabled = true;
   formMessage.textContent = 'Salvando…';
-  const body = {
-    username: form.elements.username.value.trim(),
-    displayName: form.elements.displayName.value,
-    avatarUrl: form.elements.avatarUrl.value.trim(),
-    bio: form.elements.bio.value,
-    profileVisible: form.elements.profileVisible.checked,
-    shelfVisible: form.elements.shelfVisible.checked
-  };
   try {
     const saved = await api('/api/profile', { method: 'PATCH', body });
-    if (requestedUsername && saved.username && requestedUsername !== saved.username) {
-      requestedUsername = saved.username;
+    const nextUsername = saved.username || username;
+    currentProfile = {
+      ...currentProfile,
+      username: nextUsername,
+      displayName: displayName || nextUsername,
+      bio,
+      shelfVisible
+    };
+    if (requestedUsername && requestedUsername !== nextUsername) {
+      requestedUsername = nextUsername;
       const url = new URL(location.href);
-      url.searchParams.set('username', saved.username);
+      url.searchParams.set('username', nextUsername);
       history.replaceState(null, '', url);
     }
+    const heading = currentProfile.displayName || currentProfile.username;
+    paintAvatar($('#profileAvatar'), heading);
+    $('#profileDisplayName').textContent = heading;
+    $('#profileUsername').textContent = '@' + currentProfile.username;
+    $('#profileBio').textContent = currentProfile.bio || 'Ainda sem biografia.';
+    setEditing(false);
     formMessage.textContent = 'Perfil atualizado.';
-    await loadProfile();
   } catch (error) {
     formMessage.textContent = error.message || 'Não foi possível salvar o perfil.';
   } finally {
-    button.disabled = false;
+    saveButton.disabled = false;
+    cancelButton.disabled = false;
   }
 });
 
@@ -208,7 +269,7 @@ function renderSearchUsers(users) {
   users.forEach(user => {
     const link = add('a', 'discover-user', undefined, discoverResults);
     link.href = '/profile.html?username=' + encodeURIComponent(user.username);
-    paintAvatar(add('span', '', undefined, link), user.avatarUrl, user.displayName || user.username, true);
+    paintAvatar(add('span', '', undefined, link), user.displayName || user.username, true);
     const text = add('span', '', undefined, link);
     add('strong', '', user.displayName || user.username, text);
     add('small', '', '@' + user.username, text);
