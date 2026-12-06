@@ -66,10 +66,16 @@ async function inspectExistingCover(token,path,expectedSha,size){
   return {exists:true,matches:data.size===size&&data.sha===expectedSha};
 }
 
-async function uploadCoverDirect(file){
+function coverTitleSlug(title){
+  const slug=String(title||'livro').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'');
+  return slug||'livro';
+}
+
+async function uploadCoverDirect(file,title){
   const {bytes,extension}=await inspectCover(file);
   const sha256=await digestHex('SHA-256',bytes);
-  const key=sha256+'.'+extension;
+  const slug=coverTitleSlug(title);
+  const key=slug+'-'+sha256+'.'+extension;
   const cached=uploadedCoverCache.get(key);
   if(cached?.state==='uploaded')return cached;
   say('Preparando autorização segura para o GitHub…');
@@ -80,7 +86,7 @@ async function uploadCoverDirect(file){
   const gitBytes=new Uint8Array(prefix.length+bytes.length);
   gitBytes.set(prefix);gitBytes.set(bytes,prefix.length);
   const expectedBlobSha=await digestHex('SHA-1',gitBytes);
-  const path='book-covers/'+sha256+'.'+extension;
+  const path='book-covers/'+slug+'-'+sha256.slice(0,10)+'.'+extension;
   const existing=await inspectExistingCover(authorization.token,path,expectedBlobSha,bytes.length);
   if(existing.exists){
     if(!existing.matches)throw new Error('Já existe um arquivo com esse identificador, mas o conteúdo não corresponde. Nenhum arquivo foi sobrescrito.');
@@ -305,6 +311,6 @@ async function load(){
     if(error.message.includes('administrador'))location.replace('/');
   }
 }
-form.onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));delete data.coverFile;delete data.pdfFile;data.published=data.published==='true';data.sortOrder=Number(data.sortOrder||0);const isEditing=Boolean(data.id);let uploadedCover=null;try{const pdfFile=form.elements.pdfFile.files[0];if(pdfFile){if(pdfPageCountPromise){try{await pdfPageCountPromise;}catch(error){if(!pagesInput.value)throw error;}}if(!pagesInput.value)throw new Error('Informe a quantidade de páginas antes de salvar.');data.pages=pagesInput.value;const uploadedPdf=await uploadPdfDirect(pdfFile);data.downloadUrl=uploadedPdf.url;form.elements.downloadUrl.value=uploadedPdf.url;}const file=form.elements.coverFile.files[0];if(file){uploadedCover=await uploadCoverDirect(file);data.coverUrl=uploadedCover.url;form.elements.coverUrl.value=uploadedCover.url;}say('Salvando livro…');await api('/api/admin/books',{method:isEditing?'PATCH':'POST',body:data});say('Livro salvo com sucesso.');if(isEditing){pdfInput.value='';form.elements.coverFile.value='';pdfPageCountPromise=null;pdfPageStatus.textContent='';}else reset();await load();}catch(e){if(uploadedCover)say('A capa foi enviada ao GitHub, mas o livro não foi salvo: '+e.message+' A referência do upload foi guardada neste navegador; tente salvar novamente com o mesmo arquivo para evitar um novo envio.');else say(e.message);}};
+form.onsubmit=async e=>{e.preventDefault();const data=Object.fromEntries(new FormData(form));delete data.coverFile;delete data.pdfFile;data.published=data.published==='true';data.sortOrder=Number(data.sortOrder||0);const isEditing=Boolean(data.id);let uploadedCover=null;try{const pdfFile=form.elements.pdfFile.files[0];if(pdfFile){if(pdfPageCountPromise){try{await pdfPageCountPromise;}catch(error){if(!pagesInput.value)throw error;}}if(!pagesInput.value)throw new Error('Informe a quantidade de páginas antes de salvar.');data.pages=pagesInput.value;const uploadedPdf=await uploadPdfDirect(pdfFile);data.downloadUrl=uploadedPdf.url;form.elements.downloadUrl.value=uploadedPdf.url;}const file=form.elements.coverFile.files[0];if(file){uploadedCover=await uploadCoverDirect(file,data.title);data.coverUrl=uploadedCover.url;form.elements.coverUrl.value=uploadedCover.url;}say('Salvando livro…');await api('/api/admin/books',{method:isEditing?'PATCH':'POST',body:data});say('Livro salvo com sucesso.');if(isEditing){pdfInput.value='';form.elements.coverFile.value='';pdfPageCountPromise=null;pdfPageStatus.textContent='';}else reset();await load();}catch(e){if(uploadedCover)say('A capa foi enviada ao GitHub, mas o livro não foi salvo: '+e.message+' A referência do upload foi guardada neste navegador; tente salvar novamente com o mesmo arquivo para evitar um novo envio.');else say(e.message);}};
 document.querySelector('#clear').onclick=reset;
 load();
