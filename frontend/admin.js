@@ -67,7 +67,7 @@ async function inspectExistingCover(token,path,expectedSha,size){
 }
 
 function coverTitleSlug(title){
-  const slug=String(title||'livro').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'');
+  const slug=String(title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'');
   return slug||'livro';
 }
 

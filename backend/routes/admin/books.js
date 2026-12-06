@@ -38,7 +38,7 @@ function createGitHubAppJwt(appId, privateKey) {
 function coverMatchesTitle(value, title) {
   const path = getManagedCoverPath(value);
   if (!path) return true;
-  const slug = String(title || '').normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+  const slug = String(title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
     .toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
     .slice(0, 80).replace(/-+$/,'') || 'livro';
   const filename = path.split('/').pop().toLowerCase();
