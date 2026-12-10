@@ -14,7 +14,7 @@ export function createProfileSearchHandler({ currentUserFn = currentUser, dbFn =
     if (!viewer) return json(res, 401, { message: 'Entre para descobrir leitores.' });
     const sql = dbFn();
     if (!await allowFn(sql, res, 'profileSearch', viewer.id)) return;
-    const query = String(req.query?.q || '').trim().replace(/\\s+/g, ' ');
+    const query = String(req.query?.q || '').trim().replace(/\s+/g, ' ');
     if (query.length < 2) return json(res, 200, { users: [] });
     if (query.length > 50) return json(res, 400, { message: 'A busca deve ter até 50 caracteres.' });
     const normalized = query.toLowerCase();
