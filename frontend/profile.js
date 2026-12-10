@@ -34,7 +34,7 @@ function add(tag, className, text, parent) {
 }
 
 function initials(name) {
-  return String(name || '?').trim().split(/\\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || '?';
+  return String(name || '?').trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || '?';
 }
 
 function paintAvatar(target, label, avatar = null, small = false) {
@@ -113,7 +113,7 @@ function renderBooks(target, books, includeStatus = false) {
 
 function imageSource(value) {
   if (typeof value !== 'string') return '';
-  const wix = value.match(/^wix:image:\\/\\/v1\\/([^\\/#]+)/);
+  const wix = value.match(/^wix:image:\/\/v1\/([^\/#]+)/);
   const source = wix ? 'https://static.wixstatic.com/media/' + wix[1] : value;
   try {
     const url = new URL(source);
