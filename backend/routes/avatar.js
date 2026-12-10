@@ -7,7 +7,7 @@ import { allow } from '../lib/rate-limit.js';
 import { AVATAR_VERSION, cleanAvatar } from '../../frontend/clube/avatar-data.js';
 
 export async function readAvatar(sql, userId) {
-  const [row] = await sql`SELECT config FROM user_avatars WHERE user_id = ${userId} LIMIT 1`;
+  const [row] = await sql`SELECT config FROM club_avatars WHERE user_id = ${userId} LIMIT 1`;
   return row ? cleanAvatar(row.config) : null;
 }
 
@@ -25,7 +25,7 @@ export function createAvatarHandler({ currentUserFn = currentUser, dbFn = db, al
       const avatar = cleanAvatar(body.avatar);
       if (!avatar) return json(res, 400, { message: 'Avatar inválido.' });
       if (!await allowFn(sql, res, 'avatarSave', user.id)) return;
-      await sql`INSERT INTO user_avatars(user_id, config, version, updated_at)
+      await sql`INSERT INTO club_avatars(user_id, config, version, updated_at)
         VALUES (${user.id}, ${JSON.stringify(avatar)}::jsonb, ${AVATAR_VERSION}, now())
         ON CONFLICT (user_id) DO UPDATE SET config = EXCLUDED.config, version = EXCLUDED.version, updated_at = now()`;
       return json(res, 200, { avatar });
