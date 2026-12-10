@@ -1,4 +1,5 @@
 import { api } from '/api-client.js';
+import { avatarSprite } from '/clube/avatar.js';
 
 const $ = selector => document.querySelector(selector);
 const message = $('#profileMessage');
@@ -33,24 +34,28 @@ function add(tag, className, text, parent) {
 }
 
 function initials(name) {
-  return String(name || '?').trim().split(/\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || '?';
+  return String(name || '?').trim().split(/\\s+/).slice(0, 2).map(part => part[0] || '').join('').toUpperCase() || '?';
 }
 
-function imageSource(value) {
-  if (typeof value !== 'string') return '';
-  const wix = value.match(/^wix:image:\/\/v1\/([^\/#]+)/);
-  const source = wix ? 'https://static.wixstatic.com/media/' + wix[1] : value;
-  try {
-    const url = new URL(source);
-    return url.protocol === 'https:' ? url.href : '';
-  } catch { return ''; }
-}
-
-function paintAvatar(target, label, small = false) {
+function paintAvatar(target, label, avatar = null, small = false) {
   target.replaceChildren();
-  target.setAttribute('aria-label', label || 'Avatar');
-  target.textContent = initials(label);
+  target.setAttribute('aria-label', label ? 'Avatar de ' + label : 'Avatar');
+  target.classList.toggle('has-character', Boolean(avatar));
   if (small) target.classList.add('discover-avatar');
+  if (!avatar) {
+    target.textContent = initials(label);
+    return;
+  }
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 96;
+  canvas.className = 'profile-character';
+  canvas.setAttribute('aria-hidden', 'true');
+  const ctx = canvas.getContext('2d');
+  ctx.imageSmoothingEnabled = false;
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(avatarSprite(avatar, 'down', 0), 0, 0, canvas.width, canvas.height);
+  target.append(canvas);
 }
 
 function formatDate(value) {
@@ -106,6 +111,16 @@ function renderBooks(target, books, includeStatus = false) {
   });
 }
 
+function imageSource(value) {
+  if (typeof value !== 'string') return '';
+  const wix = value.match(/^wix:image:\\/\\/v1\\/([^\\/#]+)/);
+  const source = wix ? 'https://static.wixstatic.com/media/' + wix[1] : value;
+  try {
+    const url = new URL(source);
+    return url.protocol === 'https:' ? url.href : '';
+  } catch { return ''; }
+}
+
 function fillEditor(profile) {
   form.elements.username.value = profile.username || '';
   form.elements.displayName.value = profile.displayName === profile.username ? '' : (profile.displayName || '');
@@ -131,7 +146,7 @@ function renderProfile(result) {
   currentProfile = result.profile;
   const profile = result.profile;
   const heading = profile.displayName || profile.username;
-  paintAvatar($('#profileAvatar'), heading);
+  paintAvatar($('#profileAvatar'), heading, profile.avatar);
   $('#profileDisplayName').textContent = heading;
   $('#profileUsername').textContent = '@' + profile.username;
   $('#profileJoined').textContent = 'No Todiox desde ' + formatDate(profile.createdAt);
@@ -250,7 +265,7 @@ form.addEventListener('submit', async event => {
       history.replaceState(null, '', url);
     }
     const heading = currentProfile.displayName || currentProfile.username;
-    paintAvatar($('#profileAvatar'), heading);
+    paintAvatar($('#profileAvatar'), heading, currentProfile.avatar);
     $('#profileDisplayName').textContent = heading;
     $('#profileUsername').textContent = '@' + currentProfile.username;
     $('#profileBio').textContent = currentProfile.bio || 'Ainda sem biografia.';
@@ -269,7 +284,7 @@ function renderSearchUsers(users) {
   users.forEach(user => {
     const link = add('a', 'discover-user', undefined, discoverResults);
     link.href = '/profile.html?username=' + encodeURIComponent(user.username);
-    paintAvatar(add('span', '', undefined, link), user.displayName || user.username, true);
+    paintAvatar(add('span', '', undefined, link), user.displayName || user.username, user.avatar, true);
     const text = add('span', '', undefined, link);
     add('strong', '', user.displayName || user.username, text);
     add('small', '', '@' + user.username, text);
