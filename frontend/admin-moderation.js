@@ -6,7 +6,7 @@ const reportsList = $('#reports');
 const feedList = $('#feed-list');
 const feedMore = $('#feed-more');
 const REASONS = { spoiler: 'Spoiler sem aviso', ofensivo: 'Ofensiva ou desrespeitosa', spam: 'Spam ou propaganda', outro: 'Outro motivo' };
-const TARGETS = { post: 'Conversa', reply: 'Resposta' };
+const TARGETS = { post: 'Conversa', reply: 'Resposta', world_chat: 'Chat ao vivo do Clube' };
 let feedCursor = null;
 let feedLoaded = false;
 
@@ -73,12 +73,14 @@ function renderReport(item) {
   addText(meta, 'span', TARGETS[item.target], 'mod-tag');
   addText(meta, 'span', item.reportCount + (item.reportCount === 1 ? ' denúncia' : ' denúncias'), 'mod-tag alert');
   addText(meta, 'strong', item.author || 'conta removida');
-  bookLink(meta, item);
+  if (item.target === 'world_chat') addText(meta, 'span', 'Sala: ' + (item.room || 'biblioteca'));
+  else bookLink(meta, item);
   card.append(meta);
 
   addText(card, 'div', 'Texto denunciado', 'mod-label');
   addText(card, 'p', item.reportedBody, 'mod-body quote');
-  if (!item.exists) addText(card, 'p', 'A mensagem já foi apagada. Você pode arquivar estas denúncias.', 'mod-meta');
+  if (item.target === 'world_chat') addText(card, 'p', 'O chat ao vivo não fica salvo. Depois de avaliar, arquive as denúncias; para afastar a pessoa, use “Retirar da sala” no Clube do Livro.', 'mod-meta');
+  else if (!item.exists) addText(card, 'p', 'A mensagem já foi apagada. Você pode arquivar estas denúncias.', 'mod-meta');
   else if (item.currentBody !== item.reportedBody) {
     addText(card, 'div', 'Texto atual (foi editado depois da denúncia)', 'mod-label');
     addText(card, 'p', item.currentBody, 'mod-body quote');

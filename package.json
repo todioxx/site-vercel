@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "start:local": "vercel dev",
-    "check": "node --check frontend/api-client.js"
+    "check": "node --check frontend/api-client.js",
+    "test": "node --test \"backend/**/*.test.js\" \"realtime/test/*.test.js\""
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.2",

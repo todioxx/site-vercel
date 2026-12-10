@@ -43,9 +43,13 @@ dialog p{color:#bbb9c4;line-height:1.6;margin-top:10px}
 @media(max-width:600px){.arrow{display:none}.track{gap:16px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
 .logo{grid-column:1;grid-row:1}
-#search{grid-column:2;grid-row:1;width:100%;text-align:center;padding:13px 20px}
+#search{width:100%;text-align:center;padding:13px 20px;flex:1;min-width:0}
+.search-wrap{grid-column:2;grid-row:1;display:flex;align-items:center;gap:10px;min-width:0}
+.club-link{display:inline-flex;align-items:center;gap:7px;flex:none;color:#17151b;background:#f3d27a;text-decoration:none;border-radius:99px;padding:11px 16px;font-size:13px;font-weight:800;white-space:nowrap}
+.club-link:hover{background:#f7dd96}
+@media(max-width:900px){.club-link span{display:none}.club-link{padding:11px}}
 #nav{grid-column:1/-1;grid-row:2;justify-content:safe center;order:0}
-@media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}.logo{grid-column:1;justify-self:center}#search{grid-column:1;grid-row:2}#nav{grid-row:3}}
+@media(max-width:700px){.top{grid-template-columns:minmax(0,1fr)}.logo{grid-column:1;justify-self:center}.search-wrap{grid-column:1;grid-row:2}#nav{grid-row:3}}
 
 dialog{max-height:92vh;overflow-y:auto}
 dialog[open]{animation:rise .32s cubic-bezier(.2,.8,.2,1)}

@@ -466,6 +466,9 @@ async function load() {
     renderMyList();
     paintShelf();
     if (!groups.size) empty.hidden = false;
+    // Link direto para a ficha de um livro (usado pelo Clube do Livro): /?livro=<id>
+    const wanted = new URLSearchParams(location.search).get('livro');
+    if (wanted) open(allBooks.find(book => book.id === wanted));
   } catch (err) {
     console.error(err);
     empty.textContent = 'Não foi possível carregar os livros. Recarregue a página.';

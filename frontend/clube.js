@@ -1,0 +1,526 @@
+// Página do Clube do Livro: junta o mapa, o avatar, o chat e os painéis.
+import '/presence.js';
+import { api } from '/api-client.js';
+import { AVATAR_KEYS, AVATAR_PARTS, cleanAvatar, randomAvatar } from '/clube/avatar-data.js';
+import { avatarSprite } from '/clube/avatar.js';
+import { findObjects } from '/clube/map.js';
+import { createConnection } from '/clube/net.js';
+import { createWorld } from '/clube/world.js';
+
+const $ = selector => document.querySelector(selector);
+const IDLE_LIMIT_MS = 5 * 60 * 1000;
+const TABLE_NAMES = { A: 'Mesa 1', B: 'Mesa 2', C: 'Mesa 3', D: 'Mesa 4' };
+
+const state = {
+  user: null,
+  avatar: null,
+  books: [],
+  shelves: new Map(),
+  tables: new Map(),
+  online: false,
+  solo: false
+};
+let world;
+let connection;
+let reporting = null;
+
+function el(tag, className, text, parent) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = text;
+  parent?.append(node);
+  return node;
+}
+
+// Mesmo tratamento de capa do catálogo (links antigos da Wix e https).
+function imageUrl(value) {
+  if (!value) return '';
+  const wix = String(value).match(/^wix:image:\/\/v1\/([^\/#]+)/);
+  if (wix) return 'https://static.wixstatic.com/media/' + wix[1];
+  if (/^https:\/\//.test(value)) return value;
+  return 'https://static.wixstatic.com/media/' + value;
+}
+
+function hueOf(text) {
+  return [...String(text)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0);
+}
+
+function isPdf(book) {
+  if (!book.downloadUrl || !/^https?:\/\//i.test(book.downloadUrl)) return false;
+  const ext = book.downloadUrl.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '';
+  return ext === 'pdf' || ext === '';
+}
+
+function banner(text, actionLabel, action) {
+  const box = $('#banner');
+  box.textContent = '';
+  if (!text) { box.hidden = true; return; }
+  el('span', '', text, box);
+  if (actionLabel) {
+    const button = el('button', 'club-pill', actionLabel, box);
+    button.type = 'button';
+    button.onclick = action;
+  }
+  box.hidden = false;
+}
+
+// ---------- Painéis de livros ----------
+
+function openPanel(title, build) {
+  $('#panelTitle').textContent = title;
+  const body = $('#panelBody');
+  body.textContent = '';
+  build(body);
+  const panel = $('#panel');
+  if (!panel.open) panel.showModal();
+}
+
+function coverButton(book, parent, onClick) {
+  const button = el('button', 'cover', '', parent);
+  button.type = 'button';
+  button.style.setProperty('--h', hueOf(book.title));
+  const url = imageUrl(book.coverUrl);
+  if (url) {
+    const img = el('img', '', null, button);
+    img.src = url;
+    img.alt = '';
+    img.loading = 'lazy';
+  }
+  el('b', '', book.title, button);
+  el('span', '', book.author, button);
+  button.setAttribute('aria-label', book.title + (book.author ? ', de ' + book.author : ''));
+  button.onclick = onClick;
+  return button;
+}
+
+function bookDetails(book, parent) {
+  const box = el('div', 'book-detail', '', parent);
+  const cover = el('div', 'book-detail-cover', '', box);
+  cover.style.setProperty('--h', hueOf(book.title));
+  const url = imageUrl(book.coverUrl);
+  if (url) { const img = el('img', '', null, cover); img.src = url; img.alt = 'Capa de ' + book.title; }
+  const text = el('div', '', '', box);
+  el('h3', '', book.title, text);
+  el('p', 'muted', book.author, text);
+  if (book.description) el('p', 'book-desc', book.description.length > 320 ? book.description.slice(0, 317) + '…' : book.description, text);
+  const actions = el('div', 'book-actions', '', parent);
+  if (isPdf(book)) {
+    const read = el('a', 'club-primary', '▶ Ler no site', actions);
+    read.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
+  }
+  const talk = el('a', 'club-pill', 'Discussões', actions);
+  talk.href = '/discussions.html?bookId=' + encodeURIComponent(book.id);
+  const more = el('a', 'club-pill', 'Ficha completa', actions);
+  more.href = '/?livro=' + encodeURIComponent(book.id);
+}
+
+function openShelf(slot) {
+  const shelf = state.shelves.get(slot);
+  if (!shelf || !shelf.genres.length) {
+    openPanel('Estante vazia', body => el('p', 'muted', 'Ainda não há livros para esta estante.', body));
+    return;
+  }
+  openPanel('Estante: ' + shelf.label, body => {
+    for (const genre of shelf.genres) {
+      if (shelf.genres.length > 1) el('h3', 'shelf-genre', genre, body);
+      const grid = el('div', 'cover-grid', '', body);
+      state.books.filter(book => (book.genre || 'Outros').trim() === genre).forEach(book => {
+        coverButton(book, grid, () => openPanel(book.title, inner => {
+          const back = el('button', 'club-pill back', '‹ Voltar à estante', inner);
+          back.type = 'button';
+          back.onclick = () => openShelf(slot);
+          bookDetails(book, inner);
+        }));
+      });
+    }
+  });
+}
+
+function openTable(slot) {
+  const table = state.tables.get(slot);
+  openPanel(TABLE_NAMES[slot], body => {
+    if (table?.book) {
+      el('p', 'muted', 'O livro desta mesa:', body);
+      bookDetails(table.book, body);
+    } else {
+      el('p', 'muted', 'Esta mesa ainda não tem livro.', body);
+    }
+    if (state.user?.role === 'admin') tableEditor(slot, body);
+  });
+}
+
+function tableEditor(slot, parent) {
+  const form = el('form', 'table-editor', '', parent);
+  const label = el('label', '', 'Livro da mesa (só admin)', form);
+  const select = el('select', '', null, label);
+  el('option', '', 'Sem livro', select).value = '';
+  [...state.books].sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')).forEach(book => {
+    const option = el('option', '', book.title + (book.author ? ' — ' + book.author : ''), select);
+    option.value = book.id;
+  });
+  select.value = state.tables.get(slot)?.book?.id || '';
+  const error = el('p', 'form-error', '', form);
+  const save = el('button', 'club-primary', 'Salvar mesa', form);
+  save.type = 'submit';
+  form.onsubmit = async event => {
+    event.preventDefault();
+    save.disabled = true;
+    error.textContent = '';
+    try {
+      applyConfig(await api('/api/world/config', { method: 'PUT', body: { tables: [{ slot, bookId: select.value || null }] } }));
+      openTable(slot);
+    } catch (err) {
+      error.textContent = err.message;
+    } finally {
+      save.disabled = false;
+    }
+  };
+}
+
+function openPlaces() {
+  openPanel('Estantes e mesas', body => {
+    el('p', 'muted', 'Abra direto, sem precisar andar até lá.', body);
+    const list = el('ul', 'places', '', body);
+    for (const object of findObjects()) {
+      if (object.kind === 'shelf' && !state.shelves.get(object.id)?.genres.length) continue;
+      const item = el('li', '', '', list);
+      const button = el('button', 'club-pill', '', item);
+      button.type = 'button';
+      if (object.kind === 'shelf') button.textContent = 'Estante · ' + (state.shelves.get(object.id)?.label || '…');
+      else button.textContent = TABLE_NAMES[object.id] + ' · ' + (state.tables.get(object.id)?.book?.title || 'sem livro');
+      button.onclick = () => activate(object);
+    }
+  });
+}
+
+function activate(object) {
+  if (object.kind === 'shelf') openShelf(object.id);
+  else openTable(object.id);
+}
+
+function describe(object) {
+  if (!object) return '';
+  if (object.kind === 'shelf') return 'Estante: ' + (state.shelves.get(object.id)?.label || '…');
+  return TABLE_NAMES[object.id] + ': ' + (state.tables.get(object.id)?.book?.title || 'sem livro');
+}
+
+function applyConfig(config) {
+  state.shelves = new Map((config.shelves || []).map(shelf => [shelf.slot, shelf]));
+  state.tables = new Map((config.tables || []).map(table => [table.slot, table]));
+}
+
+// ---------- Criador de avatar ----------
+
+let draft = null;
+let previewTimer = null;
+
+function paintPreview() {
+  const canvas = $('#avatarPreview');
+  const ctx = canvas.getContext('2d');
+  const dirs = ['down', 'left', 'up', 'right'];
+  let index = 0;
+  clearInterval(previewTimer);
+  const draw = () => {
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(avatarSprite(draft, dirs[index % 4], 0), 0, 0, 96, 144);
+    index++;
+  };
+  draw();
+  if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) previewTimer = setInterval(draw, 900);
+}
+
+function renderParts() {
+  const box = $('#avatarParts');
+  box.textContent = '';
+  for (const key of AVATAR_KEYS) {
+    const part = AVATAR_PARTS[key];
+    const row = el('div', 'part', '', box);
+    el('span', 'part-label', part.label, row);
+    const controls = el('div', 'part-controls', '', row);
+    const prev = el('button', 'club-pill', '‹', controls);
+    prev.type = 'button';
+    prev.setAttribute('aria-label', part.label + ': anterior');
+    const value = el('span', 'part-value', '', controls);
+    const next = el('button', 'club-pill', '›', controls);
+    next.type = 'button';
+    next.setAttribute('aria-label', part.label + ': próximo');
+    const show = () => {
+      const option = part.options[draft[key]];
+      value.textContent = '';
+      if (option.startsWith('#')) {
+        const swatch = el('i', 'swatch', '', value);
+        swatch.style.background = option;
+        el('span', 'sr-only', 'Cor ' + (draft[key] + 1) + ' de ' + part.options.length, value);
+      } else value.textContent = option;
+    };
+    const change = step => {
+      draft[key] = (draft[key] + step + part.options.length) % part.options.length;
+      show();
+      paintPreview();
+    };
+    prev.onclick = () => change(-1);
+    next.onclick = () => change(1);
+    show();
+  }
+}
+
+function openAvatar(first = false) {
+  draft = { ...(state.avatar || randomAvatar()) };
+  $('#avatarIntro').textContent = first
+    ? 'Bem-vindo ao Clube do Livro! Monte o boneco que vai andar pela biblioteca.'
+    : 'Mude o que quiser. Os outros veem a mudança na próxima entrada na sala.';
+  $('#avatarCancel').hidden = first;
+  $('#avatarError').textContent = '';
+  renderParts();
+  paintPreview();
+  $('#avatarDialog').showModal();
+}
+
+$('#avatarRandom').onclick = () => { draft = randomAvatar(); renderParts(); paintPreview(); };
+$('#avatarCancel').onclick = () => { clearInterval(previewTimer); $('#avatarDialog').close(); };
+$('#avatarDialog').addEventListener('cancel', event => { if (!state.avatar) event.preventDefault(); else clearInterval(previewTimer); });
+$('#avatarSave').onclick = async () => {
+  const button = $('#avatarSave');
+  button.disabled = true;
+  $('#avatarError').textContent = '';
+  try {
+    const { avatar } = await api('/api/avatar', { method: 'PUT', body: { avatar: cleanAvatar(draft) } });
+    const first = !state.avatar;
+    state.avatar = avatar;
+    world.setMe({ avatar });
+    clearInterval(previewTimer);
+    $('#avatarDialog').close();
+    // A sala recebe o avatar pelo passe: entra de novo para os outros verem.
+    if (first || state.online) connection.connect();
+  } catch (error) {
+    $('#avatarError').textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+};
+
+// ---------- Chat ----------
+
+function timeLabel(at) {
+  return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(at));
+}
+
+function addChat(message) {
+  const log = $('#chatLog');
+  const item = el('li', 'chat-item', '', log);
+  const head = el('div', 'chat-head', '', item);
+  el('strong', '', message.name, head);
+  el('time', 'muted', timeLabel(message.at), head);
+  el('p', '', message.text, item);
+  if (message.uid !== state.user.id) {
+    const actions = el('div', 'chat-actions', '', item);
+    const report = el('button', 'link-button', 'Denunciar', actions);
+    report.type = 'button';
+    report.onclick = () => openReport(message);
+    if (state.user.role === 'admin') {
+      const kick = el('button', 'link-button danger', 'Retirar da sala', actions);
+      kick.type = 'button';
+      kick.onclick = () => kickPerson(message.uid, message.name);
+    }
+  }
+  while (log.children.length > 80) log.firstElementChild.remove();
+  log.scrollTop = log.scrollHeight;
+}
+
+function addNotice(text) {
+  const log = $('#chatLog');
+  el('li', 'chat-notice', text, log);
+  log.scrollTop = log.scrollHeight;
+}
+
+function kickPerson(uid, name) {
+  if (!confirm('Retirar ' + name + ' da sala por 15 minutos?')) return;
+  connection.send({ t: 'kick', uid });
+}
+
+function openReport(message) {
+  reporting = message;
+  $('#reportQuote').textContent = message.name + ': “' + message.text + '”';
+  $('#reportReason').value = '';
+  $('#reportDetails').value = '';
+  $('#reportError').textContent = '';
+  $('#reportDialog').showModal();
+}
+
+$('#reportCancel').onclick = () => $('#reportDialog').close();
+$('#reportForm').onsubmit = async event => {
+  event.preventDefault();
+  if (!reporting) return;
+  const { room, id, uid, name, text, at, sig } = reporting;
+  try {
+    await api('/api/world/report', {
+      method: 'POST',
+      body: { message: { room, id, uid, name, text, at, sig }, reason: $('#reportReason').value, details: $('#reportDetails').value }
+    });
+    $('#reportDialog').close();
+    addNotice('Denúncia enviada. A moderação vai avaliar. Obrigado!');
+  } catch (error) {
+    $('#reportError').textContent = error.message;
+  }
+};
+
+$('#chatForm').onsubmit = event => {
+  event.preventDefault();
+  const input = $('#chatInput');
+  const text = input.value.trim();
+  if (!text) return;
+  if (connection.send({ t: 'chat', text })) input.value = '';
+  world.touch();
+};
+
+$('#chatToggle').onclick = () => {
+  const open = $('#chat').classList.toggle('open');
+  $('#chatToggle').setAttribute('aria-expanded', String(open));
+  if (open) $('#chatInput').focus();
+};
+
+function setPeopleCount() {
+  const count = state.online ? world.people.size + 1 : 1;
+  $('#peopleCount').textContent = count + (count === 1 ? ' na sala' : ' na sala');
+}
+
+function setChatEnabled(on) {
+  $('#chatInput').disabled = !on;
+  $('#chatSend').disabled = !on;
+  $('#chatInput').placeholder = on ? 'Escreva para a sala…' : state.solo ? 'Chat ao vivo desligado' : 'Conectando…';
+}
+
+// ---------- Mensagens da sala ----------
+
+function onMessage(message) {
+  if (message.t === 'welcome') {
+    world.clearPeople();
+    world.setMe({ uid: message.you });
+    for (const person of message.people) {
+      if (person.uid === message.you) world.setMyPosition(person.x, person.y);
+      else world.upsertPerson(person);
+    }
+    $('#chatLog').textContent = '';
+    if (message.history.length) message.history.forEach(addChat);
+    else addNotice('Você entrou na biblioteca. Diga oi!');
+    setPeopleCount();
+  } else if (message.t === 'join') {
+    world.upsertPerson(message.person);
+    addNotice(message.person.name + ' entrou.');
+    setPeopleCount();
+  } else if (message.t === 'leave') {
+    const person = world.people.get(message.uid);
+    world.removePerson(message.uid);
+    if (person) addNotice(person.name + ' saiu.');
+    setPeopleCount();
+  } else if (message.t === 'move') {
+    world.movePerson(message.uid, message.x, message.y, message.dir, message.moving);
+  } else if (message.t === 'pos') {
+    world.setMyPosition(message.x, message.y);
+  } else if (message.t === 'chat') {
+    addChat(message);
+    world.say(message.uid, message.text);
+  } else if (message.t === 'notice') {
+    addNotice(message.text);
+  }
+}
+
+function onStatus(status, detail) {
+  state.online = status === 'open';
+  setChatEnabled(state.online);
+  if (status === 'open') { state.solo = false; banner(''); }
+  else if (status === 'connecting') banner('');
+  else if (status === 'offline') {
+    state.solo = true;
+    banner('O chat ao vivo ainda não está ligado. Você pode andar e ver as estantes sozinho.');
+  } else if (status === 'needs-avatar') openAvatar(true);
+  else if (status === 'logged-out') location.replace('/login.html?returnTo=' + encodeURIComponent('/clube.html'));
+  else if (status === 'kicked') banner('Você foi retirado da sala pela moderação. Tente de novo mais tarde.');
+  else if (status === 'elsewhere') banner('Você abriu o Clube em outra aba.', 'Usar esta aba', () => connection.connect());
+  else if (status === 'idle') banner('Você saiu da sala por inatividade.', 'Voltar', () => { world.touch(); connection.connect(); });
+  else if (status === 'retrying') {
+    banner(detail.reason === 'full'
+      ? 'A sala está cheia. Tentando de novo em ' + Math.round(detail.wait / 1000) + ' s…'
+      : 'Conexão perdida. Tentando de novo em ' + Math.round(detail.wait / 1000) + ' s…');
+  }
+  if (status !== 'open') { world.clearPeople(); setPeopleCount(); }
+}
+
+// Sai da sala depois de 5 minutos parado ou com a aba escondida (economiza a cota grátis).
+let hiddenAt = 0;
+document.addEventListener('visibilitychange', () => { hiddenAt = document.hidden ? Date.now() : 0; });
+setInterval(() => {
+  if (!state.online) return;
+  const idle = world.idleFor() > IDLE_LIMIT_MS || (hiddenAt && Date.now() - hiddenAt > IDLE_LIMIT_MS);
+  if (idle) { connection.close(); onStatus('idle'); }
+}, 15 * 1000);
+
+// ---------- Início ----------
+
+async function start() {
+  try {
+    const { user } = await api('/api/me');
+    state.user = user;
+  } catch {
+    location.replace('/login.html?returnTo=' + encodeURIComponent('/clube.html'));
+    return;
+  }
+  if (!('WebSocket' in window) || !document.createElement('canvas').getContext) {
+    $('#loading').textContent = 'Seu navegador não tem suporte ao Clube do Livro. Tente uma versão recente do Chrome, Firefox, Safari ou Edge.';
+    return;
+  }
+
+  const prompt = $('#prompt');
+  world = createWorld($('#world'), {
+    onMove: move => connection?.send({ t: 'move', ...move }),
+    onNearby: object => {
+      prompt.hidden = !object;
+      prompt.textContent = object ? describe(object) + ' · abrir (E)' : '';
+    },
+    onActivate: activate,
+    onPersonClick: person => {
+      openPanel(person.name, body => {
+        const link = el('a', 'club-pill', 'Ver perfil', body);
+        link.href = '/profile.html?username=' + encodeURIComponent(person.name);
+        if (state.user.role === 'admin') {
+          const kick = el('button', 'club-pill danger', 'Retirar da sala', body);
+          kick.type = 'button';
+          kick.onclick = () => { $('#panel').close(); kickPerson(person.uid, person.name); };
+        }
+      });
+    },
+    tableColor: slot => {
+      const book = state.tables.get(slot)?.book;
+      return book ? `hsl(${hueOf(book.title)} 45% 45%)` : null;
+    }
+  });
+  world.setMe({ name: state.user.username, uid: state.user.id });
+  prompt.onclick = () => world.activateNearby();
+  $('#placesButton').onclick = openPlaces;
+  $('#avatarButton').onclick = () => openAvatar(false);
+  $('#panelClose').onclick = () => $('#panel').close();
+
+  try {
+    const [avatarResult, config, booksResult] = await Promise.all([
+      api('/api/avatar'),
+      api('/api/world/config'),
+      api('/api/books')
+    ]);
+    state.avatar = avatarResult.avatar;
+    applyConfig(config);
+    state.books = (booksResult.books || []).filter(book => book.title);
+  } catch (error) {
+    $('#loading').textContent = 'Não foi possível abrir a biblioteca. ' + (error.message || '') + ' Recarregue a página.';
+    return;
+  }
+  $('#loading').hidden = true;
+  world.setMe({ avatar: state.avatar });
+
+  connection = createConnection({ onMessage, onStatus });
+  if (!state.avatar) openAvatar(true);
+  else connection.connect();
+  $('#world').focus();
+}
+
+start();

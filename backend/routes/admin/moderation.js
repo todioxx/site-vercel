@@ -41,6 +41,7 @@ export default async function handler(req, res) {
               (array_agg(r.author_username ORDER BY r.created_at))[1] AS author,
               (array_agg(r.book_id ORDER BY r.created_at))[1] AS book_id,
               (array_agg(r.discussion_id ORDER BY r.created_at))[1] AS discussion_id,
+              (array_agg(r.room ORDER BY r.created_at))[1] AS room,
               json_agg(json_build_object(
                 'id', r.id, 'reason', r.reason, 'details', r.details,
                 'reporter', COALESCE(ru.username, 'conta removida'), 'createdAt', r.created_at
@@ -51,7 +52,7 @@ export default async function handler(req, res) {
           )
           SELECT g.target, g.target_id AS "targetId", g.first_reported_at AS "firstReportedAt",
             g.report_count AS "reportCount", g.reported_body AS "reportedBody", g.author,
-            g.discussion_id AS "discussionId", g.reports,
+            g.discussion_id AS "discussionId", g.reports, g.room,
             b.id AS "bookId", b.title AS "bookTitle",
             CASE WHEN g.target = 'post' THEN d.body ELSE rp.body END AS "currentBody",
             (CASE WHEN g.target = 'post' THEN d.id ELSE rp.id END) IS NOT NULL AS "exists"
@@ -99,7 +100,7 @@ export default async function handler(req, res) {
     const body = await readBody(req);
     const target = body.target;
     const targetId = positiveId(body.targetId);
-    if (!['post', 'reply'].includes(target) || !targetId) return json(res, 400, { message: 'Mensagem inválida.' });
+    if (!['post', 'reply', 'world_chat'].includes(target) || !targetId) return json(res, 400, { message: 'Mensagem inválida.' });
 
     // Manter a mensagem: arquiva as denúncias abertas sobre ela.
     if (body.action === 'dismiss') {
@@ -112,6 +113,8 @@ export default async function handler(req, res) {
     // Remover a mensagem: fecha as denúncias e apaga o conteúdo.
     // Ao apagar uma conversa, as respostas dela também somem (ON DELETE CASCADE),
     // então as denúncias abertas dessas respostas também são fechadas.
+    // O chat ao vivo não fica salvo: não há o que apagar, só arquivar.
+    if (body.action === 'remove' && target === 'world_chat') return json(res, 400, { message: 'Mensagens do chat ao vivo não ficam salvas.' });
     if (body.action === 'remove') {
       await sql`UPDATE discussion_reports
         SET status = 'resolved', resolved_by = ${admin.id}, resolved_at = now()

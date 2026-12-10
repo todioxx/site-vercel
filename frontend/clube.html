@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Todiox — Clube do Livro</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="clube.css">
+</head>
+<body>
+<header class="club-top">
+  <a class="logo" href="/">Todiox</a>
+  <h1>Clube do Livro</h1>
+  <div class="club-actions">
+    <button type="button" id="placesButton" class="club-pill">Estantes e mesas</button>
+    <button type="button" id="avatarButton" class="club-pill">Meu avatar</button>
+    <a class="club-pill" href="/">Voltar ao catálogo</a>
+  </div>
+</header>
+
+<main class="club-main">
+  <section class="stage" aria-label="Biblioteca do Clube do Livro">
+    <canvas id="world" tabindex="0" aria-label="Mapa da biblioteca. Use as setas ou WASD para andar e E para abrir a estante ou mesa mais próxima. A lista de estantes e mesas também está no botão Estantes e mesas."></canvas>
+    <div id="loading" class="loading" role="status">Abrindo a biblioteca…</div>
+    <div id="banner" class="banner" role="status" hidden></div>
+    <button type="button" id="prompt" class="prompt" hidden></button>
+    <p class="hint" id="hint">Setas ou WASD para andar · toque no chão para ir até lá · E para abrir</p>
+  </section>
+
+  <aside class="chat" id="chat" aria-label="Conversa da sala">
+    <button type="button" class="chat-toggle" id="chatToggle" aria-expanded="false" aria-controls="chatBody">
+      <span>Conversa</span> <span id="peopleCount" class="people-count">0 na sala</span>
+    </button>
+    <div class="chat-body" id="chatBody">
+      <ol id="chatLog" class="chat-log" aria-live="polite"></ol>
+      <form id="chatForm" class="chat-form" autocomplete="off">
+        <label class="sr-only" for="chatInput">Mensagem para a sala</label>
+        <input id="chatInput" maxlength="300" placeholder="Escreva para a sala…" disabled>
+        <button type="submit" id="chatSend" disabled>Enviar</button>
+      </form>
+    </div>
+  </aside>
+</main>
+
+<dialog id="avatarDialog" class="club-dialog avatar-dialog" aria-labelledby="avatarTitle">
+  <h2 id="avatarTitle">Seu avatar</h2>
+  <p class="muted" id="avatarIntro">Monte o boneco que vai andar pela biblioteca.</p>
+  <div class="avatar-editor">
+    <canvas id="avatarPreview" width="96" height="144" aria-label="Prévia do avatar"></canvas>
+    <div id="avatarParts" class="avatar-parts"></div>
+  </div>
+  <p class="form-error" id="avatarError" role="alert"></p>
+  <div class="dialog-actions">
+    <button type="button" id="avatarRandom" class="club-pill">Aleatório</button>
+    <button type="button" id="avatarCancel" class="club-pill">Cancelar</button>
+    <button type="button" id="avatarSave" class="club-primary">Salvar e entrar</button>
+  </div>
+</dialog>
+
+<dialog id="panel" class="club-dialog" aria-labelledby="panelTitle">
+  <button type="button" class="dialog-close" id="panelClose" aria-label="Fechar">×</button>
+  <h2 id="panelTitle"></h2>
+  <div id="panelBody"></div>
+</dialog>
+
+<dialog id="reportDialog" class="club-dialog" aria-labelledby="reportTitle">
+  <h2 id="reportTitle">Denunciar mensagem</h2>
+  <blockquote id="reportQuote" class="quote"></blockquote>
+  <form id="reportForm">
+    <label>Motivo
+      <select id="reportReason" required>
+        <option value="">Escolha…</option>
+        <option value="ofensivo">Ofensiva ou desrespeitosa</option>
+        <option value="spoiler">Spoiler sem aviso</option>
+        <option value="spam">Spam ou propaganda</option>
+        <option value="outro">Outro motivo</option>
+      </select>
+    </label>
+    <label>Detalhes (opcional)
+      <textarea id="reportDetails" maxlength="500" rows="3"></textarea>
+    </label>
+    <p class="form-error" id="reportError" role="alert"></p>
+    <div class="dialog-actions">
+      <button type="button" id="reportCancel" class="club-pill">Cancelar</button>
+      <button type="submit" class="club-primary">Enviar denúncia</button>
+    </div>
+  </form>
+</dialog>
+
+<noscript><p class="banner">O Clube do Livro precisa de JavaScript ligado.</p></noscript>
+<script type="module" src="clube.js"></script>
+</body>
+</html>

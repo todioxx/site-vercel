@@ -1,0 +1,18 @@
+# Servidor de salas do Clube do Livro (Cloudflare Workers + Durable Objects).
+# Funciona no plano gratuito da Cloudflare. Ver realtime/README.md.
+name = "todiox-realtime"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+[vars]
+# Sites que podem abrir conexão com as salas (separados por vírgula).
+ALLOWED_ORIGINS = "https://site-vercel-vert.vercel.app,http://localhost:3000,http://localhost:8787"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "Room"
+
+# No plano gratuito, os Durable Objects precisam usar o armazenamento SQLite.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room"]

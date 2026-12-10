@@ -18,6 +18,10 @@ import heartbeat from '../backend/routes/presence/heartbeat.js';
 import curiosities from '../backend/routes/curiosities.js';
 import profile from '../backend/routes/profile.js';
 import profileSearch from '../backend/routes/profile-search.js';
+import avatar from '../backend/routes/avatar.js';
+import worldConfig from '../backend/routes/world/config.js';
+import worldReport from '../backend/routes/world/report.js';
+import worldToken from '../backend/routes/world/token.js';
 
 const routes = new Map([
   ['admin/github-upload-token', githubUploadToken],
@@ -37,7 +41,11 @@ const routes = new Map([
   ['presence/heartbeat', heartbeat],
   ['curiosities', curiosities],
   ['profile', profile],
-  ['profile-search', profileSearch]
+  ['profile-search', profileSearch],
+  ['avatar', avatar],
+  ['world/config', worldConfig],
+  ['world/report', worldReport],
+  ['world/token', worldToken]
 ]);
 
 function normalizePath(value) {

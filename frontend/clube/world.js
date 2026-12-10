@@ -1,0 +1,301 @@
+// Motor da biblioteca em canvas puro (sem biblioteca externa).
+// Cuida de desenhar, andar com teclado ou toque, câmera e bonecos dos outros.
+// Os textos (nomes e balões) são desenhados por cima, já na escala da tela,
+// para ficarem nítidos.
+import { avatarSprite, SPRITE_H, SPRITE_W } from './avatar.js';
+import { findObjects, HEIGHT, isBlockingTile, isWalkable, nearestObject, SPAWN, TILE, WALK_SPEED, WIDTH } from './map.js';
+import { renderMap } from './tiles.js';
+
+const KEYS = {
+  ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
+  ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right'
+};
+const BUBBLE_MS = 6000;
+
+// Busca de caminho em grade (4 direções) até o ladrilho livre mais perto do alvo.
+function findPath(from, to) {
+  const start = { tx: Math.floor(from.x / TILE), ty: Math.floor(from.y / TILE) };
+  const key = (tx, ty) => ty * WIDTH + tx;
+  const free = (tx, ty) => !isBlockingTile(tx, ty) && isWalkable(tx * TILE + 8, ty * TILE + 8);
+  const prev = new Map([[key(start.tx, start.ty), null]]);
+  const queue = [start];
+  let best = start;
+  let bestDistance = Infinity;
+  while (queue.length) {
+    const node = queue.shift();
+    const distance = Math.abs(node.tx - to.tx) + Math.abs(node.ty - to.ty);
+    if (distance < bestDistance) { best = node; bestDistance = distance; }
+    if (distance === 0) break;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const tx = node.tx + dx, ty = node.ty + dy;
+      if (prev.has(key(tx, ty)) || !free(tx, ty)) continue;
+      prev.set(key(tx, ty), node);
+      queue.push({ tx, ty });
+    }
+  }
+  const path = [];
+  for (let node = best; node && node !== start; node = prev.get(key(node.tx, node.ty))) {
+    path.unshift({ x: node.tx * TILE + 8, y: node.ty * TILE + 10 });
+  }
+  return path;
+}
+
+export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClick, tableColor }) {
+  const ctx = canvas.getContext('2d');
+  const mapImage = renderMap();
+  const objects = findObjects();
+  const keys = new Set();
+  const people = new Map(); // uid -> pessoa vista na tela
+  const me = { uid: 'me', name: '', avatar: null, x: SPAWN.x, y: SPAWN.y, dir: 'up', moving: false, walk: 0, bubble: null };
+  let path = [];
+  let pendingActivate = null;
+  let scale = 3;
+  let camera = { x: 0, y: 0 };
+  let last = performance.now();
+  let sentAt = 0;
+  let sentMoving = false;
+  let sentDir = me.dir;
+  let nearby = null;
+  let running = true;
+  let lastInput = Date.now();
+
+  function resize() {
+    const box = canvas.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 1;
+    canvas.width = Math.round(box.width * ratio);
+    canvas.height = Math.round(box.height * ratio);
+    scale = Math.max(2, Math.round((box.width < 700 ? 2 : 3) * ratio));
+    ctx.imageSmoothingEnabled = false;
+  }
+
+  function updateMe(dt) {
+    let vx = 0, vy = 0;
+    const held = [...keys].map(code => KEYS[code]);
+    if (held.length) path = [];
+    if (held.includes('up')) vy -= 1;
+    if (held.includes('down')) vy += 1;
+    if (held.includes('left')) vx -= 1;
+    if (held.includes('right')) vx += 1;
+
+    if (!held.length && path.length) {
+      const next = path[0];
+      const dx = next.x - me.x, dy = next.y - me.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance < 1.5) {
+        path.shift();
+        if (!path.length && pendingActivate) { const target = pendingActivate; pendingActivate = null; me.dir = target.dir || me.dir; onActivate?.(target.object); }
+      } else { vx = dx / distance; vy = dy / distance; }
+    }
+
+    const length = Math.hypot(vx, vy);
+    me.moving = length > 0;
+    if (!me.moving) { me.walk = 0; return; }
+    vx /= length; vy /= length;
+    if (Math.abs(vx) > Math.abs(vy)) me.dir = vx > 0 ? 'right' : 'left';
+    else me.dir = vy > 0 ? 'down' : 'up';
+    const step = WALK_SPEED * dt;
+    // Anda em cada eixo separado, para deslizar rente às paredes.
+    if (isWalkable(me.x + vx * step, me.y)) me.x += vx * step;
+    if (isWalkable(me.x, me.y + vy * step)) me.y += vy * step;
+    me.walk += dt;
+  }
+
+  function sendMove(now) {
+    const changed = me.moving !== sentMoving || me.dir !== sentDir;
+    if (!changed && (!me.moving || now - sentAt < 150)) return;
+    sentAt = now;
+    sentMoving = me.moving;
+    sentDir = me.dir;
+    onMove?.({ x: Math.round(me.x * 10) / 10, y: Math.round(me.y * 10) / 10, dir: me.dir, moving: me.moving });
+  }
+
+  function updateOthers(dt) {
+    for (const person of people.values()) {
+      const dx = person.tx - person.x, dy = person.ty - person.y;
+      const distance = Math.hypot(dx, dy);
+      if (distance > 48) { person.x = person.tx; person.y = person.ty; }
+      else if (distance > 0.5) {
+        const step = Math.min(distance, WALK_SPEED * 1.2 * dt);
+        person.x += (dx / distance) * step;
+        person.y += (dy / distance) * step;
+      }
+      const walking = person.moving || distance > 0.5;
+      person.walk = walking ? person.walk + dt : 0;
+    }
+  }
+
+  function frameOf(person) {
+    if (!person.walk) return 0;
+    return [1, 0, 2, 0][Math.floor(person.walk * 8) % 4];
+  }
+
+  function draw() {
+    const viewW = canvas.width / scale, viewH = canvas.height / scale;
+    const mapW = WIDTH * TILE, mapH = HEIGHT * TILE;
+    camera.x = mapW <= viewW ? (mapW - viewW) / 2 : Math.max(0, Math.min(mapW - viewW, me.x - viewW / 2));
+    camera.y = mapH <= viewH ? (mapH - viewH) / 2 : Math.max(0, Math.min(mapH - viewH, me.y - viewH / 2));
+    const cx = Math.round(camera.x * scale) / scale, cy = Math.round(camera.y * scale) / scale;
+
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = '#17151b';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.setTransform(scale, 0, 0, scale, -cx * scale, -cy * scale);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(mapImage, 0, 0);
+
+    // Livro em cima de cada mesa, na cor da capa escolhida.
+    for (const object of objects) {
+      if (object.kind !== 'table') continue;
+      const { tx, ty } = object.tiles[0];
+      const color = tableColor?.(object.id);
+      if (!color) continue;
+      ctx.fillStyle = '#2a2228';
+      ctx.fillRect(tx * TILE + 11, ty * TILE + 9, 10, 12);
+      ctx.fillStyle = color;
+      ctx.fillRect(tx * TILE + 11, ty * TILE + 8, 9, 12);
+      ctx.fillStyle = '#ffffff55';
+      ctx.fillRect(tx * TILE + 13, ty * TILE + 11, 5, 1);
+    }
+
+    // Destaque da peça mais próxima.
+    if (nearby) {
+      ctx.fillStyle = '#ffe9a833';
+      for (const { tx, ty } of nearby.tiles) ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
+    }
+
+    const all = [...people.values(), me].sort((a, b) => a.y - b.y);
+    for (const person of all) {
+      ctx.fillStyle = '#0005';
+      ctx.fillRect(Math.round(person.x) - 5, Math.round(person.y) - 1, 10, 3);
+      const sprite = avatarSprite(person.avatar, person.dir, frameOf(person));
+      ctx.drawImage(sprite, Math.round(person.x - SPRITE_W / 2), Math.round(person.y - SPRITE_H + 1));
+    }
+
+    // Nomes e balões, na escala da tela.
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const ratio = window.devicePixelRatio || 1;
+    const now = Date.now();
+    for (const person of all) {
+      const sx = (person.x - cx) * scale;
+      const sy = (person.y - SPRITE_H - cy) * scale;
+      ctx.font = `700 ${12 * ratio}px Manrope, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      const name = person.name || '';
+      const width = ctx.measureText(name).width + 10 * ratio;
+      ctx.fillStyle = person === me ? '#f3d27acc' : '#0009';
+      ctx.fillRect(sx - width / 2, sy - 18 * ratio, width, 16 * ratio);
+      ctx.fillStyle = person === me ? '#17151b' : '#fff';
+      ctx.fillText(name, sx, sy - 6 * ratio);
+      if (person.bubble && person.bubble.until > now) drawBubble(person.bubble.text, sx, sy - 22 * ratio, ratio);
+    }
+  }
+
+  function drawBubble(text, x, y, ratio) {
+    ctx.font = `500 ${13 * ratio}px Manrope, system-ui, sans-serif`;
+    const maxWidth = 220 * ratio;
+    const words = text.split(' ');
+    const lines = [];
+    let line = '';
+    for (const word of words) {
+      const test = line ? line + ' ' + word : word;
+      if (ctx.measureText(test).width > maxWidth && line) { lines.push(line); line = word; }
+      else line = test;
+      if (lines.length === 3) break;
+    }
+    if (lines.length < 3 && line) lines.push(line);
+    if (lines.length === 3 && words.join(' ').length > lines.join(' ').length) lines[2] = lines[2].slice(0, -1) + '…';
+    const lineH = 17 * ratio;
+    const width = Math.min(maxWidth, Math.max(...lines.map(l => ctx.measureText(l).width))) + 16 * ratio;
+    const height = lines.length * lineH + 10 * ratio;
+    // Mantém o balão inteiro dentro da tela, mesmo com o boneco na beirada.
+    const tail = x;
+    x = Math.max(width / 2 + 4, Math.min(canvas.width - width / 2 - 4, x));
+    y = Math.max(height + 4, y);
+    ctx.fillStyle = '#fffdf6';
+    ctx.fillRect(x - width / 2, y - height, width, height);
+    ctx.fillRect(tail - 4 * ratio, y, 8 * ratio, 5 * ratio);
+    ctx.fillStyle = '#1d1a20';
+    lines.forEach((l, i) => ctx.fillText(l, x, y - height + 18 * ratio + i * lineH));
+  }
+
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min(0.05, (now - last) / 1000);
+    last = now;
+    updateMe(dt);
+    updateOthers(dt);
+    if (me.moving) lastInput = Date.now();
+    sendMove(now);
+    const found = nearestObject(me.x, me.y, objects);
+    if (found !== nearby) { nearby = found; onNearby?.(found); }
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  // Tocar ou clicar no mapa: anda até lá. Em estante ou mesa, abre ao chegar.
+  function onPointer(event) {
+    const box = canvas.getBoundingClientRect();
+    const ratio = window.devicePixelRatio || 1;
+    const x = ((event.clientX - box.left) * ratio) / scale + camera.x;
+    const y = ((event.clientY - box.top) * ratio) / scale + camera.y;
+    lastInput = Date.now();
+
+    for (const person of people.values()) {
+      if (Math.abs(person.x - x) < 7 && y > person.y - SPRITE_H && y < person.y + 2) { onPersonClick?.(person); return; }
+    }
+    const target = { tx: Math.floor(x / TILE), ty: Math.floor(y / TILE) };
+    const object = objects.find(item => item.tiles.some(t => t.tx === target.tx && t.ty === target.ty));
+    pendingActivate = null;
+    if (object && nearby === object) { onActivate?.(object); return; }
+    path = findPath(me, target);
+    if (object) pendingActivate = { object };
+  }
+
+  function isTyping(event) {
+    const tag = event.target?.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || event.target?.isContentEditable;
+  }
+
+  function onKeyDown(event) {
+    if (isTyping(event) || document.querySelector('dialog[open]')) return;
+    lastInput = Date.now();
+    if (KEYS[event.code]) { keys.add(event.code); event.preventDefault(); }
+    if ((event.code === 'KeyE' || event.code === 'Enter') && nearby && document.activeElement === canvas) { event.preventDefault(); onActivate?.(nearby); }
+  }
+  function onKeyUp(event) { keys.delete(event.code); }
+
+  resize();
+  window.addEventListener('resize', resize);
+  canvas.addEventListener('pointerdown', onPointer);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keyup', onKeyUp);
+  window.addEventListener('blur', () => keys.clear());
+  requestAnimationFrame(loop);
+
+  return {
+    me,
+    people,
+    setMe(data) { Object.assign(me, data); },
+    setMyPosition(x, y) { me.x = x; me.y = y; path = []; },
+    upsertPerson(data) {
+      const existing = people.get(data.uid);
+      if (existing) Object.assign(existing, { name: data.name, avatar: data.avatar, role: data.role });
+      else people.set(data.uid, { ...data, tx: data.x, ty: data.y, walk: 0, bubble: null });
+    },
+    movePerson(uid, x, y, dir, moving) {
+      const person = people.get(uid);
+      if (!person) return;
+      Object.assign(person, { tx: x, ty: y, dir, moving });
+    },
+    removePerson(uid) { people.delete(uid); },
+    clearPeople() { people.clear(); },
+    say(uid, text) {
+      const person = uid === me.uid ? me : people.get(uid);
+      if (person) person.bubble = { text, until: Date.now() + BUBBLE_MS };
+    },
+    activateNearby() { if (nearby) onActivate?.(nearby); },
+    idleFor() { return Date.now() - lastInput; },
+    touch() { lastInput = Date.now(); },
+    stop() { running = false; }
+  };
+}

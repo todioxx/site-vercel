@@ -1,0 +1,171 @@
+// Uma sala do Clube do Livro (por enquanto só a biblioteca).
+//
+// Usa a API de hibernação de WebSocket: quando ninguém manda nada, a sala
+// dorme e não gasta cota. Por isso o estado de cada pessoa fica guardado no
+// próprio socket (serializeAttachment), e não em variáveis da classe.
+// O histórico do chat fica só na memória: some quando a sala dorme, e está
+// tudo bem, porque o chat do salão é só ao vivo.
+import { DurableObject } from 'cloudflare:workers';
+import { signChatMessage } from '../../backend/lib/world-token.js';
+import { cleanAvatar } from '../../frontend/clube/avatar-data.js';
+import { SPAWN } from '../../frontend/clube/map.js';
+import { checkChat, checkMove, cleanChat, DIRECTIONS, HISTORY_SIZE, KICK_MS, MAX_PEOPLE } from './rules.js';
+
+const publicPerson = person => ({
+  uid: person.uid, name: person.name, avatar: person.avatar, role: person.role,
+  x: person.x, y: person.y, dir: person.dir, moving: false
+});
+
+export class Room extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.history = [];
+    this.seq = 0;
+    this.kicked = new Map();
+    // "ping" responde "pong" sem acordar a sala.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+    ctx.blockConcurrencyWhile(async () => {
+      this.kicked = new Map((await ctx.storage.get('kicked')) || []);
+    });
+  }
+
+  people() {
+    const list = [];
+    for (const ws of this.ctx.getWebSockets()) {
+      const person = ws.deserializeAttachment();
+      if (person) list.push({ ws, person });
+    }
+    return list;
+  }
+
+  send(ws, message) {
+    try { ws.send(JSON.stringify(message)); } catch { /* conexão já caiu */ }
+  }
+
+  broadcast(message, exceptUid = null) {
+    const text = JSON.stringify(message);
+    for (const { ws, person } of this.people()) {
+      if (person.uid === exceptUid) continue;
+      try { ws.send(text); } catch { /* conexão já caiu */ }
+    }
+  }
+
+  refuse(server, code, reason) {
+    this.ctx.acceptWebSocket(server);
+    this.send(server, { t: 'error', code: reason });
+    server.close(code, reason);
+  }
+
+  async fetch(request) {
+    let claims;
+    try { claims = JSON.parse(request.headers.get('X-World-User') || ''); } catch { claims = null; }
+    if (!claims?.sub) return new Response('Sem passe.', { status: 401 });
+
+    const { 0: client, 1: server } = new WebSocketPair();
+    const now = Date.now();
+
+    if ((this.kicked.get(claims.sub) || 0) > now) {
+      this.refuse(server, 4003, 'kicked');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    // A mesma pessoa abriu a sala em outra aba: fecha a conexão antiga.
+    const current = this.people();
+    for (const { ws, person } of current) {
+      if (person.uid === claims.sub) {
+        ws.serializeAttachment(null);
+        this.send(ws, { t: 'error', code: 'elsewhere' });
+        ws.close(4004, 'elsewhere');
+      }
+    }
+    const others = current.filter(({ person }) => person.uid !== claims.sub);
+    if (others.length >= MAX_PEOPLE) {
+      this.refuse(server, 4002, 'full');
+      return new Response(null, { status: 101, webSocket: client });
+    }
+
+    const person = {
+      uid: claims.sub,
+      name: String(claims.name || 'Leitor').slice(0, 40),
+      role: claims.role === 'admin' ? 'admin' : 'member',
+      avatar: cleanAvatar(claims.avatar),
+      x: SPAWN.x, y: SPAWN.y, dir: 'up',
+      moveAt: now, chatAt: 0, strikes: 0, mutedUntil: 0
+    };
+    this.ctx.acceptWebSocket(server, [person.uid]);
+    server.serializeAttachment(person);
+
+    this.send(server, {
+      t: 'welcome',
+      you: person.uid,
+      people: [...others.map(({ person: other }) => publicPerson(other)), publicPerson(person)],
+      history: this.history
+    });
+    this.broadcast({ t: 'join', person: publicPerson(person) }, person.uid);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(ws, raw) {
+    if (typeof raw !== 'string' || raw.length > 1200) return;
+    const person = ws.deserializeAttachment();
+    if (!person) return;
+    let message;
+    try { message = JSON.parse(raw); } catch { return; }
+    const now = Date.now();
+
+    if (message.t === 'move') {
+      const to = { x: Number(message.x), y: Number(message.y) };
+      const dir = DIRECTIONS.includes(message.dir) ? message.dir : person.dir;
+      if (!checkMove(person, to, now - person.moveAt)) {
+        // Passo impossível: devolve a posição que a sala conhece.
+        this.send(ws, { t: 'pos', x: person.x, y: person.y });
+        return;
+      }
+      Object.assign(person, { x: to.x, y: to.y, dir, moveAt: now });
+      ws.serializeAttachment(person);
+      this.broadcast({ t: 'move', uid: person.uid, x: to.x, y: to.y, dir, moving: Boolean(message.moving) }, person.uid);
+      return;
+    }
+
+    if (message.t === 'chat') {
+      const text = cleanChat(message.text);
+      if (!text) return;
+      const result = checkChat(person, now);
+      ws.serializeAttachment({ ...person, ...result.state });
+      if (!result.ok) { this.send(ws, { t: 'notice', text: result.notice }); return; }
+      const chat = { room: 'biblioteca', id: now * 1000 + (this.seq++ % 1000), uid: person.uid, name: person.name, text, at: now };
+      chat.sig = await signChatMessage(this.env.WORLD_TOKEN_SECRET, chat);
+      this.history.push(chat);
+      if (this.history.length > HISTORY_SIZE) this.history.shift();
+      this.broadcast({ t: 'chat', ...chat });
+      return;
+    }
+
+    if (message.t === 'kick' && person.role === 'admin' && typeof message.uid === 'string' && message.uid !== person.uid) {
+      this.kicked.set(message.uid, now + KICK_MS);
+      for (const [uid, until] of this.kicked) if (until <= now) this.kicked.delete(uid);
+      await this.ctx.storage.put('kicked', [...this.kicked]);
+      for (const { ws: target, person: other } of this.people()) {
+        if (other.uid !== message.uid) continue;
+        target.serializeAttachment(null);
+        this.send(target, { t: 'error', code: 'kicked' });
+        target.close(4003, 'kicked');
+        this.broadcast({ t: 'leave', uid: other.uid });
+        this.broadcast({ t: 'notice', text: other.name + ' foi retirado da sala pela moderação.' });
+      }
+    }
+  }
+
+  async webSocketClose(ws) {
+    const person = ws.deserializeAttachment();
+    ws.serializeAttachment(null);
+    try { ws.close(1000, 'tchau'); } catch { /* já fechado */ }
+    if (!person) return;
+    const stillHere = this.people().some(other => other.person.uid === person.uid && other.ws !== ws);
+    if (!stillHere) this.broadcast({ t: 'leave', uid: person.uid });
+  }
+
+  async webSocketError(ws) {
+    await this.webSocketClose(ws);
+  }
+}
