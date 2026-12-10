@@ -1,6 +1,7 @@
 import { currentUser } from '../lib/auth.js';
 import { db } from '../lib/db.js';
 import { json, method, readBody } from '../lib/http.js';
+import { cleanAvatar } from '../../frontend/clube/avatar-data.js';
 
 const USERNAME = /^[a-z0-9][a-z0-9._-]{2,29}$/;
 const cleanText = (value, max) => typeof value === 'string' ? value.trim().slice(0, max) : '';
@@ -10,19 +11,25 @@ async function readProfile(sql, where) {
       COALESCE(NULLIF(p.display_name, ''), u.username) AS "displayName",
       COALESCE(p.bio, '') AS bio,
       u.created_at AS "createdAt", COALESCE(p.profile_visible, false) AS "profileVisible",
-      COALESCE(p.shelf_visible, false) AS "shelfVisible"
+      COALESCE(p.shelf_visible, false) AS "shelfVisible",
+      a.config AS "avatarConfig"
       FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+      LEFT JOIN club_avatars a ON a.user_id = u.id
       WHERE u.status = 'approved' AND lower(u.username) = ${where.username} LIMIT 1`;
-    return row || null;
+    if (!row) return null;
+    return { ...row, avatar: cleanAvatar(row.avatarConfig), avatarConfig: undefined };
   }
   const [row] = await sql`SELECT u.id, u.username,
     COALESCE(NULLIF(p.display_name, ''), u.username) AS "displayName",
     COALESCE(p.bio, '') AS bio,
     u.created_at AS "createdAt", COALESCE(p.profile_visible, false) AS "profileVisible",
-    COALESCE(p.shelf_visible, false) AS "shelfVisible"
+    COALESCE(p.shelf_visible, false) AS "shelfVisible",
+    a.config AS "avatarConfig"
     FROM users u LEFT JOIN user_profiles p ON p.user_id = u.id
+    LEFT JOIN club_avatars a ON a.user_id = u.id
     WHERE u.id = ${where.userId} AND u.status = 'approved' LIMIT 1`;
-  return row || null;
+  if (!row) return null;
+  return { ...row, avatar: cleanAvatar(row.avatarConfig), avatarConfig: undefined };
 }
 
 async function profileContent(sql, userId) {
