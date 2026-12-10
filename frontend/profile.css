@@ -87,3 +87,8 @@
   .profile-book img,.profile-book-placeholder{width:46px;height:62px}
   .discover-section{padding:15px}
 }
+
+.profile-avatar.has-character{background:radial-gradient(circle at 50% 30%,#514176,#252238 72%)}
+.profile-character{display:block;width:64px;height:96px;object-fit:contain;image-rendering:pixelated;flex:0 0 auto}
+.discover-avatar.has-character{background:linear-gradient(145deg,#514176,#252238)}
+.discover-avatar .profile-character{width:26px;height:39px}
