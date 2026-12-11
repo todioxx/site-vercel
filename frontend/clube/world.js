@@ -3,7 +3,7 @@
 // Os textos (nomes e balões) são desenhados por cima, já na escala da tela,
 // para ficarem nítidos.
 import { avatarSprite, SPRITE_H, SPRITE_W } from './avatar.js';
-import { nearPortal, findObjects, HEIGHT, isBlockingTile, isWalkable, nearestObject, SPAWN, TILE, WALK_SPEED, WIDTH } from './map.js';
+import { areaAt, GARDEN_OFFSET, GARDEN_ROWS, nearPortal, findObjects, HEIGHT, isBlockingTile, isWalkable, nearestObject, SPAWN, TILE, WALK_SPEED, WIDTH } from './map.js';
 import { renderMap } from './tiles.js';
 
 const KEYS = {
@@ -42,7 +42,8 @@ function findPath(from, to) {
 
 export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClick, tableColor, onPortal }) {
   const ctx = canvas.getContext('2d');
-  const mapImage = renderMap();
+  let currentArea = 'biblioteca';
+  let mapImage = renderMap(currentArea);
   const objects = findObjects();
   const keys = new Set();
   const people = new Map(); // uid -> pessoa vista na tela
@@ -139,9 +140,12 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
 
   function draw() {
     const viewW = canvas.width / scale, viewH = canvas.height / scale;
-    const mapW = WIDTH * TILE, mapH = HEIGHT * TILE;
+    const area = areaAt(me.y);
+    if (area !== currentArea) { currentArea = area; mapImage = renderMap(area); }
+    const originY = area === 'jardim' ? GARDEN_OFFSET * TILE : 0;
+    const mapW = WIDTH * TILE, mapH = (area === 'jardim' ? GARDEN_ROWS.length : HEIGHT) * TILE;
     camera.x = mapW <= viewW ? (mapW - viewW) / 2 : Math.max(0, Math.min(mapW - viewW, me.x - viewW / 2));
-    camera.y = mapH <= viewH ? (mapH - viewH) / 2 : Math.max(0, Math.min(mapH - viewH, me.y - viewH / 2));
+    camera.y = originY + (mapH <= viewH ? (mapH - viewH) / 2 : Math.max(0, Math.min(mapH - viewH, me.y - originY - viewH / 2)));
     const cx = Math.round(camera.x * scale) / scale, cy = Math.round(camera.y * scale) / scale;
 
     ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -149,7 +153,9 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     ctx.setTransform(scale, 0, 0, scale, -cx * scale, -cy * scale);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(mapImage, 0, 0);
+    ctx.save();
+    ctx.beginPath(); ctx.rect(0, originY, mapW, mapH); ctx.clip();
+    ctx.drawImage(mapImage, 0, originY);
 
     // Livro em cima de cada mesa, na cor da capa escolhida.
     for (const object of objects) {
@@ -171,7 +177,7 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
       for (const { tx, ty } of nearby.tiles) ctx.fillRect(tx * TILE, ty * TILE, TILE, TILE);
     }
 
-    const all = [...people.values(), me].sort((a, b) => a.y - b.y);
+    const all = [...people.values()].filter(person => areaAt(person.ty) === area && areaAt(person.y) === area).concat(me).sort((a, b) => a.y - b.y);
     for (const person of all) {
       ctx.fillStyle = '#0005';
       ctx.fillRect(Math.round(person.x) - 5, Math.round(person.y) - 1, 10, 3);
@@ -179,6 +185,7 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
       ctx.drawImage(sprite, Math.round(person.x - SPRITE_W / 2), Math.round(person.y - SPRITE_H + 1));
     }
 
+    ctx.restore();
     // Nomes e balões, na escala da tela.
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     const ratio = window.devicePixelRatio || 1;
@@ -252,6 +259,7 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
     lastInput = Date.now();
 
     for (const person of people.values()) {
+      if (areaAt(person.ty) !== areaAt(me.y)) continue;
       if (Math.abs(person.x - x) < 7 && y > person.y - SPRITE_H && y < person.y + 2) { onPersonClick?.(person); return; }
     }
     const target = { tx: Math.floor(x / TILE), ty: Math.floor(y / TILE) };
