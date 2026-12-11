@@ -3,8 +3,8 @@
 // Usa a API de hibernação de WebSocket: quando ninguém manda nada, a sala
 // dorme e não gasta cota. Por isso o estado de cada pessoa fica guardado no
 // próprio socket (serializeAttachment), e não em variáveis da classe.
-// O histórico do chat fica só na memória: some quando a sala dorme, e está
-// tudo bem, porque o chat do salão é só ao vivo.
+// O histórico global fica na memória e é temporário. Conversas privadas
+// ficam no armazenamento do Durable Object, separadas por par de usuários.
 import { DurableObject } from 'cloudflare:workers';
 import { signChatMessage } from '../../backend/lib/world-token.js';
 import { cleanAvatar } from '../../frontend/clube/avatar-data.js';
