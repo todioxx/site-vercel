@@ -780,6 +780,15 @@ async function start() {
       prompt.textContent = object ? describe(object) + ' · abrir (E)' : '';
     },
     onActivate: activate,
+    onPortal: () => openPanel('Escolha seu destino', body => {
+      el('p','muted','Para onde você deseja ir?',body);
+      for(const [destination,label] of [['biblioteca','Biblioteca'],['rua','Rua'],['jardim','Jardim']]){
+        const button=el('button','club-primary',label,body);
+        button.type='button';
+        button.style.margin='6px';
+        button.onclick=()=>{ if(connection?.send({t:'travel',destination})) $('#panel').close(); };
+      }
+    }),
     onPersonClick: person => {
       openPanel(person.name, body => {
         const link = el('a', 'club-pill', 'Ver perfil', body);
