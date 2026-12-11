@@ -146,7 +146,13 @@ export function renderMap() {
   for (let ty = 0; ty < HEIGHT; ty++) {
     for (let tx = 0; tx < WIDTH; tx++) {
       const char = ROWS[ty][tx];
-      if ('sam'.includes(char)) street(ctx, tx, ty, char);
+      if (char === 'g' || char === 'b' || char === 'f') {
+        const x=tx*TILE,y=ty*TILE;
+        rect(ctx, '#527a45',x,y,TILE,TILE);
+        if(char==='g') for(let i=0;i<5;i++) rect(ctx,'#628b50',x+Math.floor(noise(tx,ty,i)*14),y+Math.floor(noise(tx,ty,i+9)*14),2,2);
+        if(char==='b'){rect(ctx,'#493b2b',x+1,y+3,14,11);rect(ctx,'#b58b58',x+1,y+3,14,3);rect(ctx,'#9b7046',x+2,y+8,12,4);}
+        if(char==='f'){rect(ctx,'#b9b7ac',x,y,TILE,TILE);rect(ctx,'#438da5',x+1,y+1,14,14);rect(ctx,'#75c4d5',x+4,y+5,8,2);if(tileAt(tx-1,ty)==='f' && tileAt(tx,ty-1)==='f')rect(ctx,'#d2e9e9',x+5,y+3,5,10);}
+      } else if ('sam'.includes(char)) street(ctx, tx, ty, char);
       else if (char === 'r' || char === 'h' || char === 'L') rug(ctx, tx, ty);
       else if (char !== '#' && char !== 'W' && char !== 'w' && char !== 'd') floor(ctx, tx, ty);
     }
