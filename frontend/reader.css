@@ -67,3 +67,22 @@ body.reader-page{padding-bottom:0;height:100vh;display:flex;flex-direction:colum
   .reader-stage{padding:14px 8px 40px}
 }
 @media(max-width:480px){.reader-zoom{display:none}}
+
+.reader-menu{padding:10px 16px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#25252a;max-height:35vh;overflow:auto;font-size:12px}
+.reader-menu[hidden],.reader-paper[hidden]{display:none}
+.reader-menu button,.reader-menu select,.reader-menu input[type=search]{font:inherit;color:#eee;background:#151519;border:1px solid #ffffff30;border-radius:7px;padding:7px}
+.reader-menu form,.reader-menu label,#pdfSearchResults{display:flex;gap:5px;align-items:center;flex-wrap:wrap}
+.reader-paper{position:relative;flex:none;perspective:1600px;touch-action:pan-y;user-select:none;cursor:grab;isolation:isolate}
+.reader-paper canvas{position:relative;box-shadow:0 12px 40px #0007,2px 0 0 #ddd,4px 0 0 #bbb}
+.reader-highlights{position:absolute;inset:0;pointer-events:none;overflow:hidden;z-index:1;mix-blend-mode:multiply}
+.reader-highlights i{position:absolute;opacity:.55}
+.reader-paper.marking{cursor:crosshair;touch-action:none}
+.reader-paper.zoomed:not(.marking){touch-action:pan-x pan-y;cursor:default}
+.reader-flip{position:absolute;inset:0;z-index:3;pointer-events:none;overflow:hidden;background:#f6f0df;box-shadow:0 8px 24px #0005;backface-visibility:hidden}
+.reader-flip canvas{width:100%!important;height:100%!important;box-shadow:none}
+.reader-flip:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0003,transparent 20%,transparent 65%,#0005)}
+.reader-estimate{font-size:11px;color:#999;margin:14px 0 0}
+.reader-page[data-theme=sepia] .reader-stage{background:#514536}.reader-page[data-theme=sepia] .reader-paper canvas{filter:sepia(.36)}
+.reader-page[data-theme=light] .reader-stage{background:#d8d8d8}.reader-page[data-theme=light] .reader-estimate{color:#444}
+#bookmarkToggle[aria-pressed=true],#highlightMode[aria-pressed=true]{color:#f4cf69;border-color:#f4cf69}
+@media(max-width:480px){.reader-zoom{display:flex}.reader-tools{gap:5px}}

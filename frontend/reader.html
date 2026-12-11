@@ -32,13 +32,24 @@
         <option value="abandonado">Abandonado</option>
       </select>
     </label>
+    <button id="bookmarkToggle" type="button" aria-pressed="false" title="Marcar página">☆</button>
+    <button id="readerOptions" type="button" aria-expanded="false">Ferramentas</button>
     <button id="notesToggle" class="reader-notes-toggle" type="button" aria-expanded="false" aria-controls="notesPanel">Anotações <span id="notesCount" class="reader-count">0</span></button>
   </div>
 </header>
 <div class="reader-progress" role="progressbar" aria-label="Progresso de leitura" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="progressFill"></i></div>
-<div class="reader-body">
+<div id="readerMenu" class="reader-menu" hidden>
+<label>Tema <select id="readerTheme"><option value="dark">Escuro</option><option value="sepia">Sépia</option><option value="light">Claro</option></select></label>
+<label><input id="flipEnabled" type="checkbox" checked> Virada de folha</label>
+<button id="fullscreenReader" type="button">Tela cheia</button><button id="exportNotes" type="button">Exportar anotações</button>
+<button id="highlightMode" type="button" aria-pressed="false">Marca-texto</button>
+<label>Cor <select id="highlightColor"><option value="#ffe066">Amarelo</option><option value="#91e5a0">Verde</option><option value="#9cc9ff">Azul</option><option value="#ffb5cf">Rosa</option></select></label>
+<button id="clearHighlights" type="button">Limpar destaques da página</button>
+<label>Marcadores <select id="bookmarkList"></select></label>
+<form id="pdfSearchForm"><input id="pdfSearch" type="search" placeholder="Buscar no livro" required maxlength="150"><button type="submit">Buscar</button></form><div id="pdfSearchResults" aria-live="polite"></div>
+</div><div class="reader-body">
   <main id="stage" class="reader-stage" tabindex="-1">
-    <canvas id="pageCanvas" aria-label="Página do livro" hidden></canvas>
+    <div id="paper" class="reader-paper" hidden><canvas id="pageCanvas" aria-label="Página do livro" hidden></canvas><div id="highlightLayer" class="reader-highlights"></div></div><p id="readingEstimate" class="reader-estimate"></p>
     <div id="readerMessage" class="reader-message" role="status">Carregando livro…</div>
     <div id="finishBox" class="reader-finish" hidden>
       <p>Você chegou à última página.</p>
