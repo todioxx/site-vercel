@@ -18,7 +18,9 @@ const state = {
   shelves: new Map(),
   tables: new Map(),
   online: false,
-  solo: false
+  solo: false,
+  chatMode: 'global',
+  privatePeer: ''
 };
 let world;
 let connection;
@@ -300,15 +302,14 @@ $('#avatarSave').onclick = async () => {
   }
 };
 
-// ---------- Chat ----------
-
+// ---------- Chat global, privado e emojis ----------
+const EMOJIS = ['😀','😃','😄','😁','😆','😂','🤣','😊','🙂','😉','😍','🥰','😘','😎','🤔','😮','😢','😭','😡','🥳','👍','👎','👏','🙌','🙏','❤️','🧡','💛','💚','💙','💜','✨','🔥','⭐','📚','📖','☕','🌷','🌙','🎉','💬','🤍','🫶','😴','🤗','😅','😋','🤩'];
 function timeLabel(at) {
   return new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' }).format(new Date(at));
 }
 
-function addChat(message) {
-  const log = $('#chatLog');
-  const item = el('li', 'chat-item', '', log);
+function renderChatMessage(message, log, privateMessage = false) {
+  const item = el('li', 'chat-item' + (message.uid === state.user.id ? ' own' : ''), '', log);
   const head = el('div', 'chat-head', '', item);
   el('strong', '', message.name, head);
   el('time', 'muted', timeLabel(message.at), head);
@@ -318,7 +319,7 @@ function addChat(message) {
     const report = el('button', 'link-button', 'Denunciar', actions);
     report.type = 'button';
     report.onclick = () => openReport(message);
-    if (state.user.role === 'admin') {
+    if (!privateMessage && state.user.role === 'admin') {
       const kick = el('button', 'link-button danger', 'Retirar da sala', actions);
       kick.type = 'button';
       kick.onclick = () => kickPerson(message.uid, message.name);
@@ -327,18 +328,21 @@ function addChat(message) {
   while (log.children.length > 80) log.firstElementChild.remove();
   log.scrollTop = log.scrollHeight;
 }
-
+function addChat(message) { renderChatMessage(message, $('#chatLog')); }
+function addPrivateChat(message) {
+  if (!state.privatePeer || ![message.uid, message.to].includes(state.user.id) ||
+      ![message.uid, message.to].includes(state.privatePeer)) return;
+  renderChatMessage(message, $('#privateChatLog'), true);
+}
 function addNotice(text) {
-  const log = $('#chatLog');
+  const log = state.chatMode === 'private' ? $('#privateChatLog') : $('#chatLog');
   el('li', 'chat-notice', text, log);
   log.scrollTop = log.scrollHeight;
 }
-
 function kickPerson(uid, name) {
   if (!confirm('Retirar ' + name + ' da sala por 15 minutos?')) return;
   connection.send({ t: 'kick', uid });
 }
-
 function openReport(message) {
   reporting = message;
   $('#reportQuote').textContent = message.name + ': “' + message.text + '”';
@@ -347,7 +351,6 @@ function openReport(message) {
   $('#reportError').textContent = '';
   $('#reportDialog').showModal();
 }
-
 $('#reportCancel').onclick = () => $('#reportDialog').close();
 $('#reportForm').onsubmit = async event => {
   event.preventDefault();
@@ -360,35 +363,111 @@ $('#reportForm').onsubmit = async event => {
     });
     $('#reportDialog').close();
     addNotice('Denúncia enviada. A moderação vai avaliar. Obrigado!');
-  } catch (error) {
-    $('#reportError').textContent = error.message;
-  }
+  } catch (error) { $('#reportError').textContent = error.message; }
 };
 
+function renderPrivateRecipients() {
+  const select = $('#privateRecipient');
+  const previous = state.privatePeer;
+  select.textContent = '';
+  const placeholder = el('option', '', 'Escolha uma pessoa online…', select);
+  placeholder.value = '';
+  const people = [...world.people.values()].sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
+  for (const person of people) {
+    const option = el('option', '', person.name, select);
+    option.value = person.uid;
+  }
+  if (people.some(person => person.uid === previous)) select.value = previous;
+  else { state.privatePeer = ''; select.value = ''; }
+  $('#privateEmpty').hidden = Boolean(state.privatePeer);
+  $('#privateChatLog').hidden = !state.privatePeer;
+}
+function choosePrivatePeer(uid) {
+  state.privatePeer = uid;
+  $('#privateChatLog').textContent = '';
+  renderPrivateRecipients();
+  if (!uid || !connection?.open) return;
+  const person = world.people.get(uid);
+  if (!person) return;
+  $('#privateEmpty').hidden = true;
+  $('#privateChatLog').hidden = false;
+  connection.send({ t: 'dm-history', uid });
+}
+function setChatMode(mode) {
+  state.chatMode = mode;
+  const global = mode === 'global';
+  $('#globalTab').classList.toggle('active', global);
+  $('#privateTab').classList.toggle('active', !global);
+  $('#globalTab').setAttribute('aria-selected', String(global));
+  $('#privateTab').setAttribute('aria-selected', String(!global));
+  $('#globalChatPane').hidden = !global;
+  $('#privateChatPane').hidden = global;
+  $('#chatInput').placeholder = global ? 'Escreva para a sala…' : 'Escreva uma mensagem privada…';
+  $('#chatInput').focus();
+}
+$('#globalTab').onclick = () => setChatMode('global');
+$('#privateTab').onclick = () => { renderPrivateRecipients(); setChatMode('private'); };
+$('#privateRecipient').onchange = event => choosePrivatePeer(event.target.value);
+
+function buildEmojiPicker() {
+  const picker = $('#emojiPicker');
+  for (const emoji of EMOJIS) {
+    const button = el('button', 'emoji-choice', emoji, picker);
+    button.type = 'button';
+    button.setAttribute('aria-label', 'Inserir ' + emoji);
+    button.onclick = () => {
+      const input = $('#chatInput');
+      if (input.disabled) return;
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? start;
+      input.value = input.value.slice(0, start) + emoji + input.value.slice(end);
+      input.focus();
+      const cursor = start + emoji.length;
+      input.setSelectionRange(cursor, cursor);
+      $('#emojiPicker').hidden = true;
+      $('#emojiToggle').setAttribute('aria-expanded', 'false');
+    };
+  }
+}
+buildEmojiPicker();
+$('#emojiToggle').onclick = () => {
+  const picker = $('#emojiPicker');
+  picker.hidden = !picker.hidden;
+  $('#emojiToggle').setAttribute('aria-expanded', String(!picker.hidden));
+};
+document.addEventListener('click', event => {
+  if (!event.target.closest('.emoji-wrap')) {
+    $('#emojiPicker').hidden = true;
+    $('#emojiToggle').setAttribute('aria-expanded', 'false');
+  }
+});
 $('#chatForm').onsubmit = event => {
   event.preventDefault();
   const input = $('#chatInput');
   const text = input.value.trim();
-  if (!text) return;
-  if (connection.send({ t: 'chat', text })) input.value = '';
+  if (!text || !connection?.open) return;
+  const sent = state.chatMode === 'global'
+    ? connection.send({ t: 'chat', text })
+    : state.privatePeer && connection.send({ t: 'dm', to: state.privatePeer, text });
+  if (sent) input.value = '';
   world.touch();
 };
-
 $('#chatToggle').onclick = () => {
   const open = $('#chat').classList.toggle('open');
   $('#chatToggle').setAttribute('aria-expanded', String(open));
   if (open) $('#chatInput').focus();
 };
-
 function setPeopleCount() {
   const count = state.online ? world.people.size + 1 : 1;
   $('#peopleCount').textContent = count + (count === 1 ? ' na sala' : ' na sala');
 }
-
 function setChatEnabled(on) {
-  $('#chatInput').disabled = !on;
-  $('#chatSend').disabled = !on;
-  $('#chatInput').placeholder = on ? 'Escreva para a sala…' : state.solo ? 'Chat ao vivo desligado' : 'Conectando…';
+  $('#chatInput').disabled = !on || (state.chatMode === 'private' && !state.privatePeer);
+  $('#chatSend').disabled = $('#chatInput').disabled;
+  $('#emojiToggle').disabled = !on;
+  $('#chatInput').placeholder = on
+    ? state.chatMode === 'global' ? 'Escreva para a sala…' : 'Escreva uma mensagem privada…'
+    : state.solo ? 'Chat ao vivo desligado' : 'Conectando…';
 }
 
 // ---------- Mensagens da sala ----------
@@ -407,11 +486,13 @@ function onMessage(message) {
     setPeopleCount();
   } else if (message.t === 'join') {
     world.upsertPerson(message.person);
+    renderPrivateRecipients();
     addNotice(message.person.name + ' entrou.');
     setPeopleCount();
   } else if (message.t === 'leave') {
     const person = world.people.get(message.uid);
     world.removePerson(message.uid);
+    renderPrivateRecipients();
     if (person) addNotice(person.name + ' saiu.');
     setPeopleCount();
   } else if (message.t === 'move') {
@@ -421,6 +502,13 @@ function onMessage(message) {
   } else if (message.t === 'chat') {
     addChat(message);
     world.say(message.uid, message.text);
+  } else if (message.t === 'dm') {
+    addPrivateChat(message);
+  } else if (message.t === 'dm-history') {
+    if (message.uid === state.privatePeer) {
+      $('#privateChatLog').textContent = '';
+      (message.history || []).forEach(addPrivateChat);
+    }
   } else if (message.t === 'notice') {
     addNotice(message.text);
   }
