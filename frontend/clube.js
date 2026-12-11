@@ -81,6 +81,7 @@ function leaveActiveTable() {
 }
 
 function openPanel(title, build) {
+  $('#panel').classList.remove('table-discussion');
   if (state.activeTable) leaveActiveTable();
   state.viewingTableSlot = null;
   $('#panelTitle').textContent = title;
@@ -194,6 +195,7 @@ function openTable(slot, requestState = true) {
 }
 
 function renderTableRoom(table, history = []) {
+  $('#panel').classList.add('table-discussion');
   state.pendingTableSlot = null;
   state.activeTable = table;
   $('#panelTitle').textContent = TABLE_NAMES[table.slot] + ' · ' + table.book.title;
