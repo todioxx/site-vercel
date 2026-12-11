@@ -34,7 +34,7 @@
     <div class="chat-body" id="chatBody">
       <div class="chat-tabs" role="tablist" aria-label="Tipo de conversa">
         <button type="button" class="chat-tab active" id="globalTab" role="tab" aria-selected="true">Global</button>
-        <button type="button" class="chat-tab" id="privateTab" role="tab" aria-selected="false">Privado</button>
+        <button type="button" class="chat-tab" id="privateTab" role="tab" aria-selected="false">Privado <svg class="private-message-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M21 11.5a8.5 8.5 0 0 1-8.5 8.5H4l2-4a8.5 8.5 0 1 1 15-4.5Z"/></svg><span id="privateUnread" class="private-unread" hidden></span></button>
       </div>
       <div id="globalChatPane" class="chat-pane">
         <ol id="chatLog" class="chat-log" aria-live="polite"></ol>
@@ -52,7 +52,7 @@
         <div class="chat-compose">
           <input id="chatInput" maxlength="300" placeholder="Escreva para a sala…" disabled>
           <div class="emoji-wrap">
-            <button type="button" id="emojiToggle" class="emoji-toggle" aria-label="Abrir emojis" aria-expanded="false" disabled>☺</button>
+            <button type="button" id="emojiToggle" class="emoji-toggle" aria-label="Abrir emojis" aria-expanded="false" disabled><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 14c2 3 6 3 8 0"/><path d="M9 9h.01M15 9h.01" stroke-width="3"/></svg></button>
             <div id="emojiPicker" class="emoji-picker" hidden aria-label="Escolha um emoji"></div>
           </div>
         </div>
