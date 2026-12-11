@@ -64,6 +64,7 @@ export class Room extends DurableObject {
     for (const [slot, table] of this.tableSessions) {
       if (!table.members.length && table.emptyAt && table.emptyAt + 120000 <= now) {
         this.tableSessions.delete(slot);
+        await this.ctx.storage.delete('table-chat:' + table.sessionId);
         changed = true;
       }
     }
@@ -252,7 +253,7 @@ export class Room extends DurableObject {
       const slot = person.tableSlot;
       const table = slot && this.tableSessions.get(slot);
       const text = cleanChat(message.text);
-      if (!table || !table.members.includes(person.uid) || !text) return;
+      if (!table || !table.members.includes(person.uid) || person.tableSessionId !== table.sessionId || !text) return;
       const result = checkChat(person, now);
       ws.serializeAttachment({ ...person, ...result.state });
       if (!result.ok) { this.send(ws, { t: 'notice', text: result.notice }); return; }
