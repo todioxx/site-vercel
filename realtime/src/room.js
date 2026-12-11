@@ -171,9 +171,41 @@ export class Room extends DurableObject {
     try { message = JSON.parse(raw); } catch { return; }
     const now = Date.now();
 
+    if (message.t === 'friends-list' || message.t === 'friend-action') {
+      const prefix = uid => 'friend:' + encodeURIComponent(uid) + ':';
+      const key = (a,b) => prefix(a) + encodeURIComponent(b);
+      const sendList = async (socket, uid) => {
+        const rows = await this.ctx.storage.list({prefix:prefix(uid)});
+        this.send(socket,{t:'friends-list',friends:[...rows.values()]});
+      };
+      if (message.t === 'friends-list') { await sendList(ws,person.uid); return; }
+      const uid = typeof message.uid === 'string' ? message.uid : '';
+      if (!uid || uid === person.uid || uid.length > 200 || now-(person.friendAt||0)<700) return;
+      person.friendAt=now; ws.serializeAttachment(person);
+      const peer=this.people().find(item=>item.person.uid===uid);
+      await this.ctx.storage.transaction(async txn=>{
+        const a=key(person.uid,uid), b=key(uid,person.uid);
+        const existing=await txn.get(a);
+        if(message.action==='request' && !existing && peer){
+          const list=await txn.list({prefix:prefix(person.uid),limit:200});
+          const other=await txn.list({prefix:prefix(uid),limit:200});
+          if(list.size>=200 || other.size>=200) return;
+          await txn.put(a,{uid,name:peer.person.name,status:'outgoing'});
+          await txn.put(b,{uid:person.uid,name:person.name,status:'incoming'});
+        } else if(message.action==='accept' && existing?.status==='incoming'){
+          await txn.put(a,{...existing,status:'accepted'});
+          await txn.put(b,{uid:person.uid,name:person.name,status:'accepted'});
+        } else if(message.action==='remove' && existing){
+          await txn.delete(a); await txn.delete(b);
+        }
+      });
+      await sendList(ws,person.uid);
+      if(peer) await sendList(peer.ws,uid);
+      return;
+    }
     if (message.t === 'travel') {
       const target = Object.hasOwn(DESTINATIONS, message.destination) ? DESTINATIONS[message.destination] : null;
-      if (!target || !nearPortal(person.x, person.y) || !isWalkable(target.x,target.y) || now-(person.travelAt||0)<1000) return;
+      if (!target || !isWalkable(target.x,target.y) || now-(person.travelAt||0)<1000) return;
       Object.assign(person, target, {moveAt:now,travelAt:now});
       ws.serializeAttachment(person);
       this.send(ws,{t:'pos',...target});
