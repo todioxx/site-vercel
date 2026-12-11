@@ -24,7 +24,8 @@ const state = {
   online: false,
   solo: false,
   chatMode: 'global',
-  privatePeer: ''
+  privatePeer: '',
+  privateUnread: new Map()
 };
 let world;
 let connection;
@@ -514,6 +515,18 @@ $('#reportForm').onsubmit = async event => {
   } catch (error) { $('#reportError').textContent = error.message; }
 };
 
+function updatePrivateUnread() {
+  const total = [...state.privateUnread.values()].reduce((sum, n) => sum + n, 0);
+  const badge = $('#privateUnread');
+  badge.hidden = !total;
+  badge.textContent = total > 99 ? '99+' : String(total);
+  $('#privateTab').setAttribute('aria-label', total ? 'Privado, ' + total + ' mensagens não lidas' : 'Privado');
+}
+function markPrivateRead() {
+  if (state.chatMode !== 'private' || !state.privatePeer || document.hidden) return;
+  state.privateUnread.delete(state.privatePeer);
+  updatePrivateUnread();
+}
 function renderPrivateRecipients() {
   const select = $('#privateRecipient');
   const previous = state.privatePeer;
@@ -522,7 +535,8 @@ function renderPrivateRecipients() {
   placeholder.value = '';
   const people = [...world.people.values()].sort((a,b) => a.name.localeCompare(b.name, 'pt-BR'));
   for (const person of people) {
-    const option = el('option', '', person.name, select);
+    const unread = state.privateUnread.get(person.uid) || 0;
+    const option = el('option', '', person.name + (unread ? ' (' + unread + ')' : ''), select);
     option.value = person.uid;
   }
   if (people.some(person => person.uid === previous)) select.value = previous;
@@ -533,6 +547,7 @@ function renderPrivateRecipients() {
 }
 function choosePrivatePeer(uid) {
   state.privatePeer = uid;
+  markPrivateRead();
   $('#privateChatLog').textContent = '';
   renderPrivateRecipients();
   if (!uid || !connection?.open) return;
@@ -545,6 +560,8 @@ function choosePrivatePeer(uid) {
 }
 function setChatMode(mode) {
   state.chatMode = mode;
+  markPrivateRead();
+  if (mode === 'private') renderPrivateRecipients();
   const global = mode === 'global';
   $('#globalTab').classList.toggle('active', global);
   $('#privateTab').classList.toggle('active', !global);
@@ -557,7 +574,14 @@ function setChatMode(mode) {
   $('#chatInput').focus();
 }
 $('#globalTab').onclick = () => setChatMode('global');
-$('#privateTab').onclick = () => { renderPrivateRecipients(); setChatMode('private'); };
+$('#privateTab').onclick = () => {
+  renderPrivateRecipients();
+  setChatMode('private');
+  if (!state.privatePeer) {
+    const peer = [...state.privateUnread.keys()].find(uid => world.people.has(uid));
+    if (peer) choosePrivatePeer(peer);
+  }
+};
 $('#privateRecipient').onchange = event => choosePrivatePeer(event.target.value);
 
 function buildEmojiPicker() {
@@ -615,7 +639,7 @@ function setPeopleCount() {
 function setChatEnabled(on) {
   $('#chatInput').disabled = !on || (state.chatMode === 'private' && !state.privatePeer);
   $('#chatSend').disabled = $('#chatInput').disabled;
-  $('#emojiToggle').disabled = !on;
+  $('#emojiToggle').disabled = $('#chatInput').disabled;
   $('#chatInput').placeholder = on
     ? state.chatMode === 'global' ? 'Escreva para a sala…' : 'Escreva uma mensagem privada…'
     : state.solo ? 'Chat ao vivo desligado' : 'Conectando…';
@@ -681,6 +705,12 @@ function onMessage(message) {
     addChat(message);
     world.say(message.uid, message.text);
   } else if (message.t === 'dm') {
+    if (message.to === state.user.id && message.uid !== state.user.id &&
+        (state.chatMode !== 'private' || state.privatePeer !== message.uid || document.hidden)) {
+      state.privateUnread.set(message.uid, (state.privateUnread.get(message.uid) || 0) + 1);
+      updatePrivateUnread();
+      renderPrivateRecipients();
+    }
     addPrivateChat(message);
   } else if (message.t === 'dm-history') {
     if (message.uid === state.privatePeer) {
@@ -720,7 +750,7 @@ function onStatus(status, detail) {
 
 // Sai da sala depois de 5 minutos parado ou com a aba escondida (economiza a cota grátis).
 let hiddenAt = 0;
-document.addEventListener('visibilitychange', () => { hiddenAt = document.hidden ? Date.now() : 0; });
+document.addEventListener('visibilitychange', () => { hiddenAt = document.hidden ? Date.now() : 0; if (!document.hidden) { markPrivateRead(); if (world) renderPrivateRecipients(); } });
 setInterval(() => {
   if (!state.online) return;
   const idle = world.idleFor() > IDLE_LIMIT_MS || (hiddenAt && Date.now() - hiddenAt > IDLE_LIMIT_MS);
