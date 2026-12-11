@@ -8,7 +8,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { signChatMessage } from '../../backend/lib/world-token.js';
 import { cleanAvatar } from '../../frontend/clube/avatar-data.js';
-import { SPAWN } from '../../frontend/clube/map.js';
+import { SPAWN, DESTINATIONS, nearPortal, isWalkable } from '../../frontend/clube/map.js';
 import { checkChat, checkMove, cleanChat, DIRECTIONS, HISTORY_SIZE, KICK_MS, MAX_PEOPLE } from './rules.js';
 
 const publicPerson = person => ({
@@ -171,6 +171,15 @@ export class Room extends DurableObject {
     try { message = JSON.parse(raw); } catch { return; }
     const now = Date.now();
 
+    if (message.t === 'travel') {
+      const target = Object.hasOwn(DESTINATIONS, message.destination) ? DESTINATIONS[message.destination] : null;
+      if (!target || !nearPortal(person.x, person.y) || !isWalkable(target.x,target.y) || now-(person.travelAt||0)<1000) return;
+      Object.assign(person, target, {moveAt:now,travelAt:now});
+      ws.serializeAttachment(person);
+      this.send(ws,{t:'pos',...target});
+      this.broadcast({t:'move',uid:person.uid,...target,dir:person.dir,moving:false},person.uid);
+      return;
+    }
     if (message.t === 'move') {
       const to = { x: Number(message.x), y: Number(message.y) };
       const dir = DIRECTIONS.includes(message.dir) ? message.dir : person.dir;
