@@ -20,6 +20,7 @@ const state = {
   tableSessions: new Map(),
   activeTable: null,
   pendingTableSlot: null,
+  viewingTableSlot: null,
   online: false,
   solo: false,
   chatMode: 'global',
@@ -81,6 +82,7 @@ function leaveActiveTable() {
 
 function openPanel(title, build) {
   if (state.activeTable) leaveActiveTable();
+  state.viewingTableSlot = null;
   $('#panelTitle').textContent = title;
   const body = $('#panelBody');
   body.textContent = '';
@@ -150,8 +152,8 @@ function openShelf(slot) {
   });
 }
 
-function openTable(slot) {
-  connection?.send({ t: 'tables-state' });
+function openTable(slot, requestState = true) {
+  if (requestState) connection?.send({ t: 'tables-state' });
   const active = state.tableSessions.get(slot);
   openPanel(TABLE_NAMES[slot], body => {
     const status = el('p', 'muted', '', body);
@@ -188,6 +190,7 @@ function openTable(slot) {
       body.querySelectorAll('button').forEach(button => { button.disabled = true; });
     }
   });
+  state.viewingTableSlot = slot;
 }
 
 function renderTableRoom(table, history = []) {
@@ -570,6 +573,7 @@ function setChatEnabled(on) {
 function onMessage(message) {
   if (message.t === 'table-state') {
     state.tableSessions = new Map((message.tables || []).map(table => [table.slot, table]));
+    if (!state.activeTable && state.viewingTableSlot && $('#panel').open) openTable(state.viewingTableSlot, false);
     if (state.activeTable) {
       const updated = state.tableSessions.get(state.activeTable.slot);
       if (updated?.sessionId === state.activeTable.sessionId) {
@@ -708,7 +712,7 @@ async function start() {
   $('#placesButton').onclick = openPlaces;
   $('#avatarButton').onclick = () => openAvatar(false);
   $('#panelClose').onclick = () => $('#panel').close();
-  $('#panel').addEventListener('close', () => { if (state.activeTable) leaveActiveTable(); });
+  $('#panel').addEventListener('close', () => { if (state.activeTable || state.pendingTableSlot) leaveActiveTable(); state.viewingTableSlot = null; });
 
   try {
     const [avatarResult, config, booksResult] = await Promise.all([
