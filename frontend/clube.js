@@ -17,6 +17,8 @@ const state = {
   books: [],
   shelves: new Map(),
   tables: new Map(),
+  tableSessions: new Map(),
+  activeTable: null,
   online: false,
   solo: false,
   chatMode: 'global',
@@ -68,7 +70,14 @@ function banner(text, actionLabel, action) {
 
 // ---------- Painéis de livros ----------
 
+function leaveActiveTable() {
+  if (!state.activeTable) return;
+  connection?.send({ t: 'table-leave', slot: state.activeTable.slot });
+  state.activeTable = null;
+}
+
 function openPanel(title, build) {
+  if (state.activeTable) leaveActiveTable();
   $('#panelTitle').textContent = title;
   const body = $('#panelBody');
   body.textContent = '';
@@ -139,16 +148,93 @@ function openShelf(slot) {
 }
 
 function openTable(slot) {
-  const table = state.tables.get(slot);
+  connection?.send({ t: 'tables-state' });
+  const active = state.tableSessions.get(slot);
   openPanel(TABLE_NAMES[slot], body => {
-    if (table?.book) {
-      el('p', 'muted', 'O livro desta mesa:', body);
-      bookDetails(table.book, body);
+    const status = el('p', 'muted', '', body);
+    const current = active && (active.members > 0 || active.emptyAt);
+    if (current && active.book) {
+      status.textContent = active.members > 0
+        ? active.members + (active.members === 1 ? ' pessoa nesta mesa. Entre para participar da conversa.' : ' pessoas nesta mesa. Entre para participar da conversa.')
+        : 'A mesa está vazia temporariamente. O livro será mantido por até 2 minutos.';
+      const details = el('div', 'book-detail', '', body);
+      const cover = el('div', 'book-detail-cover', '', details);
+      cover.style.setProperty('--h', hueOf(active.book.title));
+      const url = imageUrl(active.book.coverUrl);
+      if (url) { const img = el('img', '', null, cover); img.src = url; img.alt = 'Capa de ' + active.book.title; }
+      const info = el('div', '', '', details);
+      el('h3', '', active.book.title, info);
+      el('p', 'muted', active.book.author || '', info);
+      const join = el('button', 'club-primary', 'Entrar na discussão', body);
+      join.type = 'button';
+      join.onclick = () => connection?.send({ t: 'table-join', slot, book: active.book });
     } else {
-      el('p', 'muted', 'Esta mesa ainda não tem livro.', body);
+      status.textContent = 'Esta mesa está livre. Escolha um livro para iniciar uma nova discussão.';
+      const grid = el('div', 'cover-grid table-book-picker', '', body);
+      [...state.books].sort((a,b) => a.title.localeCompare(b.title, 'pt-BR')).forEach(book => {
+        coverButton(book, grid, () => {
+          status.textContent = 'Abrindo a mesa…';
+          grid.remove();
+          connection?.send({ t: 'table-join', slot, book });
+        });
+      });
     }
-    if (state.user?.role === 'admin') tableEditor(slot, body);
+    if (!state.online) {
+      status.textContent = 'Conecte-se à biblioteca para ocupar uma mesa e conversar.';
+      body.querySelectorAll('button').forEach(button => { button.disabled = true; });
+    }
   });
+}
+
+function renderTableRoom(table, history = []) {
+  state.activeTable = table;
+  $('#panelTitle').textContent = TABLE_NAMES[table.slot] + ' · ' + table.book.title;
+  const body = $('#panelBody');
+  body.textContent = '';
+  const layout = el('div', 'table-room-layout', '', body);
+  const details = el('section', 'table-room-book', '', layout);
+  el('h3', '', 'SOBRE O LIVRO', details);
+  bookDetails(table.book, details);
+  const actions = details.querySelector('.book-actions');
+  if (actions) actions.remove();
+  const chat = el('section', 'table-room-chat', '', layout);
+  const heading = el('div', 'table-chat-heading', '', chat);
+  el('strong', '', 'Discussão da mesa', heading);
+  el('span', 'muted', table.members + (table.members === 1 ? ' participante' : ' participantes'), heading);
+  const log = el('ol', 'chat-log table-chat-log', '', chat);
+  const form = el('form', 'chat-form table-chat-form', '', chat);
+  const input = el('input', '', null, form);
+  input.maxLength = 300;
+  input.placeholder = 'Converse sobre este livro…';
+  input.autocomplete = 'off';
+  input.setAttribute('aria-label', 'Mensagem da mesa');
+  const send = el('button', 'club-primary', 'Enviar', form);
+  send.type = 'submit';
+  const exit = el('button', 'club-pill table-leave', 'Sair da mesa', body);
+  exit.type = 'button';
+  exit.onclick = () => { leaveActiveTable(); openTable(table.slot); };
+  const add = message => {
+    const item = el('li', 'chat-item' + (message.uid === state.user.id ? ' own' : ''), '', log);
+    const head = el('div', 'chat-head', '', item);
+    el('strong', '', message.name, head);
+    el('time', 'muted', timeLabel(message.at), head);
+    el('p', '', message.text, item);
+    if (message.uid !== state.user.id) {
+      const report = el('button', 'link-button', 'Denunciar', item);
+      report.type = 'button';
+      report.onclick = () => openReport(message);
+    }
+    log.scrollTop = log.scrollHeight;
+  };
+  history.forEach(add);
+  form.onsubmit = event => {
+    event.preventDefault();
+    const text = input.value.trim();
+    if (text && connection?.send({ t: 'table-chat', text })) input.value = '';
+  };
+  $('#panel').dataset.tableSession = table.sessionId;
+  input.focus();
+  state.renderTableMessage = add;
 }
 
 function tableEditor(slot, parent) {
@@ -189,7 +275,7 @@ function openPlaces() {
       const button = el('button', 'club-pill', '', item);
       button.type = 'button';
       if (object.kind === 'shelf') button.textContent = 'Estante · ' + (state.shelves.get(object.id)?.label || '…');
-      else button.textContent = TABLE_NAMES[object.id] + ' · ' + (state.tables.get(object.id)?.book?.title || 'sem livro');
+      else button.textContent = TABLE_NAMES[object.id] + ' · ' + (state.tableSessions.get(object.id)?.book?.title || 'livre');
       button.onclick = () => activate(object);
     }
   });
@@ -203,7 +289,7 @@ function activate(object) {
 function describe(object) {
   if (!object) return '';
   if (object.kind === 'shelf') return 'Estante: ' + (state.shelves.get(object.id)?.label || '…');
-  return TABLE_NAMES[object.id] + ': ' + (state.tables.get(object.id)?.book?.title || 'sem livro');
+  return TABLE_NAMES[object.id] + ': ' + (state.tableSessions.get(object.id)?.book?.title || 'livre');
 }
 
 function applyConfig(config) {
@@ -476,6 +562,19 @@ function setChatEnabled(on) {
 // ---------- Mensagens da sala ----------
 
 function onMessage(message) {
+  if (message.t === 'table-state') {
+    state.tableSessions = new Map((message.tables || []).map(table => [table.slot, table]));
+    return;
+  } else if (message.t === 'table-joined') {
+    renderTableRoom(message.table, message.history || []);
+    return;
+  } else if (message.t === 'table-message') {
+    if (state.activeTable?.sessionId === message.sessionId) state.renderTableMessage?.(message);
+    return;
+  } else if (message.t === 'table-left') {
+    state.activeTable = null;
+    return;
+  }
   if (message.t === 'welcome') {
     world.clearPeople();
     world.setMe({ uid: message.you });
@@ -489,6 +588,7 @@ function onMessage(message) {
     $('#chatLog').textContent = '';
     if (message.history.length) message.history.forEach(addChat);
     else addNotice('Você entrou na biblioteca. Diga oi!');
+    state.tableSessions = new Map((message.tables || []).map(table => [table.slot, table]));
     setPeopleCount();
   } else if (message.t === 'join') {
     world.upsertPerson(message.person);
@@ -585,7 +685,7 @@ async function start() {
       });
     },
     tableColor: slot => {
-      const book = state.tables.get(slot)?.book;
+      const book = state.tableSessions.get(slot)?.book || state.tables.get(slot)?.book;
       return book ? `hsl(${hueOf(book.title)} 45% 45%)` : null;
     }
   });
@@ -594,6 +694,7 @@ async function start() {
   $('#placesButton').onclick = openPlaces;
   $('#avatarButton').onclick = () => openAvatar(false);
   $('#panelClose').onclick = () => $('#panel').close();
+  $('#panel').addEventListener('close', () => { if (state.activeTable) leaveActiveTable(); });
 
   try {
     const [avatarResult, config, booksResult] = await Promise.all([
