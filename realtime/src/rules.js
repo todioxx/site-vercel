@@ -16,15 +16,31 @@ export const DIRECTIONS = ['down', 'up', 'left', 'right'];
 export function checkMove(from, to, elapsedMs) {
   if (!Number.isFinite(to.x) || !Number.isFinite(to.y)) return false;
   const elapsed = Math.min(Math.max(elapsedMs, 50), 500);
-  const distance = Math.hypot(to.x - from.x, to.y - from.y);
+  const dx = to.x - from.x, dy = to.y - from.y;
+  const distance = Math.hypot(dx, dy);
   if (distance > WALK_SPEED * (elapsed / 1000) * 1.5 + 4) return false;
-  const steps = Math.max(1, Math.ceil(distance / 4));
-  for (let i = 1; i <= steps; i++) {
-    const x = from.x + ((to.x - from.x) * i) / steps;
-    const y = from.y + ((to.y - from.y) * i) / steps;
-    if (!isWalkable(x, y)) return false;
-  }
-  return true;
+
+  // O cliente resolve colisões por eixo (X e depois Y) para deslizar
+  // junto às bordas. Validar apenas a diagonal entre início/fim rejeita
+  // movimentos legítimos ao contornar o canto de um móvel e causa
+  // correções repetidas de posição, percebidas como um loop.
+  const clearSegment = (x1, y1, x2, y2) => {
+    const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2));
+    for (let i = 1; i <= steps; i++) {
+      const ratio = i / steps;
+      if (!isWalkable(x1 + (x2 - x1) * ratio, y1 + (y2 - y1) * ratio)) return false;
+    }
+    return true;
+  };
+
+  // Aceita o mesmo trajeto em L que o cliente pode efetivamente percorrer.
+  // A rota alternativa também cobre pequenos arredondamentos de coordenadas.
+  const xThenY = clearSegment(from.x, from.y, to.x, from.y)
+    && clearSegment(to.x, from.y, to.x, to.y);
+  if (xThenY) return true;
+  const yThenX = clearSegment(from.x, from.y, from.x, to.y)
+    && clearSegment(from.x, to.y, to.x, to.y);
+  return yThenX;
 }
 
 // Texto puro: tira caracteres de controle, junta espaços e corta no limite.
