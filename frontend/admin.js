@@ -176,23 +176,25 @@ async function uploadPdfDirect(file){
   const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'pdf'}});
   if(!authorization?.token||authorization.repository!=='todioxx/livros')throw new Error('A autorização temporária não corresponde ao repositório de PDFs esperado.');
   const contentBase64=await fileToBase64(file);
-  const dot=file.name.lastIndexOf('.');
-  const baseName=dot>0?file.name.slice(0,dot):file.name;
-  const cleanBase=baseName.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-    .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'livro';
+  const retryKey='pending-pdf:'+expectedBlobSha;
+  let pendingName=sessionStorage.getItem(retryKey);
+  if(!/^\d{12}\.pdf$/.test(pendingName||''))pendingName=null;
   say('Enviando PDF diretamente ao GitHub…');
   const headers={Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
   for(let attempt=1;attempt<=100;attempt++){
-    const filename=cleanBase+(attempt===1?'':'-'+attempt)+'.pdf';
+    const filename=pendingName||Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>String(n%10)).join('')+'.pdf';
+    const isRetry=Boolean(pendingName);
+    pendingName=null;
     const path='PDFs/'+filename;
     const existing=await inspectExistingPdf(authorization.token,path,expectedBlobSha,bytes.length);
     if(existing.exists){
-      if(existing.matches){
+      if(isRetry&&existing.matches){
         const url='https://raw.githubusercontent.com/todioxx/livros/main/'+path.split('/').map(encodeURIComponent).join('/');
         return {url,path,filename,reused:true};
       }
       continue;
     }
+    sessionStorage.setItem(retryKey,filename);
     let response;
     try{
       response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+path.split('/').map(encodeURIComponent).join('/'),{
@@ -212,7 +214,7 @@ async function uploadPdfDirect(file){
       const url=result.content.download_url||'https://raw.githubusercontent.com/todioxx/livros/main/'+path.split('/').map(encodeURIComponent).join('/');
       return {url,path,filename,reused:false};
     }
-    if(response.status===409||response.status===422)continue;
+    if(response.status===409||response.status===422){sessionStorage.removeItem(retryKey);continue;}
     throw new Error(response.status===401||response.status===403?'O GitHub recusou a autorização. Confira a instalação do GitHub App e tente novamente.':result.message||'Não foi possível enviar o PDF ao GitHub.');
   }
   throw new Error('Não foi possível encontrar um nome seguro para o PDF sem sobrescrever outro arquivo.');
@@ -368,6 +370,12 @@ form.onsubmit=async e=>{
     }
     say('Salvando livro…');
     await api('/api/admin/books',{method:isEditing?'PATCH':'POST',body:data});
+    if(uploadedPdf){
+      for(let i=sessionStorage.length-1;i>=0;i--){
+        const key=sessionStorage.key(i);
+        if(key?.startsWith('pending-pdf:')&&sessionStorage.getItem(key)===uploadedPdf.filename)sessionStorage.removeItem(key);
+      }
+    }
     say('Livro salvo com sucesso.');
     if(isEditing){
       pdfInput.value='';form.elements.coverFile.value='';pdfPageCountPromise=null;pdfPageStatus.textContent='';
