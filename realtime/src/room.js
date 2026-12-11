@@ -22,11 +22,60 @@ export class Room extends DurableObject {
     this.history = [];
     this.seq = 0;
     this.kicked = new Map();
+    this.tableSessions = new Map();
     // "ping" responde "pong" sem acordar a sala.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
       this.kicked = new Map((await ctx.storage.get('kicked')) || []);
+      this.tableSessions = new Map((await ctx.storage.get('tableSessions')) || []);
     });
+  }
+
+  tableSnapshot() {
+    return [...this.tableSessions.values()].map(table => ({
+      slot: table.slot, book: table.book, members: table.members.length,
+      emptyAt: table.emptyAt || null,
+      expiresAt: table.emptyAt ? table.emptyAt + 120000 : null
+    }));
+  }
+
+  async saveTableSessions() {
+    await this.ctx.storage.put('tableSessions', [...this.tableSessions]);
+  }
+
+  async releaseTablePerson(person) {
+    if (!person?.tableSlot) return;
+    const table = this.tableSessions.get(person.tableSlot);
+    if (!table) return;
+    table.members = table.members.filter(uid => uid !== person.uid);
+    if (!table.members.length) table.emptyAt = Date.now();
+    this.tableSessions.set(table.slot, table);
+    await this.saveTableSessions();
+    if (table.emptyAt) await this.ctx.storage.setAlarm(table.emptyAt + 120000);
+    this.broadcast({ t: 'table-state', tables: this.tableSnapshot() });
+  }
+
+  async clearExpiredTables(now = Date.now()) {
+    let changed = false;
+    for (const [slot, table] of this.tableSessions) {
+      if (!table.members.length && table.emptyAt && table.emptyAt + 120000 <= now) {
+        this.tableSessions.delete(slot);
+        changed = true;
+      }
+    }
+    if (changed) {
+      await this.saveTableSessions();
+      this.broadcast({ t: 'table-state', tables: this.tableSnapshot() });
+    }
+    const next = [...this.tableSessions.values()]
+      .filter(table => !table.members.length && table.emptyAt)
+      .reduce((min, table) => Math.min(min, table.emptyAt + 120000), Infinity);
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
+    return changed;
+  }
+
+  async alarm() {
+    await this.clearExpiredTables(Date.now());
   }
 
   people() {
@@ -63,6 +112,7 @@ export class Room extends DurableObject {
 
     const { 0: client, 1: server } = new WebSocketPair();
     const now = Date.now();
+    await this.clearExpiredTables(now);
 
     if ((this.kicked.get(claims.sub) || 0) > now) {
       this.refuse(server, 4003, 'kicked');
@@ -99,7 +149,8 @@ export class Room extends DurableObject {
       t: 'welcome',
       you: person.uid,
       people: [...others.map(({ person: other }) => publicPerson(other)), publicPerson(person)],
-      history: this.history
+      history: this.history,
+      tables: this.tableSnapshot()
     });
     this.broadcast({ t: 'join', person: publicPerson(person) }, person.uid);
     return new Response(null, { status: 101, webSocket: client });
@@ -124,6 +175,92 @@ export class Room extends DurableObject {
       Object.assign(person, { x: to.x, y: to.y, dir, moveAt: now });
       ws.serializeAttachment(person);
       this.broadcast({ t: 'move', uid: person.uid, x: to.x, y: to.y, dir, moving: Boolean(message.moving) }, person.uid);
+      return;
+    }
+
+    if (message.t === 'tables-state') {
+      this.send(ws, { t: 'table-state', tables: this.tableSnapshot() });
+      return;
+    }
+
+    if (message.t === 'table-join') {
+      const slot = String(message.slot || '');
+      const requested = message.book && typeof message.book === 'object' ? message.book : null;
+      if (!['A', 'B', 'C', 'D'].includes(slot)) return;
+      await this.clearExpiredTables(now);
+      // Uma pessoa só pode participar de uma mesa por vez.
+      await this.releaseTablePerson(person);
+      let table = this.tableSessions.get(slot);
+      if (!table) {
+        const bookId = String(requested?.id || '').slice(0, 200);
+        const title = String(requested?.title || '').trim().slice(0, 180);
+        if (!bookId || !title) {
+          this.send(ws, { t: 'notice', text: 'Escolha um livro válido para iniciar a mesa.' });
+          return;
+        }
+        table = {
+          slot, book: {
+            id: bookId, title,
+            author: String(requested.author || '').slice(0, 180),
+            coverUrl: String(requested.coverUrl || '').slice(0, 1000),
+            description: String(requested.description || '').slice(0, 1600)
+          },
+          members: [], emptyAt: null, sessionId: String(now) + '-' + String(this.seq++)
+        };
+      }
+      // Se a mesa ainda está na janela de 2 minutos, mantém o livro anterior.
+      if (table.emptyAt && table.emptyAt + 120000 <= now) {
+        this.tableSessions.delete(slot);
+        table = null;
+        const bookId = String(requested?.id || '').slice(0, 200);
+        const title = String(requested?.title || '').trim().slice(0, 180);
+        if (!bookId || !title) {
+          this.send(ws, { t: 'notice', text: 'Esta mesa ficou livre. Escolha um livro para começar.' });
+          return;
+        }
+        table = { slot, book: { id: bookId, title, author: String(requested.author || '').slice(0,180), coverUrl: String(requested.coverUrl || '').slice(0,1000), description: String(requested.description || '').slice(0,1600) }, members: [], emptyAt: null, sessionId: String(now) + '-' + String(this.seq++) };
+      }
+      table.members = [...new Set([...(table.members || []), person.uid])];
+      table.emptyAt = null;
+      this.tableSessions.set(slot, table);
+      person.tableSlot = slot;
+      person.tableSessionId = table.sessionId;
+      ws.serializeAttachment(person);
+      await this.saveTableSessions();
+      await this.ctx.storage.deleteAlarm();
+      const history = (await this.ctx.storage.get('table-chat:' + table.sessionId)) || [];
+      this.send(ws, { t: 'table-joined', table: { slot, book: table.book, members: table.members.length, sessionId: table.sessionId }, history });
+      this.broadcast({ t: 'table-state', tables: this.tableSnapshot() });
+      return;
+    }
+
+    if (message.t === 'table-leave') {
+      await this.releaseTablePerson(person);
+      person.tableSlot = null;
+      person.tableSessionId = null;
+      ws.serializeAttachment(person);
+      this.send(ws, { t: 'table-left', slot: message.slot || null });
+      return;
+    }
+
+    if (message.t === 'table-chat') {
+      const slot = person.tableSlot;
+      const table = slot && this.tableSessions.get(slot);
+      const text = cleanChat(message.text);
+      if (!table || !table.members.includes(person.uid) || !text) return;
+      const result = checkChat(person, now);
+      ws.serializeAttachment({ ...person, ...result.state });
+      if (!result.ok) { this.send(ws, { t: 'notice', text: result.notice }); return; }
+      const chat = { room: 'table:' + slot, sessionId: table.sessionId, id: now * 1000 + (this.seq++ % 1000), uid: person.uid, name: person.name, text, at: now };
+      chat.sig = await signChatMessage(this.env.WORLD_TOKEN_SECRET, chat);
+      const key = 'table-chat:' + table.sessionId;
+      const history = (await this.ctx.storage.get(key)) || [];
+      history.push(chat);
+      if (history.length > HISTORY_SIZE) history.shift();
+      await this.ctx.storage.put(key, history);
+      for (const { ws: target, person: member } of this.people()) {
+        if (member.tableSlot === slot && member.tableSessionId === table.sessionId) this.send(target, { t: 'table-message', ...chat });
+      }
       return;
     }
 
@@ -194,7 +331,10 @@ export class Room extends DurableObject {
     try { ws.close(1000, 'tchau'); } catch { /* já fechado */ }
     if (!person) return;
     const stillHere = this.people().some(other => other.person.uid === person.uid && other.ws !== ws);
-    if (!stillHere) this.broadcast({ t: 'leave', uid: person.uid });
+    if (!stillHere) {
+      await this.releaseTablePerson(person);
+      this.broadcast({ t: 'leave', uid: person.uid });
+    }
   }
 
   async webSocketError(ws) {
