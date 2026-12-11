@@ -335,7 +335,7 @@ function addPrivateChat(message) {
   renderChatMessage(message, $('#privateChatLog'), true);
 }
 function addNotice(text) {
-  const log = state.chatMode === 'private' ? $('#privateChatLog') : $('#chatLog');
+  const log = $('#chatLog');
   el('li', 'chat-notice', text, log);
   log.scrollTop = log.scrollHeight;
 }
