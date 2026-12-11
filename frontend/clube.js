@@ -19,6 +19,7 @@ const state = {
   tables: new Map(),
   tableSessions: new Map(),
   activeTable: null,
+  pendingTableSlot: null,
   online: false,
   solo: false,
   chatMode: 'global',
@@ -71,9 +72,11 @@ function banner(text, actionLabel, action) {
 // ---------- Painéis de livros ----------
 
 function leaveActiveTable() {
-  if (!state.activeTable) return;
-  connection?.send({ t: 'table-leave', slot: state.activeTable.slot });
+  const slot = state.activeTable?.slot || state.pendingTableSlot;
+  if (!slot) return;
+  connection?.send({ t: 'table-leave', slot });
   state.activeTable = null;
+  state.pendingTableSlot = null;
 }
 
 function openPanel(title, build) {
@@ -167,7 +170,7 @@ function openTable(slot) {
       el('p', 'muted', active.book.author || '', info);
       const join = el('button', 'club-primary', 'Entrar na discussão', body);
       join.type = 'button';
-      join.onclick = () => connection?.send({ t: 'table-join', slot, book: active.book });
+      join.onclick = () => { state.pendingTableSlot = slot; connection?.send({ t: 'table-join', slot, book: active.book }); };
     } else {
       status.textContent = 'Esta mesa está livre. Escolha um livro para iniciar uma nova discussão.';
       const grid = el('div', 'cover-grid table-book-picker', '', body);
@@ -175,6 +178,7 @@ function openTable(slot) {
         coverButton(book, grid, () => {
           status.textContent = 'Abrindo a mesa…';
           grid.remove();
+          state.pendingTableSlot = slot;
           connection?.send({ t: 'table-join', slot, book });
         });
       });
@@ -187,6 +191,7 @@ function openTable(slot) {
 }
 
 function renderTableRoom(table, history = []) {
+  state.pendingTableSlot = null;
   state.activeTable = table;
   $('#panelTitle').textContent = TABLE_NAMES[table.slot] + ' · ' + table.book.title;
   const body = $('#panelBody');
