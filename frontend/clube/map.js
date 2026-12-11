@@ -42,8 +42,11 @@ export const ROWS = [
   '#' + 'a'.repeat(30) + '#',
   '#' + 'a'.repeat(30) + '#',
   '#' + 's'.repeat(30) + '#',
-  '#'.repeat(32),
-  '#'.repeat(32),
+  '#'.repeat(32)
+].map(row => row.padEnd(32, '#').slice(0,32));
+
+export const GARDEN_OFFSET = 32;
+export const GARDEN_ROWS = [
   '#gggggggggggggggggggggggggggggg#',
   '#gggggggggggggssggggggggggggggg#',
   '#ggpggggggggggssggggggggggpgggg#',
@@ -74,6 +77,7 @@ export function nearPortal(x,y) {
 
 export const WIDTH = ROWS[0].length;
 export const HEIGHT = ROWS.length;
+export const areaAt = y => y >= GARDEN_OFFSET * TILE ? 'jardim' : 'biblioteca';
 
 const BLOCKING = new Set(['#', 'f', 'b', 'W', 'w', 'h', 'p', 'L', 'A', 'B', 'C', 'D', '1', '2', '3', '4', '5', '6', '7', '8']);
 
@@ -90,8 +94,9 @@ export const WALK_SPEED = 72;
 export const FOOT_RADIUS = 5;
 
 export function tileAt(tx, ty) {
-  if (ty < 0 || ty >= HEIGHT || tx < 0 || tx >= WIDTH) return '#';
-  return ROWS[ty][tx];
+  if (ty < 0 || tx < 0 || tx >= WIDTH) return '#';
+  if (ty >= GARDEN_OFFSET) return GARDEN_ROWS[ty-GARDEN_OFFSET]?.[tx] || '#';
+  return ROWS[ty]?.[tx] || '#';
 }
 
 export function isBlockingTile(tx, ty) {
