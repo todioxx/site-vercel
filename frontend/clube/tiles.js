@@ -1,6 +1,6 @@
 // Desenho do cenário da biblioteca em pixel art feita em código.
 // Gera uma imagem do mapa inteiro uma vez só; depois cada quadro só copia.
-import { HEIGHT, ROWS, TILE, WIDTH, tileAt } from './map.js';
+import { HEIGHT, ROWS, TILE, WIDTH, tileAt, GARDEN_ROWS, GARDEN_OFFSET } from './map.js';
 
 const WOOD = ['#8a6240', '#82593a', '#916846'];
 const SPINES = ['#c0563f', '#3f7cac', '#e0a32e', '#5d9c59', '#8e5ea2', '#d8d2c4', '#2f4858', '#b5523b', '#6c5ce7'];
@@ -137,15 +137,19 @@ function table(ctx, tx, ty) {
   rect(ctx, '#b88550', x + 3, y + 3, TILE * 2 - 6, 2);
 }
 
-export function renderMap() {
+export function renderMap(area = 'biblioteca') {
+  const garden = area === 'jardim';
+  const rows = garden ? GARDEN_ROWS : ROWS;
+  const offset = garden ? GARDEN_OFFSET : 0;
   const canvas = document.createElement('canvas');
   canvas.width = WIDTH * TILE;
-  canvas.height = HEIGHT * TILE;
+  canvas.height = rows.length * TILE;
   const ctx = canvas.getContext('2d');
+  ctx.translate(0, -offset * TILE);
   // Primeiro o chão de tudo; depois os móveis, de cima para baixo.
-  for (let ty = 0; ty < HEIGHT; ty++) {
+  for (let ty = offset; ty < offset + rows.length; ty++) {
     for (let tx = 0; tx < WIDTH; tx++) {
-      const char = ROWS[ty][tx];
+      const char = rows[ty-offset][tx];
       if (char === 'g' || char === 'b' || char === 'f') {
         const x=tx*TILE,y=ty*TILE;
         rect(ctx, '#527a45',x,y,TILE,TILE);
@@ -157,9 +161,9 @@ export function renderMap() {
       else if (char !== '#' && char !== 'W' && char !== 'w' && char !== 'd') floor(ctx, tx, ty);
     }
   }
-  for (let ty = 0; ty < HEIGHT; ty++) {
+  for (let ty = offset; ty < offset + rows.length; ty++) {
     for (let tx = 0; tx < WIDTH; tx++) {
-      const char = ROWS[ty][tx];
+      const char = rows[ty-offset][tx];
       if (char === '#') wallTop(ctx, tx, ty);
       else if (char === 'W' || char === 'w') wallFace(ctx, tx, ty, char === 'w');
       else if (char === 'd') door(ctx, tx, ty);
