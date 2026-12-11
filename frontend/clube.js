@@ -381,6 +381,7 @@ function renderPrivateRecipients() {
   else { state.privatePeer = ''; select.value = ''; }
   $('#privateEmpty').hidden = Boolean(state.privatePeer);
   $('#privateChatLog').hidden = !state.privatePeer;
+  setChatEnabled(state.online);
 }
 function choosePrivatePeer(uid) {
   state.privatePeer = uid;
@@ -391,6 +392,7 @@ function choosePrivatePeer(uid) {
   if (!person) return;
   $('#privateEmpty').hidden = true;
   $('#privateChatLog').hidden = false;
+  setChatEnabled(state.online);
   connection.send({ t: 'dm-history', uid });
 }
 function setChatMode(mode) {
@@ -403,6 +405,7 @@ function setChatMode(mode) {
   $('#globalChatPane').hidden = !global;
   $('#privateChatPane').hidden = global;
   $('#chatInput').placeholder = global ? 'Escreva para a sala…' : 'Escreva uma mensagem privada…';
+  setChatEnabled(state.online);
   $('#chatInput').focus();
 }
 $('#globalTab').onclick = () => setChatMode('global');
@@ -480,6 +483,9 @@ function onMessage(message) {
       if (person.uid === message.you) world.setMyPosition(person.x, person.y);
       else world.upsertPerson(person);
     }
+    renderPrivateRecipients();
+    if (state.privatePeer) connection.send({ t: 'dm-history', uid: state.privatePeer });
+    setChatEnabled(state.online);
     $('#chatLog').textContent = '';
     if (message.history.length) message.history.forEach(addChat);
     else addNotice('Você entrou na biblioteca. Diga oi!');
