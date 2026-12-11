@@ -127,6 +127,38 @@ export class Room extends DurableObject {
       return;
     }
 
+    if (message.t === 'dm-history') {
+      const peer = String(message.uid || '');
+      if (!peer || peer === person.uid) return;
+      const key = [person.uid, peer].sort().join(':');
+      const history = (await this.ctx.storage.get('dm:' + key)) || [];
+      this.send(ws, { t: 'dm-history', uid: peer, history });
+      return;
+    }
+
+    if (message.t === 'dm') {
+      const to = String(message.to || '');
+      const target = this.people().find(entry => entry.person.uid === to);
+      const text = cleanChat(message.text);
+      if (!to || to === person.uid || !target || !text) {
+        this.send(ws, { t: 'notice', text: 'A pessoa escolhida não está mais na biblioteca.' });
+        return;
+      }
+      const result = checkChat(person, now);
+      ws.serializeAttachment({ ...person, ...result.state });
+      if (!result.ok) { this.send(ws, { t: 'notice', text: result.notice }); return; }
+      const chat = { room: 'private', id: now * 1000 + (this.seq++ % 1000), uid: person.uid, to, name: person.name, text, at: now };
+      chat.sig = await signChatMessage(this.env.WORLD_TOKEN_SECRET, chat);
+      const key = [person.uid, to].sort().join(':');
+      const history = (await this.ctx.storage.get('dm:' + key)) || [];
+      history.push(chat);
+      if (history.length > HISTORY_SIZE) history.shift();
+      await this.ctx.storage.put('dm:' + key, history);
+      this.send(ws, { t: 'dm', ...chat });
+      this.send(target.ws, { t: 'dm', ...chat });
+      return;
+    }
+
     if (message.t === 'chat') {
       const text = cleanChat(message.text);
       if (!text) return;
