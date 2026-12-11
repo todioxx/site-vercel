@@ -33,13 +33,22 @@ export const ROWS = [
   '#..cCCc....cDDc................#',
   '#...cc......cc.................#',
   '#p............................p#',
-  '###############dd###############'
+  '###############dd###############',
+  '#' + 's'.repeat(30) + '#',
+  '#' + 's'.repeat(30) + '#',
+  '#' + 'a'.repeat(30) + '#',
+  '#' + 'a'.repeat(30) + '#',
+  '#' + 'm'.repeat(30) + '#',
+  '#' + 'a'.repeat(30) + '#',
+  '#' + 'a'.repeat(30) + '#',
+  '#' + 's'.repeat(30) + '#',
+  '#'.repeat(32)
 ];
 
 export const WIDTH = ROWS[0].length;
 export const HEIGHT = ROWS.length;
 
-const BLOCKING = new Set(['#', 'd', 'W', 'w', 'h', 'p', 'L', 'A', 'B', 'C', 'D', '1', '2', '3', '4', '5', '6', '7', '8']);
+const BLOCKING = new Set(['#', 'W', 'w', 'h', 'p', 'L', 'A', 'B', 'C', 'D', '1', '2', '3', '4', '5', '6', '7', '8']);
 
 export const SHELF_SLOTS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 export const TABLE_SLOTS = ['A', 'B', 'C', 'D'];
