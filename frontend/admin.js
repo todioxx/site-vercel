@@ -178,11 +178,11 @@ async function uploadPdfDirect(file){
   const contentBase64=await fileToBase64(file);
   const retryKey='pending-pdf:'+expectedBlobSha;
   let pendingName=sessionStorage.getItem(retryKey);
-  if(!/^\d{12}\.pdf$/.test(pendingName||''))pendingName=null;
+  if(!/^\d{13}\.pdf$/.test(pendingName||''))pendingName=null;
   say('Enviando PDF diretamente ao GitHub…');
   const headers={Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
   for(let attempt=1;attempt<=100;attempt++){
-    const filename=pendingName||Array.from(crypto.getRandomValues(new Uint8Array(12)),n=>String(n%10)).join('')+'.pdf';
+    const filename=pendingName||Array.from(crypto.getRandomValues(new Uint8Array(13)),n=>String(n%10)).join('')+'.pdf';
     const isRetry=Boolean(pendingName);
     pendingName=null;
     const path='PDFs/'+filename;
