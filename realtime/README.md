@@ -16,7 +16,10 @@ chat ao vivo. O site, a API e o banco continuam na Vercel e no Neon.
    caracteres, 1 por segundo, 60 s de silêncio para quem insiste) e assina cada
    mensagem, para a denúncia poder ser conferida pela Vercel. O chat global é coletivo; mensagens
   privadas são entregues apenas ao remetente e destinatário, com até 50 mensagens
-  recentes por conversa guardadas no armazenamento da sala.
+  recentes por conversa guardadas no armazenamento da sala. Cada mesa pode iniciar
+  uma discussão própria: o primeiro participante escolhe o livro, os demais entram
+  na mesma conversa, e a mesa só fica livre novamente após 2 minutos sem participantes.
+  O histórico de cada sessão de mesa guarda até 50 mensagens no armazenamento da sala.
 
 Arquivos compartilhados com o site: `backend/lib/world-token.js`,
 `frontend/clube/map.js` e `frontend/clube/avatar-data.js`.
