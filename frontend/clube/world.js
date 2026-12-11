@@ -16,7 +16,7 @@ const BUBBLE_MS = 6000;
 function findPath(from, to) {
   const start = { tx: Math.floor(from.x / TILE), ty: Math.floor(from.y / TILE) };
   const key = (tx, ty) => ty * WIDTH + tx;
-  const free = (tx, ty) => !isBlockingTile(tx, ty) && isWalkable(tx * TILE + 8, ty * TILE + 8);
+  const free = (tx, ty) => !isBlockingTile(tx, ty) && isWalkable(tx * TILE + 8, ty * TILE + 10);
   const prev = new Map([[key(start.tx, start.ty), null]]);
   const queue = [start];
   let best = start;
@@ -88,15 +88,22 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
     }
 
     const length = Math.hypot(vx, vy);
-    me.moving = length > 0;
-    if (!me.moving) { me.walk = 0; return; }
+    if (!length) { me.moving = false; me.walk = 0; return; }
     vx /= length; vy /= length;
     if (Math.abs(vx) > Math.abs(vy)) me.dir = vx > 0 ? 'right' : 'left';
     else me.dir = vy > 0 ? 'down' : 'up';
     const step = WALK_SPEED * dt;
-    // Anda em cada eixo separado, para deslizar rente às paredes.
+    const beforeX = me.x, beforeY = me.y;
+    // Resolve cada eixo separadamente para permitir deslizar rente às bordas.
     if (isWalkable(me.x + vx * step, me.y)) me.x += vx * step;
     if (isWalkable(me.x, me.y + vy * step)) me.y += vy * step;
+    // Só anima quando houve deslocamento real: evita caminhada infinita contra obstáculos.
+    me.moving = Math.hypot(me.x - beforeX, me.y - beforeY) > 0.01;
+    if (!me.moving) {
+      me.walk = 0;
+      if (!held.length && path.length) { path = []; pendingActivate = null; }
+      return;
+    }
     me.walk += dt;
   }
 
