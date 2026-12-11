@@ -105,9 +105,26 @@ function lamp(ctx, tx, ty) {
 
 function door(ctx, tx, ty) {
   const x = tx * TILE, y = ty * TILE;
-  rect(ctx, '#2b2530', x, y, TILE, TILE);
-  rect(ctx, '#3d6b5a', x, y, TILE, 10);
-  rect(ctx, '#4f8a73', x + 2, y + 2, TILE - 4, 6);
+  rect(ctx, '#b7a28a', x, y, TILE, TILE);
+  rect(ctx, '#8d7964', x, y + 7, TILE, 2);
+  const left = tileAt(tx - 1, ty) !== 'd';
+  rect(ctx, '#3d6b5a', x + (left ? 0 : 13), y, 3, TILE);
+}
+function street(ctx, tx, ty, char) {
+  const x = tx * TILE, y = ty * TILE;
+  if (char === 's') {
+    rect(ctx, '#a6a4a0', x, y, TILE, TILE);
+    rect(ctx, '#888782', x, y + 15, TILE, 1);
+    rect(ctx, '#888782', x + 15, y, 1, TILE);
+    return;
+  }
+  rect(ctx, '#41454b', x, y, TILE, TILE);
+  for (let i = 0; i < 12; i++) {
+    rect(ctx, i % 2 ? '#4a4e54' : '#393d43', x + Math.floor(noise(tx, ty, i + 1) * 16), y + Math.floor(noise(tx, ty, i + 20) * 16), 1, 1);
+  }
+  if (tileAt(tx, ty - 1) === 's') rect(ctx, '#d0cbc0', x, y, TILE, 2);
+  if (tileAt(tx, ty + 1) === 's') rect(ctx, '#d0cbc0', x, y + 14, TILE, 2);
+  if (char === 'm' && tx % 3 !== 0) rect(ctx, '#d9b85e', x, y + 7, TILE, 2);
 }
 
 // Mesas ocupam 2x2 ladrilhos; desenha o tampo inteiro no ladrilho de cima à esquerda.
@@ -129,7 +146,8 @@ export function renderMap() {
   for (let ty = 0; ty < HEIGHT; ty++) {
     for (let tx = 0; tx < WIDTH; tx++) {
       const char = ROWS[ty][tx];
-      if (char === 'r' || char === 'h' || char === 'L') rug(ctx, tx, ty);
+      if ('sam'.includes(char)) street(ctx, tx, ty, char);
+      else if (char === 'r' || char === 'h' || char === 'L') rug(ctx, tx, ty);
       else if (char !== '#' && char !== 'W' && char !== 'w' && char !== 'd') floor(ctx, tx, ty);
     }
   }
