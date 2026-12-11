@@ -51,7 +51,11 @@ export class Room extends DurableObject {
     if (!table.members.length) table.emptyAt = Date.now();
     this.tableSessions.set(table.slot, table);
     await this.saveTableSessions();
-    if (table.emptyAt) await this.ctx.storage.setAlarm(table.emptyAt + 120000);
+    const nextExpiry = [...this.tableSessions.values()]
+      .filter(item => !item.members.length && item.emptyAt)
+      .reduce((min, item) => Math.min(min, item.emptyAt + 120000), Infinity);
+    if (Number.isFinite(nextExpiry)) await this.ctx.storage.setAlarm(nextExpiry);
+    else await this.ctx.storage.deleteAlarm();
     this.broadcast({ t: 'table-state', tables: this.tableSnapshot() });
   }
 
@@ -123,6 +127,7 @@ export class Room extends DurableObject {
     const current = this.people();
     for (const { ws, person } of current) {
       if (person.uid === claims.sub) {
+        await this.releaseTablePerson(person);
         ws.serializeAttachment(null);
         this.send(ws, { t: 'error', code: 'elsewhere' });
         ws.close(4004, 'elsewhere');
