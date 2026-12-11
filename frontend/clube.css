@@ -130,3 +130,26 @@ button:disabled{opacity:.55;cursor:not-allowed}
   .emoji-picker{right:-46px}
   .private-recipient{margin-bottom:4px}
 }
+
+
+/* Discussão independente de cada mesa */
+.table-book-picker{max-height:55vh;overflow:auto;padding:4px}
+.table-room-layout{display:grid;grid-template-columns:minmax(0,0.85fr) minmax(0,1.15fr);gap:18px;min-height:360px;margin-top:12px}
+.table-room-book,.table-room-chat{min-width:0;background:#1b1920;border:1px solid #ffffff14;border-radius:14px;padding:14px}
+.table-room-book>h3{font-size:11px;letter-spacing:.14em;color:#f3d27a;margin-bottom:10px}
+.table-room-book .book-detail{grid-template-columns:92px 1fr;margin-top:0;gap:12px}
+.table-room-book .book-detail h3{font-size:17px}
+.table-room-book .book-desc{font-size:12px}
+.table-room-chat{display:flex;flex-direction:column;min-height:360px;padding:0}
+.table-chat-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:13px 14px;border-bottom:1px solid #ffffff14;font-size:13px}
+.table-chat-heading .muted{font-size:11px}
+.table-chat-log{min-height:220px;max-height:46vh}
+.table-chat-form{margin-top:auto}
+.table-chat-form input{flex:1;min-width:0}
+.table-leave{margin-top:12px}
+@media(max-width:650px){
+  .table-room-layout{grid-template-columns:1fr;min-height:0}
+  .table-room-book .book-detail{grid-template-columns:82px 1fr}
+  .table-room-chat{min-height:320px}
+  .table-chat-log{max-height:35vh}
+}
