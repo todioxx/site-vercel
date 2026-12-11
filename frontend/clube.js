@@ -25,7 +25,8 @@ const state = {
   solo: false,
   chatMode: 'global',
   privatePeer: '',
-  privateUnread: new Map()
+  privateUnread: new Map(),
+  friends: []
 };
 let world;
 let connection;
@@ -647,7 +648,45 @@ function setChatEnabled(on) {
 
 // ---------- Mensagens da sala ----------
 
+function friendButton(body,label,uid,action){
+  const button=el('button','club-pill',label,body);
+  button.type='button';
+  button.onclick=()=>{ if(connection?.send({t:'friend-action',uid,action})) {button.disabled=true;button.textContent='Enviando…';} };
+}
+function openFriends(){
+  openPanel('Amigos',body=>{
+    if(!state.friends.length) el('p','muted','Nenhuma amizade ainda. Clique em um avatar para adicionar.',body);
+    for(const [status,label] of [['incoming','Solicitações recebidas'],['accepted','Meus amigos'],['outgoing','Solicitações enviadas']]){
+      const list=state.friends.filter(f=>f.status===status);
+      if(!list.length) continue;
+      el('h3','',label,body);
+      for(const f of list){
+        const row=el('div','book-actions','',body);
+        el('span','',f.name+(world.people.has(f.uid)?' · Online':' · Offline'),row);
+        if(status==='incoming') friendButton(row,'Aceitar',f.uid,'accept');
+        friendButton(row,status==='incoming'?'Recusar':status==='outgoing'?'Cancelar':'Remover',f.uid,'remove');
+      }
+    }
+  });
+}
+function openWorlds(){
+  openPanel('Mundos',body=>{
+    const select=el('select','',null,body);
+    select.setAttribute('aria-label','Escolha um mundo');
+    for(const [id,label] of [['biblioteca','Biblioteca e rua'],['jardim','Jardim']]) el('option','',label,select).value=id;
+    const go=el('button','club-primary','Ir',body);
+    go.type='button';
+    go.onclick=()=>{if(connection?.send({t:'travel',destination:select.value})) $('#panel').close();};
+  });
+}
 function onMessage(message) {
+  if(message.t==='friends-list'){
+    state.friends=message.friends||[];
+    const n=state.friends.filter(f=>f.status==='incoming').length;
+    $('#friendCount').textContent=n?'('+n+')':'';
+    if($('#panel').open && $('#panelTitle').textContent==='Amigos') openFriends();
+    return;
+  }
   if (message.t === 'table-state') {
     state.tableSessions = new Map((message.tables || []).map(table => [table.slot, table]));
     if (!state.activeTable && state.viewingTableSlot && $('#panel').open) openTable(state.viewingTableSlot, false);
@@ -672,6 +711,7 @@ function onMessage(message) {
     return;
   }
   if (message.t === 'welcome') {
+    connection?.send({t:'friends-list'});
     world.clearPeople();
     world.setMe({ uid: message.you });
     for (const person of message.people) {
@@ -780,17 +820,12 @@ async function start() {
       prompt.textContent = object ? describe(object) + ' · abrir (E)' : '';
     },
     onActivate: activate,
-    onPortal: () => openPanel('Escolha seu destino', body => {
-      el('p','muted','Para onde você deseja ir?',body);
-      for(const [destination,label] of [['biblioteca','Biblioteca'],['rua','Rua'],['jardim','Jardim']]){
-        const button=el('button','club-primary',label,body);
-        button.type='button';
-        button.style.margin='6px';
-        button.onclick=()=>{ if(connection?.send({t:'travel',destination})) $('#panel').close(); };
-      }
-    }),
     onPersonClick: person => {
       openPanel(person.name, body => {
+        const relation=state.friends.find(f=>f.uid===person.uid);
+        if(!relation) friendButton(body,'Adicionar amigo',person.uid,'request');
+        else if(relation.status==='incoming') friendButton(body,'Aceitar amizade',person.uid,'accept');
+        else el('p','muted',relation.status==='accepted'?'Seu amigo':'Solicitação enviada',body);
         const link = el('a', 'club-pill', 'Ver perfil', body);
         link.href = '/profile.html?username=' + encodeURIComponent(person.name);
         if (state.user.role === 'admin') {
@@ -807,6 +842,8 @@ async function start() {
   });
   world.setMe({ name: state.user.username, uid: state.user.id });
   prompt.onclick = () => world.activateNearby();
+  $('#worldsButton').onclick = openWorlds;
+  $('#friendsButton').onclick = () => { openFriends(); connection?.send({t:'friends-list'}); };
   $('#placesButton').onclick = openPlaces;
   $('#avatarButton').onclick = () => openAvatar(false);
   $('#panelClose').onclick = () => $('#panel').close();
