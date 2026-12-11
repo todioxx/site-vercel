@@ -153,3 +153,5 @@ button:disabled{opacity:.55;cursor:not-allowed}
   .table-room-chat{min-height:320px}
   .table-chat-log{max-height:35vh}
 }
+
+.club-dialog.table-discussion{width:min(1080px,96vw);}
