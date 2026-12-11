@@ -14,7 +14,9 @@ chat ao vivo. O site, a API e o banco continuam na Vercel e no Neon.
    (`WORLD_TOKEN_SECRET`) e entrega a conexão para a sala.
 5. A sala valida cada passo (velocidade e paredes), limita o chat (300
    caracteres, 1 por segundo, 60 s de silêncio para quem insiste) e assina cada
-   mensagem, para a denúncia poder ser conferida pela Vercel.
+   mensagem, para a denúncia poder ser conferida pela Vercel. O chat global é coletivo; mensagens
+  privadas são entregues apenas ao remetente e destinatário, com até 50 mensagens
+  recentes por conversa guardadas no armazenamento da sala.
 
 Arquivos compartilhados com o site: `backend/lib/world-token.js`,
 `frontend/clube/map.js` e `frontend/clube/avatar-data.js`.
@@ -45,6 +47,9 @@ npx wrangler login
 npx wrangler secret put WORLD_TOKEN_SECRET
 npx wrangler deploy
 ```
+
+A interface também oferece um seletor de emojis que insere o símbolo no campo
+  de mensagem. O chat privado lista apenas pessoas conectadas à biblioteca.
 
 Depois, na Vercel, configure `WORLD_TOKEN_SECRET` (o mesmo valor) e
 `WORLD_REALTIME_URL` (`wss://todiox-realtime.<subdominio>.workers.dev`).
