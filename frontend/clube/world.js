@@ -244,7 +244,7 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
     const found = nearestObject(me.x, me.y, objects);
     if (found !== nearby) { nearby = found; onNearby?.(found); }
     const atPortal = nearPortal(me.x,me.y);
-    if(atPortal && !portalSeen && !document.querySelector('dialog[open]')) { portalSeen=true; keys.clear(); path=[]; onPortal?.(); }
+    if(atPortal) portalSeen=true;
     if(!atPortal) portalSeen=false;
     draw();
     requestAnimationFrame(loop);
