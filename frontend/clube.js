@@ -200,7 +200,8 @@ function renderTableRoom(table, history = []) {
   const chat = el('section', 'table-room-chat', '', layout);
   const heading = el('div', 'table-chat-heading', '', chat);
   el('strong', '', 'Discussão da mesa', heading);
-  el('span', 'muted', table.members + (table.members === 1 ? ' participante' : ' participantes'), heading);
+  const count = el('span', 'muted', table.members + (table.members === 1 ? ' participante' : ' participantes'), heading);
+  count.id = 'tableMemberCount';
   const log = el('ol', 'chat-log table-chat-log', '', chat);
   const form = el('form', 'chat-form table-chat-form', '', chat);
   const input = el('input', '', null, form);
@@ -564,6 +565,14 @@ function setChatEnabled(on) {
 function onMessage(message) {
   if (message.t === 'table-state') {
     state.tableSessions = new Map((message.tables || []).map(table => [table.slot, table]));
+    if (state.activeTable) {
+      const updated = state.tableSessions.get(state.activeTable.slot);
+      if (updated?.sessionId === state.activeTable.sessionId) {
+        state.activeTable.members = updated.members;
+        const count = $('#tableMemberCount');
+        if (count) count.textContent = updated.members + (updated.members === 1 ? ' participante' : ' participantes');
+      }
+    }
     return;
   } else if (message.t === 'table-joined') {
     renderTableRoom(message.table, message.history || []);
@@ -685,7 +694,7 @@ async function start() {
       });
     },
     tableColor: slot => {
-      const book = state.tableSessions.get(slot)?.book || state.tables.get(slot)?.book;
+      const book = state.tableSessions.get(slot)?.book;
       return book ? `hsl(${hueOf(book.title)} 45% 45%)` : null;
     }
   });
