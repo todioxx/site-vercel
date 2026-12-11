@@ -155,3 +155,11 @@ button:disabled{opacity:.55;cursor:not-allowed}
 }
 
 .club-dialog.table-discussion{width:min(1080px,96vw);}
+
+/* Search and genre controls for the table catalog. */
+.table-book-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:14px}
+.table-book-filters input,.table-book-filters select{width:100%;min-width:0;box-sizing:border-box;background:#101014;border:1px solid #ffffff20;border-radius:10px;padding:10px 12px;color:inherit;font:inherit}
+.table-book-filters input:focus-visible,.table-book-filters select:focus-visible{outline:2px solid #f3d27a;outline-offset:2px}
+.table-book-count{margin:10px 0 0;font-size:13px}
+.table-book-picker>.muted{grid-column:1/-1}
+@media(max-width:520px){.table-book-filters{grid-template-columns:1fr}}
