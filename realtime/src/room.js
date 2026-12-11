@@ -227,7 +227,6 @@ export class Room extends DurableObject {
       person.tableSessionId = table.sessionId;
       ws.serializeAttachment(person);
       await this.saveTableSessions();
-      await this.ctx.storage.deleteAlarm();
       const history = (await this.ctx.storage.get('table-chat:' + table.sessionId)) || [];
       this.send(ws, { t: 'table-joined', table: { slot, book: table.book, members: table.members.length, sessionId: table.sessionId }, history });
       this.broadcast({ t: 'table-state', tables: this.tableSnapshot() });
