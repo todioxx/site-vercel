@@ -198,14 +198,44 @@ function openTable(slot, requestState = true) {
       join.onclick = () => requestTableJoin(slot, active.book, status);
     } else {
       status.textContent = 'Esta mesa está livre. Escolha um livro para iniciar uma nova discussão.';
+      const filters = el('div', 'table-book-filters', '', body);
+      const search = el('input', '', null, filters);
+      search.type = 'search';
+      search.placeholder = 'Buscar por título ou autor…';
+      search.setAttribute('aria-label', 'Buscar livros por título ou autor');
+      const genre = el('select', '', null, filters);
+      genre.setAttribute('aria-label', 'Filtrar por gênero literário');
+      el('option', '', 'Todos os gêneros', genre).value = '';
+      const genreOf = book => (book.genre || 'Outros').trim() || 'Outros';
+      const books = [...state.books].sort((a,b) => a.title.localeCompare(b.title, 'pt-BR'));
+      for (const name of [...new Set(books.map(genreOf))].sort((a,b) => a.localeCompare(b, 'pt-BR'))) {
+        el('option', '', name, genre).value = name;
+      }
+      const count = el('p', 'muted table-book-count', '', body);
+      count.setAttribute('aria-live', 'polite');
       const grid = el('div', 'cover-grid table-book-picker', '', body);
-      [...state.books].sort((a,b) => a.title.localeCompare(b.title, 'pt-BR')).forEach(book => {
-        coverButton(book, grid, () => {
-          status.textContent = 'Abrindo a mesa…';
-          grid.remove();
-          requestTableJoin(slot, book, status);
-        });
-      });
+      const normalize = value => String(value || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+      function renderBooks() {
+        const query = normalize(search.value);
+        const matches = books.filter(book => (!genre.value || genreOf(book) === genre.value) &&
+          (!query || normalize(book.title).includes(query) || normalize(book.author).includes(query)));
+        grid.textContent = '';
+        count.textContent = matches.length + (matches.length === 1 ? ' livro encontrado' : ' livros encontrados');
+        if (!matches.length) el('p', 'muted', 'Nenhum livro encontrado. Tente outra busca ou gênero.', grid);
+        for (const book of matches) {
+          const button = coverButton(book, grid, () => {
+            status.textContent = 'Abrindo a mesa…';
+            filters.remove();
+            count.remove();
+            grid.remove();
+            requestTableJoin(slot, book, status);
+          });
+          button.disabled = !state.online;
+        }
+      }
+      search.addEventListener('input', renderBooks);
+      genre.addEventListener('change', renderBooks);
+      renderBooks();
     }
     if (!state.online) {
       status.textContent = 'Conecte-se à biblioteca para ocupar uma mesa e conversar.';
