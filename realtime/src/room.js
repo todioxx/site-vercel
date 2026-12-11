@@ -321,6 +321,7 @@ export class Room extends DurableObject {
       await this.ctx.storage.put('kicked', [...this.kicked]);
       for (const { ws: target, person: other } of this.people()) {
         if (other.uid !== message.uid) continue;
+        await this.releaseTablePerson(other);
         target.serializeAttachment(null);
         this.send(target, { t: 'error', code: 'kicked' });
         target.close(4003, 'kicked');
