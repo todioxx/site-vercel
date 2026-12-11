@@ -3,7 +3,7 @@
 // Os textos (nomes e balões) são desenhados por cima, já na escala da tela,
 // para ficarem nítidos.
 import { avatarSprite, SPRITE_H, SPRITE_W } from './avatar.js';
-import { findObjects, HEIGHT, isBlockingTile, isWalkable, nearestObject, SPAWN, TILE, WALK_SPEED, WIDTH } from './map.js';
+import { nearPortal, findObjects, HEIGHT, isBlockingTile, isWalkable, nearestObject, SPAWN, TILE, WALK_SPEED, WIDTH } from './map.js';
 import { renderMap } from './tiles.js';
 
 const KEYS = {
@@ -40,7 +40,7 @@ function findPath(from, to) {
   return path;
 }
 
-export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClick, tableColor }) {
+export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClick, tableColor, onPortal }) {
   const ctx = canvas.getContext('2d');
   const mapImage = renderMap();
   const objects = findObjects();
@@ -57,6 +57,7 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
   let sentDir = me.dir;
   let nearby = null;
   let running = true;
+  let portalSeen = false;
   let lastInput = Date.now();
 
   function resize() {
@@ -229,12 +230,15 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
     if (!running) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    updateMe(dt);
+    if (document.querySelector('dialog[open]')) { keys.clear(); path=[]; pendingActivate=null; me.moving=false; } else updateMe(dt);
     updateOthers(dt);
     if (me.moving) lastInput = Date.now();
     sendMove(now);
     const found = nearestObject(me.x, me.y, objects);
     if (found !== nearby) { nearby = found; onNearby?.(found); }
+    const atPortal = nearPortal(me.x,me.y);
+    if(atPortal && !portalSeen && !document.querySelector('dialog[open]')) { portalSeen=true; keys.clear(); path=[]; onPortal?.(); }
+    if(!atPortal) portalSeen=false;
     draw();
     requestAnimationFrame(loop);
   }
