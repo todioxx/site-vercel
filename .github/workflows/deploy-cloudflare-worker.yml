@@ -6,6 +6,9 @@ on:
       - main
     paths:
       - "realtime/**"
+      - "frontend/clube/map.js"
+      - "frontend/clube/avatar-data.js"
+      - "backend/lib/world-token.js"
       - ".github/workflows/deploy-cloudflare-worker.yml"
   workflow_dispatch:
 

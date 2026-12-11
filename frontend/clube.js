@@ -3,7 +3,7 @@ import '/presence.js';
 import { api } from '/api-client.js';
 import { AVATAR_KEYS, AVATAR_PARTS, cleanAvatar, randomAvatar } from '/clube/avatar-data.js';
 import { avatarSprite } from '/clube/avatar.js';
-import { findObjects } from '/clube/map.js';
+import { findObjects, DESTINATIONS } from '/clube/map.js';
 import { createConnection } from '/clube/net.js';
 import { createWorld } from '/clube/world.js';
 
@@ -669,6 +669,8 @@ function openFriends(){
     }
   });
 }
+let travelTimer;
+let pendingTravel = null;
 function openWorlds(){
   openPanel('Mundos',body=>{
     const select=el('select','',null,body);
@@ -676,10 +678,27 @@ function openWorlds(){
     for(const [id,label] of [['biblioteca','Biblioteca e rua'],['jardim','Jardim']]) el('option','',label,select).value=id;
     const go=el('button','club-primary','Ir',body);
     go.type='button';
-    go.onclick=()=>{if(connection?.send({t:'travel',destination:select.value})) $('#panel').close();};
+    const status=el('p','muted','',body);
+    go.onclick=()=>{
+      if(state.solo){ const target=DESTINATIONS[select.value]; world.setMyPosition(target.x,target.y); $('#panel').close(); return; }
+      if(!connection?.open){status.textContent='Sem conexão com o servidor. Aguarde a reconexão.';return;}
+      const destination=select.value;
+      pendingTravel={destination,status,go};
+      go.disabled=true; status.textContent='Viajando…';
+      if(!connection.send({t:'travel',destination})){go.disabled=false;pendingTravel=null;status.textContent='Conexão indisponível.';return;}
+      clearTimeout(travelTimer);
+      travelTimer=setTimeout(()=>{pendingTravel=null;go.disabled=false;status.textContent='O servidor não confirmou a viagem. Tente novamente.';},6000);
+    };
   });
 }
 function onMessage(message) {
+  if(message.t==='travel-result'){
+    if(!pendingTravel || message.destination!==pendingTravel.destination) return;
+    clearTimeout(travelTimer); const request=pendingTravel; pendingTravel=null;
+    if(message.ok){world.setMyPosition(message.x,message.y);if($('#panel').open && $('#panelTitle').textContent==='Mundos') $('#panel').close();$('#world').focus();}
+    else {request.go.disabled=false;request.status.textContent=message.error||'Não foi possível viajar.';}
+    return;
+  }
   if(message.t==='friends-list'){
     state.friends=message.friends||[];
     const n=state.friends.filter(f=>f.status==='incoming').length;
@@ -741,6 +760,7 @@ function onMessage(message) {
     world.movePerson(message.uid, message.x, message.y, message.dir, message.moving);
   } else if (message.t === 'pos') {
     world.setMyPosition(message.x, message.y);
+    if(pendingTravel){const target=DESTINATIONS[pendingTravel.destination];if(target && target.x===message.x && target.y===message.y){clearTimeout(travelTimer);pendingTravel=null;if($('#panel').open && $('#panelTitle').textContent==='Mundos') $('#panel').close();$('#world').focus();}}
   } else if (message.t === 'chat') {
     addChat(message);
     world.say(message.uid, message.text);
@@ -844,7 +864,6 @@ async function start() {
   prompt.onclick = () => world.activateNearby();
   $('#worldsButton').onclick = openWorlds;
   $('#friendsButton').onclick = () => { openFriends(); connection?.send({t:'friends-list'}); };
-  $('#placesButton').onclick = openPlaces;
   $('#avatarButton').onclick = () => openAvatar(false);
   $('#panelClose').onclick = () => $('#panel').close();
   $('#panel').addEventListener('close', () => { if (state.activeTable || state.pendingTableSlot) leaveActiveTable(); state.viewingTableSlot = null; });

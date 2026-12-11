@@ -205,10 +205,11 @@ export class Room extends DurableObject {
     }
     if (message.t === 'travel') {
       const target = Object.hasOwn(DESTINATIONS, message.destination) ? DESTINATIONS[message.destination] : null;
-      if (!target || !isWalkable(target.x,target.y) || now-(person.travelAt||0)<1000) return;
+      if (!target || !isWalkable(target.x,target.y) || now-(person.travelAt||0)<1000) { this.send(ws,{t:'travel-result',destination:message.destination,ok:false,error:'Destino indisponível ou viagem muito rápida.'}); return; }
       Object.assign(person, target, {moveAt:now,travelAt:now});
       ws.serializeAttachment(person);
       this.send(ws,{t:'pos',...target});
+      this.send(ws,{t:'travel-result',destination:message.destination,ok:true,...target});
       this.broadcast({t:'move',uid:person.uid,...target,dir:person.dir,moving:false},person.uid);
       return;
     }

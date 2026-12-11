@@ -295,7 +295,7 @@ export function createWorld(canvas, { onMove, onNearby, onActivate, onPersonClic
     me,
     people,
     setMe(data) { Object.assign(me, data); },
-    setMyPosition(x, y) { me.x = x; me.y = y; path = []; },
+    setMyPosition(x, y) { me.x = x; me.y = y; path = []; keys.clear(); pendingActivate=null; me.moving=false; me.walk=0; sentMoving=false; },
     upsertPerson(data) {
       const existing = people.get(data.uid);
       if (existing) Object.assign(existing, { name: data.name, avatar: data.avatar, role: data.role });
