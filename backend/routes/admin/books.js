@@ -62,6 +62,94 @@ function getManagedCoverPath(value) {
   }
 }
 
+function getManagedPdfPath(value) {
+  if (!value) return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol !== 'https:' || url.hostname !== 'raw.githubusercontent.com' ||
+        url.username || url.password || url.search || url.hash) return null;
+    const parts = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+    if (parts.length !== 5 || parts[0] !== 'todioxx' || parts[1] !== 'livros' ||
+        parts[2] !== 'main' || parts[3] !== 'PDFs' ||
+        parts[4].includes('/') || parts[4] === '.' || parts[4] === '..' ||
+        !/^[a-z0-9][a-z0-9._-]*\.pdf$/i.test(parts[4])) return null;
+    return 'PDFs/' + parts[4];
+  } catch {
+    return null;
+  }
+}
+
+async function deleteUnreferencedPdf(sql, oldPdfUrl) {
+  const path = getManagedPdfPath(oldPdfUrl);
+  if (!path) return;
+
+  const references = await sql`SELECT COUNT(*)::int AS count FROM books WHERE download_url=${oldPdfUrl}`;
+  if (Number(references[0]?.count || 0) > 0) return;
+
+  const appId = process.env.GITHUB_APP_ID;
+  const installationId = process.env.GITHUB_APP_INSTALLATION_ID;
+  const privateKey = (process.env.GITHUB_APP_PRIVATE_KEY || '')
+    .trim()
+    .replace(/^['"]|['"]$/g, '')
+    .replace(/\\r\\n/g, '\n')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n');
+  if (!appId || !installationId || !privateKey) throw new Error('Credenciais do GitHub App indisponíveis para limpar o PDF antigo.');
+
+  const jwt = createGitHubAppJwt(appId, privateKey);
+  const repositoryId = 1482793226;
+  const tokenResponse = await fetch(
+    'https://api.github.com/app/installations/' + encodeURIComponent(installationId) + '/access_tokens',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer ' + jwt,
+        Accept: 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        repository_ids: [repositoryId],
+        permissions: { contents: 'write' }
+      })
+    }
+  );
+  const tokenData = await tokenResponse.json().catch(() => ({}));
+  const scoped = Array.isArray(tokenData.repositories) && tokenData.repositories.some(
+    repository => Number(repository.id) === repositoryId && repository.full_name === 'todioxx/livros'
+  );
+  if (!tokenResponse.ok || !tokenData.token || !scoped || tokenData.permissions?.contents !== 'write') {
+    throw new Error('Não foi possível obter autorização restrita para remover o PDF antigo.');
+  }
+
+  const headers = {
+    Authorization: 'Bearer ' + tokenData.token,
+    Accept: 'application/vnd.github+json',
+    'X-GitHub-Api-Version': '2022-11-28'
+  };
+  const encodedPath = path.split('/').map(encodeURIComponent).join('/');
+  const fileResponse = await fetch('https://api.github.com/repos/todioxx/livros/contents/' + encodedPath + '?ref=main', { headers });
+  if (fileResponse.status === 404) return;
+  const fileData = await fileResponse.json().catch(() => ({}));
+  if (!fileResponse.ok || !fileData.sha || fileData.path !== path) {
+    throw new Error('Não foi possível confirmar o PDF antigo no GitHub.');
+  }
+
+  const deleteResponse = await fetch('https://api.github.com/repos/todioxx/livros/contents/' + encodedPath, {
+    method: 'DELETE',
+    headers: { ...headers, 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      message: 'Remover PDF substituído sem referências',
+      sha: fileData.sha,
+      branch: 'main'
+    })
+  });
+  if (!deleteResponse.ok && deleteResponse.status !== 404) {
+    const errorData = await deleteResponse.json().catch(() => ({}));
+    throw new Error(errorData.message || 'O GitHub não aceitou a exclusão do PDF antigo.');
+  }
+}
+
 async function deleteUnreferencedCover(sql, oldCoverUrl) {
   const path = getManagedCoverPath(oldCoverUrl);
   if (!path) return;
@@ -166,9 +254,10 @@ export default async function handler(req, res) {
     }
 
     if (!b.id) return json(res, 400, { message: 'ID do livro não informado.' });
-    const previous = await sql`SELECT cover_url FROM books WHERE id=${b.id} LIMIT 1`;
+    const previous = await sql`SELECT cover_url,download_url FROM books WHERE id=${b.id} LIMIT 1`;
     if (!previous.length) return json(res, 404, { message: 'Livro não encontrado.' });
     const oldCoverUrl = previous[0].cover_url || null;
+    const oldPdfUrl = previous[0].download_url || null;
     const updated = await sql`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`;
     if (!updated.length) return json(res, 404, { message: 'Livro não encontrado.' });
 
@@ -177,6 +266,13 @@ export default async function handler(req, res) {
         await deleteUnreferencedCover(sql, oldCoverUrl);
       } catch (cleanupError) {
         console.error('A capa antiga foi mantida porque a limpeza não pôde ser concluída:', cleanupError);
+      }
+    }
+    if (oldPdfUrl && oldPdfUrl !== (b.downloadUrl || null)) {
+      try {
+        await deleteUnreferencedPdf(sql, oldPdfUrl);
+      } catch (cleanupError) {
+        console.error('O PDF antigo foi mantido porque a limpeza não pôde ser concluída:', cleanupError);
       }
     }
     return json(res, 200, { ok: true });
