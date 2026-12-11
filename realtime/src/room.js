@@ -33,7 +33,7 @@ export class Room extends DurableObject {
 
   tableSnapshot() {
     return [...this.tableSessions.values()].map(table => ({
-      slot: table.slot, book: table.book, members: table.members.length,
+      slot: table.slot, book: table.book, members: table.members.length, sessionId: table.sessionId,
       emptyAt: table.emptyAt || null,
       expiresAt: table.emptyAt ? table.emptyAt + 120000 : null
     }));
@@ -75,6 +75,7 @@ export class Room extends DurableObject {
       .filter(table => !table.members.length && table.emptyAt)
       .reduce((min, table) => Math.min(min, table.emptyAt + 120000), Infinity);
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(next);
+    else await this.ctx.storage.deleteAlarm();
     return changed;
   }
 
