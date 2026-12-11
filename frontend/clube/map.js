@@ -42,13 +42,40 @@ export const ROWS = [
   '#' + 'a'.repeat(30) + '#',
   '#' + 'a'.repeat(30) + '#',
   '#' + 's'.repeat(30) + '#',
+  '#'.repeat(32),
+  '#'.repeat(32),
+  '#gggggggggggggggggggggggggggggg#',
+  '#gggggggggggggssggggggggggggggg#',
+  '#ggpggggggggggssggggggggggpgggg#',
+  '#gggggggggggggssggggggggggggggg#',
+  '#ggggggssssssssssssssssssgggggg#',
+  '#ggggggsggbgggggggbggggsgggggg#',
+  '#ggggggsgggggffffggggggsgggggg#',
+  '#ggggggsgggggffffggggggsgggggg#',
+  '#ggggggsgggggffffggggggsgggggg#',
+  '#ggggggsggbgggggggbggggsgggggg#',
+  '#ggggggssssssssssssssssssgggggg#',
+  '#gggggggggggggssggggggggggggggg#',
+  '#ggpggggggggggssggggggggggpgggg#',
+  '#gggggggggggggssggggggggggggggg#',
+  '#gggggggggggggddggggggggggggggg#',
   '#'.repeat(32)
-];
+].map(row => row.padEnd(32, '#').slice(0,32));
+
+export const DESTINATIONS = {
+  biblioteca: { x: 248, y: 312 },
+  rua: { x: 248, y: 376 },
+  jardim: { x: 248, y: 552 }
+};
+export function nearPortal(x,y) {
+  return (Math.abs(x-256)<28 && Math.abs(y-344)<18) ||
+    (Math.abs(x-256)<28 && Math.abs(y-744)<24);
+}
 
 export const WIDTH = ROWS[0].length;
 export const HEIGHT = ROWS.length;
 
-const BLOCKING = new Set(['#', 'W', 'w', 'h', 'p', 'L', 'A', 'B', 'C', 'D', '1', '2', '3', '4', '5', '6', '7', '8']);
+const BLOCKING = new Set(['#', 'f', 'b', 'W', 'w', 'h', 'p', 'L', 'A', 'B', 'C', 'D', '1', '2', '3', '4', '5', '6', '7', '8']);
 
 export const SHELF_SLOTS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 export const TABLE_SLOTS = ['A', 'B', 'C', 'D'];
