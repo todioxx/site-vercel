@@ -29,6 +29,7 @@ const state = {
 let world;
 let connection;
 let reporting = null;
+let pendingTableTimer = null;
 
 function el(tag, className, text, parent) {
   const node = document.createElement(tag);
@@ -72,7 +73,28 @@ function banner(text, actionLabel, action) {
 
 // ---------- Painéis de livros ----------
 
+function clearPendingTable() {
+  clearTimeout(pendingTableTimer);
+  pendingTableTimer = null;
+  state.pendingTableSlot = null;
+}
+
+function requestTableJoin(slot, book, statusNode) {
+  clearPendingTable();
+  if (!connection?.open || !connection.send({ t: 'table-join', slot, book })) {
+    statusNode.textContent = 'A conexão com a sala caiu. Aguarde a reconexão e tente novamente.';
+    return;
+  }
+  state.pendingTableSlot = slot;
+  pendingTableTimer = setTimeout(() => {
+    if (state.pendingTableSlot !== slot) return;
+    clearPendingTable();
+    statusNode.textContent = 'O servidor não respondeu ao pedido para abrir a mesa. Atualize a página; se continuar, o servidor de tempo real precisa ser publicado novamente.';
+  }, 10000);
+}
+
 function leaveActiveTable() {
+  clearPendingTable();
   const slot = state.activeTable?.slot || state.pendingTableSlot;
   if (!slot) return;
   connection?.send({ t: 'table-leave', slot });
@@ -173,7 +195,7 @@ function openTable(slot, requestState = true) {
       el('p', 'muted', active.book.author || '', info);
       const join = el('button', 'club-primary', 'Entrar na discussão', body);
       join.type = 'button';
-      join.onclick = () => { state.pendingTableSlot = slot; connection?.send({ t: 'table-join', slot, book: active.book }); };
+      join.onclick = () => requestTableJoin(slot, active.book, status);
     } else {
       status.textContent = 'Esta mesa está livre. Escolha um livro para iniciar uma nova discussão.';
       const grid = el('div', 'cover-grid table-book-picker', '', body);
@@ -181,8 +203,7 @@ function openTable(slot, requestState = true) {
         coverButton(book, grid, () => {
           status.textContent = 'Abrindo a mesa…';
           grid.remove();
-          state.pendingTableSlot = slot;
-          connection?.send({ t: 'table-join', slot, book });
+          requestTableJoin(slot, book, status);
         });
       });
     }
@@ -586,6 +607,7 @@ function onMessage(message) {
     }
     return;
   } else if (message.t === 'table-joined') {
+    clearPendingTable();
     renderTableRoom(message.table, message.history || []);
     return;
   } else if (message.t === 'table-message') {
@@ -636,6 +658,11 @@ function onMessage(message) {
       (message.history || []).forEach(addPrivateChat);
     }
   } else if (message.t === 'notice') {
+    if (state.pendingTableSlot) {
+      const status = $('#panelBody').querySelector('.muted');
+      clearPendingTable();
+      if (status) status.textContent = message.text;
+    }
     addNotice(message.text);
   }
 }
