@@ -32,10 +32,30 @@
       <span>Conversa</span> <span id="peopleCount" class="people-count">0 na sala</span>
     </button>
     <div class="chat-body" id="chatBody">
-      <ol id="chatLog" class="chat-log" aria-live="polite"></ol>
+      <div class="chat-tabs" role="tablist" aria-label="Tipo de conversa">
+        <button type="button" class="chat-tab active" id="globalTab" role="tab" aria-selected="true">Global</button>
+        <button type="button" class="chat-tab" id="privateTab" role="tab" aria-selected="false">Privado</button>
+      </div>
+      <div id="globalChatPane" class="chat-pane">
+        <ol id="chatLog" class="chat-log" aria-live="polite"></ol>
+      </div>
+      <div id="privateChatPane" class="chat-pane" hidden>
+        <label class="private-recipient-label" for="privateRecipient">Conversar com</label>
+        <select id="privateRecipient" class="private-recipient">
+          <option value="">Escolha uma pessoa online…</option>
+        </select>
+        <ol id="privateChatLog" class="chat-log" aria-live="polite"></ol>
+        <p id="privateEmpty" class="chat-empty">Escolha uma pessoa que esteja na biblioteca para iniciar uma conversa privada.</p>
+      </div>
       <form id="chatForm" class="chat-form" autocomplete="off">
-        <label class="sr-only" for="chatInput">Mensagem para a sala</label>
-        <input id="chatInput" maxlength="300" placeholder="Escreva para a sala…" disabled>
+        <label class="sr-only" for="chatInput">Mensagem</label>
+        <div class="chat-compose">
+          <input id="chatInput" maxlength="300" placeholder="Escreva para a sala…" disabled>
+          <div class="emoji-wrap">
+            <button type="button" id="emojiToggle" class="emoji-toggle" aria-label="Abrir emojis" aria-expanded="false" disabled>☺</button>
+            <div id="emojiPicker" class="emoji-picker" hidden aria-label="Escolha um emoji"></div>
+          </div>
+        </div>
         <button type="submit" id="chatSend" disabled>Enviar</button>
       </form>
     </div>
