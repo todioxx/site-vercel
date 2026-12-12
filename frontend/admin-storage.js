@@ -71,7 +71,7 @@ function render(){
   if(!preview.length)el('p','Nenhuma réplica aposentada encontrada.',$('cleanup-queue'));
   for(const r of preview){
     const age=Math.max(0,Math.floor((Date.now()-Date.parse(r.retired_at))/3600000));
-    const line=el('article',null,$('queue'));line.className='storage-card';
+    const line=el('article',null,$('cleanup-queue'));line.className='storage-card';
     el('strong',r.book_titles||'Sem livro vinculado',line);
     el('div','SHA-256: '+r.sha256,line);
     el('div','Réplica: '+r.provider+' · '+r.object_key,line);
