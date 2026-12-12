@@ -210,7 +210,7 @@ async function inspectExistingPdf(token,path,expectedSha,size){
   if(!response.ok)throw new Error('Não foi possível confirmar se o PDF já foi enviado. A tentativa foi interrompida para evitar duplicação.');
   return {exists:true,matches:data.size===size&&data.sha===expectedSha};
 }
-let pdfUploadActive=false, pdfUploadRequest=null, pdfUploadCancelled=false;
+let pdfUploadActive=false, pdfUploadRequest=null, pdfUploadCancelled=false, pdfReservation=null;
 const pdfProgress=document.createElement('div');
 pdfProgress.hidden=true;
 const pdfMeter=document.createElement('progress');
@@ -219,7 +219,12 @@ const pdfDetail=document.createElement('p');
 pdfDetail.setAttribute('role','status');
 const pdfCancel=document.createElement('button');
 pdfCancel.type='button';pdfCancel.className='secondary';pdfCancel.textContent='Cancelar envio do PDF';
-pdfCancel.onclick=()=>{pdfUploadCancelled=true;pdfUploadRequest?.abort();pdfCancel.disabled=true;pdfDetail.textContent='Cancelando envio…';};
+pdfCancel.onclick=async()=>{
+  pdfUploadCancelled=true;pdfUploadRequest?.abort();pdfCancel.disabled=true;pdfDetail.textContent='Cancelando envio e liberando reserva…';
+  const pending=pdfReservation;
+  if(pending){try{const result=await api('/api/pdf-file',{method:'POST',body:{cancel:true,sha256:pending.sha256,reservationToken:pending.token}});pdfDetail.textContent=result.message||'Envio cancelado.';pdfReservation=null;}catch(error){pdfDetail.textContent='Transferência interrompida, mas não foi possível liberar a reserva: '+error.message;}}
+  else pdfDetail.textContent='Transferência interrompida. Nenhuma reserva foi criada nesta etapa.';
+};
 pdfProgress.append(pdfMeter,pdfDetail,pdfCancel);
 pdfPageStatus.after(pdfProgress);
 function pdfPut(url,headers,body,provider='GitHub'){
@@ -249,17 +254,18 @@ async function uploadPrivatePdf(file,books,id,destination){
   const provider=destination==='b2'?'backblaze':'coritan';
   const name=storageNames[destination];
   const sha256=await digestHex('SHA-256',await file.arrayBuffer());
+  const token=reservationToken(sha256);pdfReservation={sha256,token};
   const key='PDFs/'+sha256+'.pdf';
   let finalKey=key;
   if(books.some(b=>String(b.id)!==String(id)&&isB2(b.downloadUrl)&&new URL(b.downloadUrl).searchParams.get('key')===key))throw new Error('PDF já vinculado a outro livro.');
   say('Preparando envio ao '+name+'…');
-  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:reservationToken(sha256)}});
+  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:token}});
   if(auth.key!==key||auth.provider!==provider)throw new Error('Autorização de armazenamento inválida.');
   if(pdfUploadCancelled)throw new Error('Envio cancelado.');
   if(!auth.exists){
     const response=await pdfPut(auth.uploadUrl,{'Content-Type':'application/pdf'},file,name);
     if(!response.ok)throw new Error(name+' recusou o envio: HTTP '+response.status);
-    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:reservationToken(sha256),finalize:true}});
+    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:token,finalize:true}});
     if(!verified.exists||!(verified.key===key||provider==='backblaze'&&new RegExp('^PDFs/'+sha256+'-[a-f0-9]{32}[.]pdf$').test(verified.key))||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
     finalKey=verified.key;
   }
@@ -276,7 +282,8 @@ async function uploadPdfDirect(file,id){
   gitBytes.set(gitPrefix);gitBytes.set(bytes,gitPrefix.length);
   const expectedBlobSha=await digestHex('SHA-1',gitBytes);
   say('Preparando autorização segura para o GitHub…');
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:await githubUploadBody(file,'pdf',id)});
+  const uploadAuthBody=await githubUploadBody(file,'pdf',id);pdfReservation={sha256:uploadAuthBody.sha256,token:uploadAuthBody.reservationToken};
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:uploadAuthBody});
   if(!authorization?.token||authorization.repository!=='todioxx/livros')throw new Error('A autorização temporária não corresponde ao repositório de PDFs esperado.');
   const contentBase64=await fileToBase64(file);
   const retryKey='pending-pdf:'+expectedBlobSha;
@@ -492,7 +499,7 @@ form.onsubmit=async e=>{
     }
     say('Salvando livro…');
     await api('/api/admin/books',{method:isEditing?'PATCH':'POST',body:data});
-    if(uploadedPdf){
+    if(uploadedPdf){pdfReservation=null;
       for(let i=sessionStorage.length-1;i>=0;i--){
         const key=sessionStorage.key(i);
         if(key?.startsWith('pending-pdf:')&&sessionStorage.getItem(key)===uploadedPdf.filename)sessionStorage.removeItem(key);
@@ -513,7 +520,7 @@ form.onsubmit=async e=>{
       say('O envio de '+sent.join(' e ')+' ao armazenamento escolhido foi concluído, mas o cadastro não foi salvo: '+error.message+' Tente novamente com os mesmos arquivos; o sistema verifica os hashes no destino e reutiliza arquivos sem vínculo. Nenhum arquivo é excluído automaticamente.');
     }else say(error.message);
   }finally{
-    pdfUploadActive=false;storage.disabled=false;pdfCancel.disabled=true;submitButtons.forEach(b=>b.disabled=false);
+    pdfUploadActive=false;storage.disabled=false;pdfCancel.disabled=true;if(!pdfUploadCancelled)pdfReservation=null;submitButtons.forEach(b=>b.disabled=false);
   }
 };
 document.querySelector('#clear').onclick=reset;
