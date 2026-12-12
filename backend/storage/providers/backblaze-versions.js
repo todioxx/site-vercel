@@ -13,11 +13,11 @@ async function authorize(){
  const response=await fetch('https://api.backblazeb2.com/b2api/v3/b2_authorize_account',{headers:{Authorization:'Basic '+Buffer.from(id+':'+secret).toString('base64')},signal:AbortSignal.timeout(15000)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok||!data.authorizationToken||!data.apiInfo?.storageApi?.apiUrl)throw new Error('Backblaze authorization failed ('+response.status+'): '+String(data.code||'api_error')+' '+String(data.message||'missing storageApi.apiUrl'));
- const allowed=data.apiInfo?.storageApi?.allowed||{};
- const capabilities=allowed.capabilities||[];
+ const storage=data.apiInfo.storageApi;
+ const capabilities=storage.capabilities||[];
  if(!capabilities.includes('deleteFiles')||!capabilities.includes('listFiles'))throw new Error('Backblaze application key requires listFiles and deleteFiles capabilities');
- if(allowed.bucketName!==process.env.B2_BUCKET_NAME||!allowed.bucketId)throw new Error('Backblaze key is not scoped to configured bucket '+String(process.env.B2_BUCKET_NAME));
- return {apiUrl:data.apiInfo.storageApi.apiUrl,token:data.authorizationToken,bucketId:allowed.bucketId};
+ if(storage.bucketName!==process.env.B2_BUCKET_NAME||!storage.bucketId)throw new Error('Backblaze key is not scoped to configured bucket '+String(process.env.B2_BUCKET_NAME));
+ return {apiUrl:data.apiUrl,token:data.authorizationToken,bucketId:storage.bucketId};
 }
 
 export async function deleteAllBackblazeVersions(objectKey){
