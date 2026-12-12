@@ -60,7 +60,7 @@ export default async function handler(req, res) {
     if(duplicates.length)return json(res,409,{message:'Arquivo já vinculado a outro livro: '+duplicates[0].title});
     const token=String(req.body?.reservationToken||'');
     if(!/^[a-f0-9-]{36}$/.test(token))return json(res,400,{message:'Reserva inválida.'});
-    if(!await reserveHash(sql,sha256,token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
+    if(assetType==='pdf'&&!await reserveHash(sql,sha256,token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
     const jwt = createAppJwt(appId, privateKey);
     const response = await fetch(
       'https://api.github.com/app/installations/' + encodeURIComponent(installationId) + '/access_tokens',
