@@ -31,7 +31,7 @@ function render(){
       const failed=latest.state==='failed'&&latest.error_message==='Preview recovery test: simulated stale running';
       if(requested||stale||failed){
         const line=el('p','Teste de recuperação de execução travada — teste9 · operação #'+latest.id,$('queue'));
-        const action=requested?'recovery-test-stuck':failed?'recovery-test-run-stuck':null;
+        const action=requested?'recovery-test-stuck':(stale||failed)?'recovery-test-run-stuck':null;
         if(action){
           const b=el('button',requested?'Simular execução travada':'Recuperar operação travada',line);b.type='button';
           b.onclick=async()=>{if(!window.confirm(requested?'Marcar a operação como running há 16 minutos?':'Recuperar automaticamente a operação travada?'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action,operationId:latest.id,confirm:true}});await load();$('notice').textContent=result.message||'Recuperação executada: '+result.execution?.state;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
