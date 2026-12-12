@@ -1,3 +1,4 @@
+import {createHash} from 'node:crypto';
 import { getProvider, validKey } from './registry.js';
 
 export function pdfReference(value) {
@@ -12,12 +13,28 @@ export function pdfReference(value) {
     return { provider, key };
   } catch { return null; }
 }
-export async function preparePdf(provider, sha256) {
+export async function preparePdf(provider, sha256, token, finalize=false) {
   const key = 'PDFs/' + String(sha256 || '') + '.pdf';
   if (!validKey(key)) throw new Error('Invalid PDF hash');
   const storage = getProvider(provider);
-  const existing = await storage.stat(key);
-  return { provider, key, exists: existing !== null, uploadUrl: existing ? null : storage.sign('PUT',key,1800) };
+  if(!/^[a-f0-9-]{36}$/.test(token))throw Error('Invalid reservation');
+  const staging='staging/'+token+'/'+sha256+'.pdf';
+  async function verified(objectKey){
+    const r=await fetch(storage.sign('GET',objectKey,300),{redirect:'error',signal:AbortSignal.timeout(20000)});
+    if(!r.ok||!r.body)throw Error('PDF unavailable');
+    const reader=r.body.getReader(),chunks=[];let size=0;
+    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>45*1024*1024)throw Error('PDF too large');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+    const bytes=Buffer.concat(chunks);
+    if(bytes.subarray(0,5).toString()!=='%PDF-'||createHash('sha256').update(bytes).digest('hex')!==sha256)throw Error('PDF integrity mismatch');
+    return bytes;
+  }
+  if(await storage.stat(key)){await verified(key);return {provider,key,exists:true,uploadUrl:null};}
+  if(!finalize)return {provider,key,exists:false,uploadUrl:storage.sign('PUT',staging,1800)};
+  const bytes=await verified(staging);
+  const r=await fetch(storage.sign('PUT',key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','If-None-Match':'*'},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});
+  if(!r.ok&&r.status!==412)throw Error('Conditional promotion failed');
+  await verified(key);
+  return {provider,key,exists:true,uploadUrl:null};
 }
 export function downloadPdf(provider,key,filename=null) {
   return getProvider(provider).sign('GET',key,3600,new Date(),filename);
