@@ -1,3 +1,5 @@
+import { randomUUID, createHash } from 'node:crypto';
+import { getProvider } from '../../storage/registry.js';
 import { executeOperation } from '../../storage/executor.js';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
@@ -11,6 +13,31 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='conditional-probe'){
+        if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true||!['backblaze','coritan'].includes(body.provider))return json(res,400,{message:'Teste permitido somente em Preview com confirmação.'});
+        const key='staging/'+randomUUID()+'/'+createHash('sha256').update('conditional probe').digest('hex')+'.pdf';
+        const result={provider:body.provider,key,first:null,second:null,intact:false,versionUnchanged:null,cleanup:false};
+        try{
+          const p=getProvider(body.provider);
+          const request=(method,bytes)=>fetch(p.sign(method,key,60,new Date(),null,method==='PUT'),{method,redirect:'error',signal:AbortSignal.timeout(6500),...(method==='PUT'?{headers:{'Content-Type':'application/pdf','If-None-Match':'*'},body:bytes}:{})});
+          if(await p.stat(key))return json(res,409,{message:'Probe collision'});
+          const original='%PDF-1.4\nconditional probe original\n';
+          try{
+            const first=await request('PUT',original);result.first=first.status;
+            if(!first.ok)return json(res,409,result);
+            const before=first.headers.get('x-amz-version-id');
+            const second=await request('PUT','%PDF-1.4\nconditional probe replacement\n');result.second=second.status;
+            const read=await request('GET');
+            result.intact=read.ok&&(await read.text())===original;
+            const after=read.headers.get('x-amz-version-id');
+            result.versionUnchanged=before&&after?before===after:null;
+          }finally{
+            const removed=await request('DELETE');
+            result.cleanup=removed.ok&&!(await p.stat(key));
+          }
+          return json(res,200,result);
+        }catch{return json(res,409,{...result,message:'Probe failed; check isolated key for cleanup.'});}
+      }
       if(body.action==='execute'){
         const id=String(body.operationId||'');
         if(!/^\d{1,18}$/.test(id)||body.confirm!==true)return json(res,400,{message:'Confirmação inválida.'});
