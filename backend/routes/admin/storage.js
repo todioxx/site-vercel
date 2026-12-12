@@ -12,6 +12,20 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='cleanup-accelerated-preview'){
+        if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Simulação acelerada disponível somente no Preview.'});
+        const rows=await sql`SELECT r.id AS replica_id,r.asset_id,r.provider,r.bucket,r.object_key,r.retired_at,
+          a.provider AS active_provider,a.bucket AS active_bucket,a.object_key AS active_object_key,a.sha256,a.status AS asset_status,
+          (SELECT string_agg(b.title, ', ' ORDER BY b.title) FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_titles,
+          (SELECT count(*)::int FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_references,
+          EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified') AS active_replica_verified,
+          NOT EXISTS(SELECT 1 FROM storage_operations o WHERE o.asset_id=a.id AND o.state IN ('requested','running')) AS no_operation_in_progress,
+          (r.provider IS DISTINCT FROM a.provider OR r.bucket IS DISTINCT FROM a.bucket OR r.object_key IS DISTINCT FROM a.object_key) AS is_not_active
+          FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
+          WHERE r.asset_id=186 AND r.state='retired' ORDER BY r.retired_at`;
+        const simulated=rows.map(r=>({...r,simulated_age_eligible:true,simulated_eligible:r.asset_status==='verified'&&r.active_replica_verified&&r.no_operation_in_progress&&r.is_not_active,real_retired_at:r.retired_at,simulation:'Relógio acelerado apenas para auditoria; nenhuma data foi alterada e nenhuma exclusão foi executada.'}));
+        return json(res,200,{mode:'preview-only',assetId:186,simulatedGraceHours:24,realDatesChanged:false,physicalDeletion:false,replicas:simulated});
+      }
       if(['recovery-test-fail','recovery-test-run','recovery-test-stuck','recovery-test-run-stuck'].includes(body.action)){
         if(process.env.VERCEL_ENV!=='preview'||process.env.STORAGE_EXECUTOR_ENABLED!=='true'||body.confirm!==true)return json(res,403,{message:'Teste indisponível.'});
         const asset=await sql`SELECT id FROM storage_assets WHERE id=186 AND sha256='0e35bc621a63041724441629a6235a205cc2bc9fb3a1170257fa50127bcaa232' AND status='verified' AND deletion_started_at IS NULL AND EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=186)`;
