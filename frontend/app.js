@@ -83,6 +83,14 @@ function samplePdf(book) {
   return new Blob([Uint8Array.from(pdf, c => c.charCodeAt(0) & 255)], { type: 'application/pdf' });
 }
 
+function b2DownloadUrl(value) {
+  try {
+    const u=new URL(value);
+    if(u.pathname!=='/api/pdf-file'||!/^PDFs\/[a-f0-9]{64}\.pdf$/.test(u.searchParams.get('key')||'')) return null;
+    return '/api/pdf-file?'+new URLSearchParams({key:u.searchParams.get('key'),download:'1'});
+  } catch { return null; }
+}
+
 async function download(url, name) {
   try {
     const res = await fetch(url);
@@ -176,7 +184,8 @@ function open(book) {
     add('dt', '', k, box);
     add('dd', '', v, box);
   };
-  const type = book.file ? (book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '') : 'pdf';
+  const b2Download = b2DownloadUrl(book.file);
+  const type = b2Download ? 'pdf' : book.file ? (book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '') : 'pdf';
   item('Primeira publicação', String(book.year || 'Não informada'));
   item('Tipo de arquivo', type ? type.toUpperCase() : 'Link externo');
   item('Páginas', book.pages || 'Não informado');
@@ -220,9 +229,10 @@ function open(book) {
   const name = (book.file && linkName(book.file)) || slug(book.title) + (book.file ? (type ? '.' + type : '') : '-exemplo.pdf');
   if (pdfUrl) URL.revokeObjectURL(pdfUrl);
   pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
-  link.href = book.file || pdfUrl;
+  link.href = b2Download || book.file || pdfUrl;
   link.download = name;
-  if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
+  if (b2Download) { link.removeAttribute('download'); }
+  else if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
   else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
   paintHearts();
   if (!modal.open) modal.showModal();
