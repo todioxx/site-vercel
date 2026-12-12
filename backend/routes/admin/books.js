@@ -280,20 +280,7 @@ export default async function handler(req, res) {
     const updated = await sql`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`;
     if (!updated.length) return json(res, 404, { message: 'Livro não encontrado.' });
 
-    if (oldCoverUrl && oldCoverUrl !== (b.coverUrl || null)) {
-      try {
-        await deleteUnreferencedCover(sql, oldCoverUrl);
-      } catch (cleanupError) {
-        console.error('A capa antiga foi mantida porque a limpeza não pôde ser concluída:', cleanupError);
-      }
-    }
-    if (oldPdfUrl && oldPdfUrl !== (b.downloadUrl || null)) {
-      try {
-        await deleteUnreferencedPdf(sql, oldPdfUrl);
-      } catch (cleanupError) {
-        console.error('O PDF antigo foi mantido porque a limpeza não pôde ser concluída:', cleanupError);
-      }
-    }
+    // Retired assets are queued transactionally by Neon; never delete inline.
     return json(res, 200, { ok: true });
   } catch (error) {
     console.error(error);
