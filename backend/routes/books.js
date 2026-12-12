@@ -15,6 +15,7 @@ export default async function handler(req, res) {
       b.id, b.title, b.author, b.description, b.year, b.genre, b.pages,
       b.cover_url AS "coverUrl",
       b.download_url AS "downloadUrl",
+      CASE WHEN EXISTS (SELECT 1 FROM storage_assets a WHERE a.id=b.pdf_asset_id AND a.status='verified' AND a.deletion_started_at IS NULL) THEN '/api/book-download?id=' || b.id END AS "stableDownloadUrl",
       b.created_at AS "createdAt",
       COALESCE(ra.rating_average, 0)::numeric(3,2) AS "ratingAverage",
       COALESCE(ra.rating_count, 0)::integer AS "ratingCount",
