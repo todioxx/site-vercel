@@ -1,4 +1,4 @@
-import { readPhysical } from '../../storage/physical.js';
+import { readPhysical, deletePhysical } from '../../storage/physical.js';
 import { recoverMigration } from '../../storage/recovery.js';
 import { executeOperation } from '../../storage/executor.js';
 import { currentUser } from '../../lib/auth.js';
@@ -13,6 +13,50 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='replica-cleanup-request'){
+        if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Limpeza física disponível somente no Preview.'});
+        const rid=String(body.replicaId||'');if(!/^\\d{1,18}$/.test(rid))return json(res,400,{message:'Réplica inválida.'});
+        const rows=await sql`INSERT INTO storage_replica_cleanup_operations(replica_id,asset_id,expected_sha256)
+          SELECT r.id,r.asset_id,a.sha256 FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
+          WHERE r.id=${rid}::bigint AND r.asset_id=186 AND r.state='retired'
+          AND r.retired_at<=now()-interval '24 hours'
+          AND a.status='verified' AND a.deletion_started_at IS NULL
+          AND NOT (r.provider=a.provider AND r.bucket=a.bucket AND r.object_key=a.object_key)
+          AND EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified')
+          AND NOT EXISTS(SELECT 1 FROM storage_upload_reservations u WHERE u.sha256=a.sha256 AND u.expires_at>now())
+          AND NOT EXISTS(SELECT 1 FROM storage_operations o WHERE o.asset_id=a.id AND o.state IN ('requested','running'))
+          AND NOT EXISTS(SELECT 1 FROM storage_replica_cleanup_operations q WHERE q.replica_id=r.id AND q.state IN ('requested','running','completed'))
+          ON CONFLICT DO NOTHING RETURNING id,state`;
+        return json(res,rows.length?202:409,{message:rows.length?'Exclusão de réplica solicitada; aguardando execução confirmada.':'Réplica ainda não elegível ou já possui solicitação.',operation:rows[0]||null});
+      }
+      if(body.action==='replica-cleanup-execute'){
+        if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Execução disponível somente no Preview.'});
+        const oid=String(body.operationId||'');if(!/^\\d{1,18}$/.test(oid))return json(res,400,{message:'Operação inválida.'});
+        const claimed=await sql`UPDATE storage_replica_cleanup_operations SET state='running',started_at=now() WHERE id=${oid}::bigint AND state='requested' RETURNING *`;
+        if(!claimed.length)return json(res,409,{message:'Solicitação indisponível ou já iniciada.'});
+        const op=claimed[0];
+        try{
+          const rows=await sql`SELECT r.*,a.sha256,a.size_bytes,a.status AS asset_status,a.provider AS active_provider,a.bucket AS active_bucket,a.object_key AS active_key,a.deletion_started_at
+            FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
+            WHERE r.id=${op.replica_id} AND r.asset_id=186 AND r.state='retired' AND r.retired_at<=now()-interval '24 hours'
+            AND a.sha256=${op.expected_sha256} AND a.status='verified' AND a.deletion_started_at IS NULL
+            AND NOT (r.provider=a.provider AND r.bucket=a.bucket AND r.object_key=a.object_key)
+            AND EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified')
+            AND NOT EXISTS(SELECT 1 FROM storage_upload_reservations u WHERE u.sha256=a.sha256 AND u.expires_at>now())
+            AND NOT EXISTS(SELECT 1 FROM storage_operations o WHERE o.asset_id=a.id AND o.state IN ('requested','running'))
+            AND NOT EXISTS(SELECT 1 FROM storage_replica_cleanup_operations q WHERE q.asset_id=a.id AND q.id<>${op.id} AND q.state='running')`;
+          const r=rows[0];if(!r)throw Error('Proteções de elegibilidade não satisfeitas.');
+          const target={...r,provider:r.provider,bucket:r.bucket,object_key:r.object_key,sha256:r.sha256,size_bytes:r.size_bytes};
+          await deletePhysical(target);
+          const gone=await sql`UPDATE storage_replicas SET state='deleted' WHERE id=${r.id} AND state='retired' RETURNING id`;
+          if(!gone.length)throw Error('Exclusão física feita, mas registro não foi atualizado; requer reconciliação.');
+          await sql`UPDATE storage_replica_cleanup_operations SET state='completed',finished_at=now(),error_message=NULL WHERE id=${op.id}`;
+          return json(res,200,{state:'completed',replicaId:r.id,provider:r.provider,objectKey:r.object_key,message:'Réplica excluída e confirmada; cópia principal preservada.'});
+        }catch(e){
+          await sql`UPDATE storage_replica_cleanup_operations SET state='failed',finished_at=now(),error_message='cleanup: execução não concluída; requer auditoria' WHERE id=${op.id}`;
+          return json(res,409,{message:e.message});
+        }
+      }
       if(body.action==='cleanup-physical-audit-preview'){
         if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Auditoria física disponível somente no Preview.'});
         const assets=await sql`SELECT * FROM storage_assets WHERE id=186 AND status='verified' AND deletion_started_at IS NULL`;
