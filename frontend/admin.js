@@ -35,7 +35,7 @@ async function findAsset(file,kind,books,id){
   const repo=kind==='pdf'?'todioxx/livros':'todioxx/assets-site';
   const folder=kind==='pdf'?'PDFs/':'book-covers/';
   const field=kind==='pdf'?'downloadUrl':'coverUrl';
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:kind}});
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:kind,sha256:await digestHex('SHA-256',await file.arrayBuffer()),bookId:id||''}});
   if(!authorization?.token||authorization.repository!==repo)throw new Error('Autorização de arquivo inválida.');
   const response=await fetch('https://api.github.com/repos/'+repo+'/git/trees/main?recursive=1',{headers:{Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(30000)});
   const tree=await response.json();if(!response.ok||tree.truncated||!Array.isArray(tree.tree))throw new Error('Não foi possível verificar duplicidades de '+kind+'. Nenhum envio iniciado.');
@@ -104,7 +104,7 @@ function coverTitleSlug(title){
   return slug||'livro';
 }
 
-async function uploadCoverDirect(file,title){
+async function uploadCoverDirect(file,title,id){
   const {bytes,extension}=await inspectCover(file);
   const sha256=await digestHex('SHA-256',bytes);
   const slug=coverTitleSlug(title);
@@ -112,7 +112,7 @@ async function uploadCoverDirect(file,title){
   const cached=uploadedCoverCache.get(key);
   if(cached?.state==='uploaded')return cached;
   say('Preparando autorização segura para o GitHub…');
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'cover'}});
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'cover',sha256,bookId:id||''}});
   if(!authorization?.token||authorization.repository!=='todioxx/assets-site')throw new Error('A autorização temporária não corresponde ao repositório de capas esperado.');
 
   const prefix=new TextEncoder().encode('blob '+bytes.length+'\0');
@@ -251,7 +251,7 @@ async function uploadPrivatePdf(file,books,id,destination){
   }
   return {url,filename:key.split('/').pop(),reused:auth.exists};
 }
-async function uploadPdfDirect(file){
+async function uploadPdfDirect(file,id){
   checkPdfSize(file);
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
   const bytes=new Uint8Array(await file.arrayBuffer());
@@ -261,7 +261,7 @@ async function uploadPdfDirect(file){
   gitBytes.set(gitPrefix);gitBytes.set(bytes,gitPrefix.length);
   const expectedBlobSha=await digestHex('SHA-1',gitBytes);
   say('Preparando autorização segura para o GitHub…');
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'pdf'}});
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'pdf',sha256:await digestHex('SHA-256',bytes),bookId:id||''}});
   if(!authorization?.token||authorization.repository!=='todioxx/livros')throw new Error('A autorização temporária não corresponde ao repositório de PDFs esperado.');
   const contentBase64=await fileToBase64(file);
   const retryKey='pending-pdf:'+expectedBlobSha;
@@ -463,13 +463,13 @@ form.onsubmit=async e=>{
     validationStatus.textContent='Validação aprovada. '+(dimensions?'Capa '+dimensions+'. ':'')+(pdfFile?data.pages+' páginas. ':'')+'Enviando PDF antes da capa.';
     if(pdfFile){
       pdfProgress.hidden=false;pdfMeter.value=0;pdfCancel.disabled=false;pdfDetail.textContent='Preparando PDF…';
-      uploadedPdf=destination!=='github'?await uploadPrivatePdf(pdfFile,books,data.id,destination):existingPdf||await uploadPdfDirect(pdfFile);
+      uploadedPdf=destination!=='github'?await uploadPrivatePdf(pdfFile,books,data.id,destination):existingPdf||await uploadPdfDirect(pdfFile,data.id);
       pdfCancel.disabled=true;pdfDetail.textContent='PDF confirmado no '+storageNames[destination]+'.';
       data.downloadUrl=uploadedPdf.url;
       form.elements.downloadUrl.value=uploadedPdf.url;
     }
     if(coverFile){
-      uploadedCover=existingCover||await uploadCoverDirect(coverFile,data.title);
+      uploadedCover=existingCover||await uploadCoverDirect(coverFile,data.title,data.id);
       data.coverUrl=uploadedCover.url;form.elements.coverUrl.value=uploadedCover.url;
     }
     say('Salvando livro…');
