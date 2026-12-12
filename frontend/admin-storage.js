@@ -22,6 +22,18 @@ function render(){
   if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('queue'));
   for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('queue'));
   for(const op of data.operations||[]){const line=el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));if(op.state==='requested'){const b=el('button','Executar operação',line);b.type='button';b.onclick=async()=>{if(!window.confirm('Executar operação #'+op.id+' agora?'))return;b.disabled=true;try{await api('/api/admin/storage',{method:'POST',body:{action:'execute',operationId:op.id,confirm:true}});await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};}}
+  if(data.recoveryTestEnabled){
+    const latest=(data.operations||[]).find(o=>String(o.asset_id)==='186');
+    const a=data.assets.find(a=>String(a.id)==='186'&&a.provider==='github'&&a.status==='verified');
+    if(a&&latest&&latest.action==='migrate'&&latest.destination==='backblaze'){
+      const fail=latest.state==='requested',retry=latest.state==='failed'&&latest.error_message==='Preview recovery test: simulated failure before copy';
+      if(fail||retry){
+        const line=el('p','Teste de recuperação — teste9 · operação #'+latest.id,$('queue'));
+        const b=el('button',fail?'Simular falha':'Testar recuperação automática',line);b.type='button';
+        b.onclick=async()=>{if(!window.confirm(fail?'Simular falha antes da cópia do teste9?':'Executar recuperação do teste9?'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:fail?'recovery-test-fail':'recovery-test-run',operationId:latest.id,confirm:true}});await load();$('notice').textContent=result.message||'Recuperação executada: '+result.execution?.state;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+      }
+    }
+  }
   for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('queue'));
   for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+r.provider+' / '+r.object_key,$('queue'));
   filter();
