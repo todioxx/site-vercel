@@ -20,11 +20,11 @@ export default async function handler(req,res){
         return json(res,200,{...result,manual:true,message:'Limpeza manual de temporários concluída. Confira o resultado e atualize o inventário.'});
       }
       if(body.action==='replica-cleanup-request'){
-        if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Limpeza física disponível somente no Preview.'});
+        if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
         const rid=String(body.replicaId||'');if(!/^\\d{1,18}$/.test(rid))return json(res,400,{message:'Réplica inválida.'});
         const rows=await sql`INSERT INTO storage_replica_cleanup_operations(replica_id,asset_id,expected_sha256)
           SELECT r.id,r.asset_id,a.sha256 FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
-          WHERE r.id=${rid}::bigint AND r.asset_id=186 AND r.state='retired'
+          WHERE r.id=${rid}::bigint AND r.state='retired'
          
           AND a.status='verified' AND a.deletion_started_at IS NULL
           AND NOT (r.provider=a.provider AND r.bucket=a.bucket AND r.object_key=a.object_key)
@@ -36,7 +36,7 @@ export default async function handler(req,res){
         return json(res,rows.length?202:409,{message:rows.length?'Exclusão de réplica solicitada; aguardando execução confirmada.':'Réplica ainda não elegível ou já possui solicitação.',operation:rows[0]||null});
       }
       if(body.action==='replica-cleanup-execute'){
-        if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Execução disponível somente no Preview.'});
+        if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
         const oid=String(body.operationId||'');if(!/^\\d{1,18}$/.test(oid))return json(res,400,{message:'Operação inválida.'});
         const claimed=await sql`UPDATE storage_replica_cleanup_operations SET state='running',started_at=now() WHERE id=${oid}::bigint AND state='requested' RETURNING *`;
         if(!claimed.length)return json(res,409,{message:'Solicitação indisponível ou já iniciada.'});
@@ -44,7 +44,7 @@ export default async function handler(req,res){
         try{
           const rows=await sql`SELECT r.*,a.sha256,a.size_bytes,a.status AS asset_status,a.provider AS active_provider,a.bucket AS active_bucket,a.object_key AS active_key,a.deletion_started_at
             FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
-            WHERE r.id=${op.replica_id} AND r.asset_id=186 AND r.state='retired'
+            WHERE r.id=${op.replica_id} AND r.state='retired'
             AND a.sha256=${op.expected_sha256} AND a.status='verified' AND a.deletion_started_at IS NULL
             AND NOT (r.provider=a.provider AND r.bucket=a.bucket AND r.object_key=a.object_key)
             AND EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified')
