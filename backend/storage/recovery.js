@@ -1,7 +1,7 @@
 import {readPhysical} from './physical.js';
-export async function recoverMigration(sql,{verify=readPhysical}={}){
+export async function recoverMigration(sql,{verify=readPhysical,testAssetId=null}={}){
  const rows=await sql`SELECT o.id AS operation_id,o.destination,a.* FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id
- WHERE o.state='failed' AND o.action='migrate' AND o.finished_at<now()-interval '15 minutes'
+ WHERE (${testAssetId}::bigint IS NULL OR a.id=${testAssetId}::bigint) AND o.state='failed' AND o.action='migrate' AND o.finished_at<now()-interval '15 minutes'
  AND o.expected_sha256=a.sha256 AND a.status='verified' AND a.deletion_started_at IS NULL AND a.provider<>o.destination
  AND EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=a.id)
  AND NOT EXISTS(SELECT 1 FROM storage_operations n WHERE n.asset_id=a.id AND n.id>o.id)
