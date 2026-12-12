@@ -19,7 +19,7 @@ export function getProvider(name) {
   const config = definitions[name]();
   return Object.freeze({
     name,
-    sign: (method,key,seconds,now,attachmentName) => signS3(config,method,key,seconds,now,attachmentName),
+    sign: (method,key,seconds,now,attachmentName,createOnly) => signS3(config,method,key,seconds,now,attachmentName,createOnly),
     async stat(key) {
       const response = await fetch(signS3(config,'HEAD',key),{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(10000)});
       if(response.status===404) return null;
