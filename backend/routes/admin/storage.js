@@ -76,16 +76,19 @@ export default async function handler(req,res){
       }
       if(body.action==='cleanup-physical-audit-preview'){
         if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Auditoria física disponível somente no Preview.'});
-        const assets=await sql`SELECT * FROM storage_assets WHERE id=186 AND status='verified' AND deletion_started_at IS NULL`;
-        const a=assets[0];if(!a)return json(res,409,{message:'Ativo principal indisponível.'});
-        const refs=await sql`SELECT count(*)::int AS count FROM books WHERE pdf_asset_id=186 OR cover_asset_id=186`;
+        const assetId=String(body.assetId||'');
+        if(!/^\\d{1,18}$/.test(assetId))return json(res,400,{message:'Selecione um arquivo verificado para auditar.'});
+        const assets=await sql`SELECT * FROM storage_assets WHERE id=${assetId}::bigint AND status='verified' AND deletion_started_at IS NULL`;
+        const a=assets[0];if(!a)return json(res,409,{message:'Ativo principal indisponível ou não verificado.'});
+        const refs=await sql`SELECT count(*)::int AS count FROM books WHERE pdf_asset_id=${a.id} OR cover_asset_id=${a.id}`;
         const reservations=await sql`SELECT count(*)::int AS count FROM storage_upload_reservations WHERE sha256=${a.sha256} AND expires_at>now()`;
-        const activeOps=await sql`SELECT count(*)::int AS count FROM storage_operations WHERE asset_id=186 AND state IN ('requested','running')`;
-        const activeReplica=await sql`SELECT count(*)::int AS count FROM storage_replicas WHERE asset_id=186 AND provider=${a.provider} AND bucket=${a.bucket} AND object_key=${a.object_key} AND state='verified'`;
-        const base={bookId:186,activeProvider:a.provider,activeKey:a.object_key,sha256:a.sha256,sizeBytes:Number(a.size_bytes),bookReferences:refs[0].count,reservations:Number(reservations[0].count),activeOperations:Number(activeOps[0].count),activeReplicaVerified:Number(activeReplica[0].count)>0};
-        if(!base.activeReplicaVerified||base.reservations||base.activeOperations||base.bookReferences<1)return json(res,409,{message:'Proteções da auditoria não satisfeitas.',base});
-        try{await readPhysical(a);}catch{return json(res,409,{message:'A cópia principal falhou na verificação física.',base});}
-        const replicas=await sql`SELECT * FROM storage_replicas WHERE asset_id=186 AND state='retired' ORDER BY retired_at`;
+        const activeOps=await sql`SELECT count(*)::int AS count FROM storage_operations WHERE asset_id=${a.id} AND state IN ('requested','running')`;
+        const activeReplica=await sql`SELECT count(*)::int AS count FROM storage_replicas WHERE asset_id=${a.id} AND provider=${a.provider} AND bucket=${a.bucket} AND object_key=${a.object_key} AND state='verified'`;
+        const bookRows=await sql`SELECT string_agg(title, ', ' ORDER BY title) AS titles FROM books WHERE pdf_asset_id=${a.id} OR cover_asset_id=${a.id}`;
+        const base={assetId:Number(a.id),bookTitles:bookRows[0]?.titles||'Sem livro vinculado',activeProvider:a.provider,activeKey:a.object_key,sha256:a.sha256,sizeBytes:Number(a.size_bytes),bookReferences:refs[0].count,reservations:Number(reservations[0].count),activeOperations:Number(activeOps[0].count),activeReplicaVerified:Number(activeReplica[0].count)>0};
+        if(!base.activeReplicaVerified||base.reservations||base.activeOperations||base.bookReferences<1)return json(res,409,{message:'Auditoria bloqueada: '+(!base.activeReplicaVerified?'cópia principal sem réplica verificada. ':base.reservations?'há reserva de upload ativa. ':base.activeOperations?'há operação de armazenamento em andamento. ':'arquivo sem vínculo com livro.'),base});
+        try{await readPhysical(a);}catch{return json(res,409,{message:'A cópia principal falhou na verificação física de SHA-256/tamanho.',base});}
+        const replicas=await sql`SELECT * FROM storage_replicas WHERE asset_id=${a.id} AND state='retired' ORDER BY retired_at`;
         const checks=[];
         for(const r of replicas){
           const item={replicaId:r.id,provider:r.provider,bucket:r.bucket,objectKey:r.object_key,retiredAt:r.retired_at,ageEligible:true,activeObject:r.provider===a.provider&&r.bucket===a.bucket&&r.object_key===a.object_key};
