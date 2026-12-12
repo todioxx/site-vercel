@@ -1,6 +1,7 @@
 import { json } from '../backend/lib/http.js';
 
 import githubUploadToken from '../backend/routes/admin/github-upload-token.js';
+import adminStorage from '../backend/routes/admin/storage.js';
 import adminBooks from '../backend/routes/admin/books.js';
 import adminModeration from '../backend/routes/admin/moderation.js';
 import adminPresence from '../backend/routes/admin/presence.js';
@@ -29,6 +30,7 @@ const routes = new Map([
   ['pdf-file', pdfFile],
   ['admin/github-upload-token', githubUploadToken],
   ['admin/books', adminBooks],
+  ['admin/storage', adminStorage],
   ['admin/moderation', adminModeration],
   ['admin/presence', adminPresence],
   ['admin/users', adminUsers],
