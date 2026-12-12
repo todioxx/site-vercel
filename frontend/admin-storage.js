@@ -21,6 +21,7 @@ function render(){
   const queue=data.assets.filter(a=>a.eligible_at);
   if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('queue'));
   for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('queue'));
+  for(const op of data.operations||[])el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));
   filter();
 }
 function filter(){
@@ -29,7 +30,16 @@ function filter(){
   const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
   $('count').textContent=rows.length+' de '+data.totals.files+' arquivos (até 2.000 registros carregados)';
   $('assets').replaceChildren();
-  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);}
+  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
+    if(a.status==='verified'&&!a.deletion_started_at){
+      if(a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);select.setAttribute('aria-label','Destino da migração');for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Solicitar migração',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}
+      if(Number(a.reference_count)===0&&a.eligible_at&&Date.parse(a.eligible_at)<=Date.now()){const b=el('button','Solicitar exclusão',actions);b.type='button';b.onclick=()=>requestOperation(a,'delete',null);}
+    }}
+}
+async function requestOperation(a,action,destination){
+  const message=(action==='delete'?'Solicitar exclusão física de ':'Solicitar migração de ')+a.object_key+(destination?' para '+names[destination]:'')+'? A solicitação não executa a operação imediatamente.';
+  if(!window.confirm(message))return;
+  try{const result=await api('/api/admin/storage',{method:'POST',body:{assetId:a.id,action,destination,confirmHash:a.sha256}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}
 }
 async function load(){ $('refresh').disabled=true;$('notice').textContent='Atualizando inventário…';try{data=await api('/api/admin/storage');render();$('content').hidden=false;$('notice').textContent='Atualizado em '+new Date(data.generatedAt).toLocaleString('pt-BR');}catch(e){$('content').hidden=true;$('notice').textContent=e.message;}finally{$('refresh').disabled=false;}}
 $('refresh').addEventListener('click',load);$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
