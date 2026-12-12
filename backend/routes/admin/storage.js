@@ -1,6 +1,7 @@
 import { readPhysical, deletePhysical } from '../../storage/physical.js';
 import { recoverMigration } from '../../storage/recovery.js';
 import { executeOperation } from '../../storage/executor.js';
+import { cleanupStaging } from '../../storage/staging-cleanup.js';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
 import { json, method, readBody } from '../../lib/http.js';
@@ -13,6 +14,11 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='staging-cleanup-manual'){
+        if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
+        const result=await cleanupStaging(sql);
+        return json(res,200,{...result,manual:true,message:'Limpeza manual de temporários concluída. Confira o resultado e atualize o inventário.'});
+      }
       if(body.action==='replica-cleanup-request'){
         if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Limpeza física disponível somente no Preview.'});
         const rid=String(body.replicaId||'');if(!/^\\d{1,18}$/.test(rid))return json(res,400,{message:'Réplica inválida.'});
