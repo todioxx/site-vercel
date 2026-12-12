@@ -23,9 +23,11 @@ export default async function handler(req,res){
       if(!/^[a-f0-9-]{36}$/.test(token))return json(res,400,{message:'Reserva inválida.'});
       if(!await reserveHash(sql,String(body.sha256),token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
       const staging='staging/'+token+'/'+body.sha256+'.pdf';
-      await sql`INSERT INTO storage_staging_objects(provider,object_key,sha256,reservation_token,eligible_at)
+      const staged=await sql`INSERT INTO storage_staging_objects(provider,object_key,sha256,reservation_token,eligible_at)
         VALUES(${provider},${staging},${body.sha256},${token},now()+interval '24 hours')
-        ON CONFLICT(provider,object_key) DO UPDATE SET eligible_at=GREATEST(storage_staging_objects.eligible_at,EXCLUDED.eligible_at)`;
+        ON CONFLICT(provider,object_key) DO UPDATE SET eligible_at=GREATEST(storage_staging_objects.eligible_at,EXCLUDED.eligible_at)
+        WHERE storage_staging_objects.cleanup_started_at IS NULL RETURNING object_key`;
+      if(!staged.length)return json(res,409,{message:'Reserva antiga em limpeza. Reinicie o envio com uma nova reserva.'});
       return json(res,200,await preparePdf(provider,body.sha256,token,body.finalize===true));
     }
     const key=String(req.query?.key||'');
