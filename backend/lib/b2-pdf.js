@@ -3,7 +3,7 @@ const hash = s => createHash('sha256').update(s).digest('hex');
 const hmac = (k,s) => createHmac('sha256',k).update(s).digest();
 const enc = s => encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
 export const validKey = key => /^PDFs\/[a-f0-9]{64}\.pdf$/.test(key);
-export function signedPdf(method,key,seconds=900,now=new Date()) {
+export function signedPdf(method,key,seconds=900,now=new Date(),attachmentName=null) {
   if(!validKey(key)) throw new Error('Invalid PDF key');
   const {B2_ENDPOINT:endpoint,B2_REGION:region,B2_BUCKET_NAME:bucket,B2_KEY_ID:id,B2_APPLICATION_KEY:secret}=process.env;
   if(!endpoint||!region||!bucket||!id||!secret) throw new Error('B2 configuration missing');
@@ -14,6 +14,7 @@ export function signedPdf(method,key,seconds=900,now=new Date()) {
   const path='/'+[bucket,...key.split('/')].map(enc).join('/');
   const headers=method==='PUT'?'content-type;host':'host';
   const params={'X-Amz-Algorithm':'AWS4-HMAC-SHA256','X-Amz-Credential':id+'/'+scope,'X-Amz-Date':date,'X-Amz-Expires':String(seconds),'X-Amz-SignedHeaders':headers};
+  if(method==='GET'&&attachmentName) params['response-content-disposition']='attachment; filename="'+attachmentName+'"';
   const query=Object.keys(params).sort().map(k=>enc(k)+'='+enc(params[k])).join('&');
   const canonical=[method,path,query,(method==='PUT'?'content-type:application/pdf\n':'')+'host:'+host.host+'\n',headers,'UNSIGNED-PAYLOAD'].join('\n');
   const signing=hmac(hmac(hmac(hmac('AWS4'+secret,day),region),'s3'),'aws4_request');

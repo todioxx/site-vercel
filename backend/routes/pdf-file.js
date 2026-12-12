@@ -19,9 +19,11 @@ export default async function handler(req,res){
     const key=String(req.query?.key||'');
     if(!validKey(key))return json(res,400,{message:'PDF inválido.'});
     const sql=db();
-    const books=await sql`SELECT download_url FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url LIKE ${'%/api/pdf-file?key=%'}`;
-    if(!books.some(b=>storedKey(b.download_url)===key))return json(res,404,{message:'PDF não encontrado.'});
-    res.setHeader('Location',signedPdf('GET',key,3600));
+    const books=await sql`SELECT title, download_url FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url LIKE ${'%/api/pdf-file?key=%'}`;
+    const book=books.find(b=>storedKey(b.download_url)===key);
+    if(!book)return json(res,404,{message:'PDF não encontrado.'});
+    const filename=req.query?.download==='1' ? (String(book.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf' : null;
+    res.setHeader('Location',signedPdf('GET',key,3600,new Date(),filename));
     res.statusCode=302;return res.end();
   }catch{ return json(res,503,{message:'Não foi possível acessar o Blackblaze B2. Confira a configuração.'}); }
 }
