@@ -32,7 +32,13 @@ export default async function handler(req,res){
       if(matches.length)return json(res,409,{message:'PDF já vinculado a outro livro: '+matches[0].title});
       const token=String(body.reservationToken||'');
       if(!/^[a-f0-9-]{36}$/.test(token))return json(res,400,{message:'Reserva inválida.'});
-      if(!await reserveHash(sql,String(body.sha256),token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
+      if(!await reserveHash(sql,String(body.sha256),token)){
+        const active=await sql`SELECT o.id,o.state FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=${String(body.sha256)} AND o.state IN ('requested','running') ORDER BY o.id DESC LIMIT 1`;
+        const held=await sql`SELECT owner_token,expires_at FROM storage_upload_reservations WHERE sha256=${String(body.sha256)} AND expires_at>now() LIMIT 1`;
+        if(active.length)return json(res,409,{code:'active_storage_operation',message:'Este arquivo está bloqueado pela operação de armazenamento #'+active[0].id+' ('+active[0].state+'). Aguarde a conclusão ou recuperação da operação.'});
+        if(held.length)return json(res,409,{code:'upload_reservation_held',message:'Este PDF já está reservado por outro envio até '+new Date(held[0].expires_at).toLocaleString('pt-BR')+'. Se o envio anterior foi abandonado, cancele a reserva no Gerenciador de Armazenamento.'});
+        return json(res,409,{code:'upload_reservation_conflict',message:'Não foi possível obter a reserva deste PDF. Atualize o Gerenciador de Armazenamento e tente novamente.'});
+      }
       const staging='staging/'+token+'/'+body.sha256+'.pdf';
       const staged=await sql`INSERT INTO storage_staging_objects(provider,object_key,sha256,reservation_token,eligible_at)
         VALUES(${provider},${staging},${body.sha256},${token},now())
