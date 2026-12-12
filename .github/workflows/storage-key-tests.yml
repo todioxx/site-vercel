@@ -12,7 +12,7 @@ jobs:
         with:
           persist-credentials: false
       - run: node --version
-      - run: node --test backend/storage/unique-keys.test.js
+      - run: node --test backend/storage/unique-keys.test.js backend/storage/recovery.test.js
       - run: |
           for f in backend/storage/*.js backend/storage/providers/*.js backend/routes/book-download.js backend/routes/pdf-file.js frontend/admin.js; do
             node --check "$f" || exit 1
