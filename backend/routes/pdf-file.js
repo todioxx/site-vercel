@@ -4,6 +4,7 @@ import { db } from '../lib/db.js';
 import { json, method, readBody } from '../lib/http.js';
 import { validKey } from '../storage/registry.js';
 import { preparePdf, downloadPdf, pdfReference } from '../storage/manager.js';
+import { cleanupStagingForHash } from '../storage/staging-cleanup.js';
 export default async function handler(req,res){
   if(!method(req,res,['GET','POST']))return;
   res.setHeader('Cache-Control','private, no-store');
@@ -34,11 +35,16 @@ export default async function handler(req,res){
       if(!await reserveHash(sql,String(body.sha256),token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
       const staging='staging/'+token+'/'+body.sha256+'.pdf';
       const staged=await sql`INSERT INTO storage_staging_objects(provider,object_key,sha256,reservation_token,eligible_at)
-        VALUES(${provider},${staging},${body.sha256},${token},now()+interval '24 hours')
+        VALUES(${provider},${staging},${body.sha256},${token},now())
         ON CONFLICT(provider,object_key) DO UPDATE SET eligible_at=GREATEST(storage_staging_objects.eligible_at,EXCLUDED.eligible_at)
         WHERE storage_staging_objects.cleanup_started_at IS NULL RETURNING object_key`;
       if(!staged.length)return json(res,409,{message:'Reserva antiga em limpeza. Reinicie o envio com uma nova reserva.'});
-      return json(res,200,await preparePdf(provider,body.sha256,token,body.finalize===true,sql));
+      const prepared=await preparePdf(provider,body.sha256,token,body.finalize===true,sql);
+      if(body.finalize===true&&prepared.exists){
+        const stagingCleanup=await cleanupStagingForHash(sql,String(body.sha256));
+        return json(res,200,{...prepared,stagingCleanup});
+      }
+      return json(res,200,prepared);
     }
     const key=String(req.query?.key||'');
     const provider=req.query?.provider ?? 'backblaze';
