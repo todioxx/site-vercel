@@ -226,11 +226,7 @@ async function verifyNewAsset(sql,url,kind,id){
   const a=await verifyAsset(url,kind);
   const duplicates=await sql`SELECT b.id FROM books b JOIN storage_assets s ON (s.id=b.pdf_asset_id OR s.id=b.cover_asset_id) WHERE s.sha256=${a.sha256} AND b.id IS DISTINCT FROM ${id} LIMIT 1`;
   if(duplicates.length)throw new Error('Arquivo duplicado.');
-  const rows=await sql`INSERT INTO storage_assets(provider,bucket,object_key,sha256,size_bytes,status)
-    VALUES (${a.provider},${a.bucket},${a.key},${a.sha256},${a.size},'verified')
-    ON CONFLICT(provider,bucket,object_key) DO UPDATE SET sha256=EXCLUDED.sha256,size_bytes=EXCLUDED.size_bytes,status='verified'
-    WHERE storage_assets.sha256 IS NULL OR storage_assets.sha256=EXCLUDED.sha256 RETURNING id`;
-  if(!rows.length)throw new Error('Conteúdo alterado em endereço existente.');
+  return a;
 }
 
 export default async function handler(req, res) {
@@ -261,14 +257,15 @@ export default async function handler(req, res) {
     const prior=b.id?await sql`SELECT cover_url,download_url FROM books WHERE id=${b.id}`:[]; 
     if(req.method==='PATCH'&&!prior.length)return json(res,404,{message:'Livro não encontrado.'});
     if(!b.coverUrl||!b.downloadUrl)return json(res,400,{message:'Capa e PDF obrigatórios.'});
+    const verified=[];
     try {
-      if(req.method==='POST'||prior[0]?.cover_url!==b.coverUrl)await verifyNewAsset(sql,b.coverUrl,'cover',b.id);
-      if(req.method==='POST'||prior[0]?.download_url!==b.downloadUrl)await verifyNewAsset(sql,b.downloadUrl,'pdf',b.id);
+      if(req.method==='POST'||prior[0]?.cover_url!==b.coverUrl)verified.push(await verifyNewAsset(sql,b.coverUrl,'cover',b.id));
+      if(req.method==='POST'||prior[0]?.download_url!==b.downloadUrl)verified.push(await verifyNewAsset(sql,b.downloadUrl,'pdf',b.id));
     } catch(error){return json(res,409,{message:'Verificação de armazenamento falhou: '+error.message});}
     if (req.method === 'POST') {
       const id = b.id || randomUUID();
-      await sql`INSERT INTO books (id,title,author,description,year,genre,pages,cover_url,download_url,sort_order,published)
-        VALUES (${id},${b.title},${b.author},${b.description},${b.year},${b.genre},${b.pages},${b.coverUrl || null},${b.downloadUrl || null},${b.sortOrder},${b.published})`;
+      await sql.transaction(tx=>[...verified.map(a=>tx`SELECT register_verified_asset(${a.provider},${a.bucket},${a.key},${a.sha256},${a.size})`),tx`INSERT INTO books (id,title,author,description,year,genre,pages,cover_url,download_url,sort_order,published)
+        VALUES (${id},${b.title},${b.author},${b.description},${b.year},${b.genre},${b.pages},${b.coverUrl || null},${b.downloadUrl || null},${b.sortOrder},${b.published})`]);
       return json(res, 201, { ok: true, id });
     }
 
@@ -277,7 +274,8 @@ export default async function handler(req, res) {
     if (!previous.length) return json(res, 404, { message: 'Livro não encontrado.' });
     const oldCoverUrl = previous[0].cover_url || null;
     const oldPdfUrl = previous[0].download_url || null;
-    const updated = await sql`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`;
+    const results = await sql.transaction(tx=>[...verified.map(a=>tx`SELECT register_verified_asset(${a.provider},${a.bucket},${a.key},${a.sha256},${a.size})`),tx`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`]);
+    const updated=results[results.length-1];
     if (!updated.length) return json(res, 404, { message: 'Livro não encontrado.' });
 
     // Retired assets are queued transactionally by Neon; never delete inline.
