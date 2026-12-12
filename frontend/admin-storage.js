@@ -22,17 +22,86 @@ function render(){
   if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('queue'));
   for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('queue'));
   for(const op of data.operations||[]){const line=el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));if(op.state==='requested'){const b=el('button','Executar operação',line);b.type='button';b.onclick=async()=>{if(!window.confirm('Executar operação #'+op.id+' agora?'))return;b.disabled=true;try{await api('/api/admin/storage',{method:'POST',body:{action:'execute',operationId:op.id,confirm:true}});await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};}}
+  if(data.recoveryTestEnabled){
+    const audit=el('button','Verificar fisicamente as réplicas (sem excluir)', $('queue'));audit.type='button';
+    audit.onclick=async()=>{if(!window.confirm('Ler e conferir SHA-256 da cópia principal e das quatro réplicas antigas? Nenhum arquivo será apagado.'))return;audit.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'cleanup-physical-audit-preview',confirm:true}});const wrap=el('article',null,$('queue'));wrap.className='storage-card';el('strong','Auditoria física — teste9',wrap);el('p','Principal '+result.base.activeProvider+': SHA-256 e tamanho conferidos. '+result.base.bookReferences+' vínculo(s).',wrap);for(const item of result.replicas){const line=el('div',null,wrap);el('strong',item.provider+' · '+item.objectKey,line);el('div',item.physical+' — '+item.reason,line);}el('p','Modo somente leitura: nenhuma data alterada e nenhuma exclusão executada.',wrap);$('notice').textContent='Auditoria física concluída; confira os resultados no inventário.';}catch(e){$('notice').textContent=e.message;}finally{audit.disabled=false;}};
+    const latest=(data.operations||[]).find(o=>String(o.asset_id)==='186');
+    const a=data.assets.find(a=>String(a.id)==='186'&&a.status==='verified');
+    if(a&&latest&&latest.action==='migrate'&&latest.destination==='coritan'){
+      const requested=latest.state==='requested';
+      const stale=latest.state==='running'&&latest.error_message==='Preview recovery test: simulated stale running';
+      const failed=latest.state==='failed'&&latest.error_message==='Preview recovery test: simulated stale running';
+      if(requested||stale||failed){
+        const line=el('p','Teste de recuperação de execução travada — teste9 · operação #'+latest.id,$('queue'));
+        const action=requested?'recovery-test-stuck':(stale||failed)?'recovery-test-run-stuck':null;
+        if(action){
+          const b=el('button',requested?'Simular execução travada':'Recuperar operação travada',line);b.type='button';
+          b.onclick=async()=>{if(!window.confirm(requested?'Marcar a operação como running há 16 minutos?':'Recuperar automaticamente a operação travada?'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action,operationId:latest.id,confirm:true}});await load();$('notice').textContent=result.message||'Recuperação executada: '+result.execution?.state;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+        }else el('small','Operação marcada como travada. Atualize o inventário.',line);
+      }
+    }
+  }
+  const preview=data.cleanupPreview||[];
+  el('h3','Prévia de limpeza — somente auditoria',$('queue'));
+  el('p',preview.length+' réplicas aposentadas analisadas. Nenhuma exclusão será executada nesta tela.',$('queue'));
+  if(data.recoveryTestEnabled){
+    const accelerated=el('button','Simular carência de 24 horas (Preview)', $('queue'));
+    accelerated.type='button';
+    accelerated.onclick=async()=>{
+      if(!window.confirm('Simular 24 horas para as réplicas do teste9? Isto não altera datas e não apaga arquivos.'))return;
+      accelerated.disabled=true;
+      try{
+        const result=await api('/api/admin/storage',{method:'POST',body:{action:'cleanup-accelerated-preview',confirm:true}});
+        const wrap=el('article',null,$('queue'));wrap.className='storage-card';
+        el('strong','Resultado da simulação acelerada — '+result.replicas.length+' réplicas',wrap);
+        el('p','Modo somente auditoria. Datas reais preservadas; exclusão física não executada.',wrap);
+        for(const replica of result.replicas){
+          const item=el('div',null,wrap);
+          el('strong',replica.book_titles||'Sem livro vinculado',item);
+          el('div',replica.provider+' · '+replica.object_key,item);
+          el('div','SHA-256: '+replica.sha256,item);
+          el('strong',replica.simulated_eligible?'Elegível no cenário acelerado':'Bloqueada pelas proteções',item);
+          if(!replica.simulated_eligible)el('small','Verifique estado principal, réplica ativa, operação concorrente e vínculo.',item);
+        }
+        $('notice').textContent='Simulação concluída. Nenhuma exclusão realizada.';
+      }catch(e){$('notice').textContent=e.message;}
+      finally{accelerated.disabled=false;}
+    };
+  }
+  if(!preview.length)el('p','Nenhuma réplica aposentada encontrada.',$('queue'));
+  for(const r of preview){
+    const age=Math.max(0,Math.floor((Date.now()-Date.parse(r.retired_at))/3600000));
+    const line=el('article',null,$('queue'));line.className='storage-card';
+    el('strong',r.book_titles||'Sem livro vinculado',line);
+    el('div','SHA-256: '+r.sha256,line);
+    el('div','Réplica: '+r.provider+' · '+r.object_key,line);
+    el('div','Principal: '+r.active_provider+' · '+r.active_object_key,line);
+    el('div','Aposentada há '+age+' horas · '+r.book_references+' vínculo(s)',line);
+    el('strong',r.preview_reason,line);
+    const existing=(data.replicaCleanupOperations||[]).find(op=>String(op.replica_id)===String(r.replica_id)&&['requested','running','completed'].includes(op.state));
+    if(data.recoveryTestEnabled&&r.age_eligible&&r.active_replica_verified&&!r.operation_in_progress&&r.is_not_active&&!existing){
+      const b=el('button','Solicitar exclusão desta réplica',line);b.type='button';
+      b.onclick=async()=>{if(!window.confirm('Solicitar exclusão física desta réplica? A cópia principal será preservada.'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'replica-cleanup-request',replicaId:r.replica_id,confirm:true}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+    }else if(existing)el('small','Limpeza #'+existing.id+' · '+existing.state,line);
+  }
+  for(const op of data.replicaCleanupOperations||[]){
+    const line=el('p','Limpeza de réplica #'+op.id+' · réplica '+op.replica_id+' · '+op.state,$('queue'));
+    if(op.state==='requested'&&data.recoveryTestEnabled){
+      const b=el('button','Executar exclusão confirmada',line);b.type='button';
+      b.onclick=async()=>{if(!window.confirm('Executar exclusão física da réplica #'+op.replica_id+'? O sistema verificará novamente carência, hash e cópia principal.'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'replica-cleanup-execute',operationId:op.id,confirm:true}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+    }
+  }
   for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('queue'));
-  for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+r.provider+' / '+r.object_key,$('queue'));
+  for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+(r.book_titles||'Livro não identificado')+' · '+r.provider+' / '+r.object_key,$('queue'));
   filter();
 }
 function filter(){
   if(!data)return;
   const q=$('search').value.toLowerCase().trim(),p=$('provider').value,s=$('state').value;
-  const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
+  const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket,a.book_titles].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
   $('count').textContent=rows.length+' de '+data.totals.files+' arquivos (até 2.000 registros carregados)';
   $('assets').replaceChildren();
-  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
+  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('div',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
     if(a.status==='verified'&&!a.deletion_started_at){
       if(a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);select.setAttribute('aria-label','Destino da migração');for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Solicitar migração',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}
       if(Number(a.reference_count)===0&&a.eligible_at&&Date.parse(a.eligible_at)<=Date.now()){const b=el('button','Solicitar exclusão',actions);b.type='button';b.onclick=()=>requestOperation(a,'delete',null);}
