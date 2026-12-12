@@ -26,7 +26,11 @@ export async function verifyAsset(url,kind){
     while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max)throw new Error('Arquivo excede limite.');hash.update(value);if(prefix.length<16)prefix=Buffer.concat([prefix,Buffer.from(value.subarray(0,16-prefix.length))]);}
   }finally{await reader.cancel().catch(()=>{});}
   const sha256=hash.digest('hex');
-  if(kind==='pdf'&&(prefix.subarray(0,5).toString()!=='%PDF-'||(ref&&key!=='PDFs/'+sha256+'.pdf')))throw new Error('PDF inválido ou hash divergente.');
+  if(kind==='pdf'&&(prefix.subarray(0,5).toString()!=='%PDF-'||(ref&&!(key==='PDFs/'+sha256+'.pdf'||provider==='backblaze'&&new RegExp('^PDFs/'+sha256+'-[a-f0-9]{32}\\.pdf)))throw new Error('PDF inválido ou hash divergente.');
+  if(kind==='cover'&&!(prefix[0]===255&&prefix[1]===216&&prefix[2]===255||prefix.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||/^GIF8[79]a$/.test(prefix.subarray(0,6).toString())||prefix.subarray(0,4).toString()==='RIFF'&&prefix.subarray(8,12).toString()==='WEBP'))throw new Error('Capa inválida.');
+  return {provider,bucket,key,sha256,size};
+}
+).test(key)))))throw new Error('PDF inválido ou hash divergente.');
   if(kind==='cover'&&!(prefix[0]===255&&prefix[1]===216&&prefix[2]===255||prefix.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))||/^GIF8[79]a$/.test(prefix.subarray(0,6).toString())||prefix.subarray(0,4).toString()==='RIFF'&&prefix.subarray(8,12).toString()==='WEBP'))throw new Error('Capa inválida.');
   return {provider,bucket,key,sha256,size};
 }
