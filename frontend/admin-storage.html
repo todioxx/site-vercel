@@ -1,3 +1,111 @@
-<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Armazenamento — Todiox</title><link rel="stylesheet" href="/styles.css"><style>
-.storage{max-width:1240px;margin:32px auto;padding:0 20px;color:#eee;font-family:Manrope,system-ui,sans-serif}.storage header{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap}.storage h1{font-size:30px;margin:12px 0}.storage p,.storage small{color:#aaa8b2}.storage-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin:20px 0}.storage-card,.storage-panel{border:1px solid #ffffff24;background:#ffffff08;border-radius:15px;padding:18px}.storage-card strong{display:block;font-size:26px;margin:8px 0}.storage-panel{margin:18px 0}.storage button,.storage select,.storage input{border:1px solid #ffffff30;background:#242329;color:#eee;border-radius:8px;padding:10px;font:inherit}.storage button{cursor:pointer}.storage button:disabled{opacity:.5}.filters{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}.filters input{flex:1;min-width:180px}.table-wrap{overflow:auto}.storage table{border-collapse:collapse;width:100%;font-size:12px}.storage th,.storage td{text-align:left;padding:12px 8px;border-bottom:1px solid #ffffff18;vertical-align:top}.storage td:first-child{overflow-wrap:anywhere;min-width:180px}.storage code{font-size:11px;overflow-wrap:anywhere}.storage a{color:#bcb2ff}.storage progress{width:100%;accent-color:#8b7cf6}.storage [role=status]{min-height:1.4em}.storage .muted{color:#aaa8b2}
-</style></head><body><main class="storage"><header><div><a href="/admin.html">← Administração</a><h1>Gerenciamento de armazenamento</h1><p>Inventário central, integridade e fila de limpeza.</p></div><button id="refresh" type="button">Atualizar dados</button></header><p id="notice" role="status" aria-live="polite">Carregando…</p><section id="content" hidden><div id="totals" class="storage-grid"></div><h2>Provedores</h2><div id="providers" class="storage-grid"></div><p><small>Consumo catalogado no Neon; não representa faturamento, versões antigas ou arquivos externos ao inventário. A referência de 9 GB não é um bloqueio ativo.</small></p><section class="storage-panel"><h2>Inventário de arquivos</h2><div class="filters"><input id="search" placeholder="Buscar arquivo, caminho ou SHA-256" aria-label="Buscar arquivo"><select id="provider" aria-label="Provedor"><option value="">Todos os provedores</option><option value="github">GitHub</option><option value="backblaze">Backblaze B2</option><option value="coritan">Coritan</option></select><select id="state" aria-label="Estado"><option value="">Todos os estados</option><option value="verified">Verificados</option><option value="unverified">Não verificados</option><option value="unlinked">Sem vínculo</option><option value="queued">Fila de exclusão</option><option value="deleting">Exclusão iniciada</option></select></div><p id="count"></p><div class="table-wrap"><table><thead><tr><th>Arquivo / SHA-256</th><th>Provedor</th><th>Tamanho</th><th>Integridade</th><th>Vínculos</th><th>Limpeza</th></tr></thead><tbody id="assets"></tbody></table></div></section><section class="storage-panel"><h2>Fila de exclusão</h2><p>Carência de 24 horas. A exclusão física ainda não está habilitada.</p><div id="queue"></div></section></section></main><script type="module" src="/admin-storage.js"></script></body></html>
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#10131d">
+<title>Armazenamento — Todiox</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+:root{--st-bg:#10131d;--st-panel:#191e2b;--st-panel2:#202738;--st-line:#ffffff12;--st-text:#f4f6fb;--st-muted:#929caf;--st-purple:#a78bfa;--st-blue:#7dd3fc;--st-green:#6ee7b7;--st-amber:#fbbf24}
+body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,system-ui,sans-serif}
+.storage{width:min(1380px,100% - 40px);margin:34px auto 80px;padding:0}
+.storage a{color:#c4b5fd;text-decoration:none}.storage a:hover{text-decoration:underline}
+.storage header{display:flex;justify-content:space-between;align-items:center;gap:20px;margin-bottom:26px}
+.st-brand{display:flex;align-items:center;gap:12px}.st-mark{width:46px;height:46px;display:grid;place-items:center;border-radius:15px;background:linear-gradient(135deg,#8b5cf6,#38bdf8);font-size:22px;box-shadow:0 10px 30px #8b5cf633}
+.st-eyebrow{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:#a5b4fc;font-weight:700}
+.storage h1{font:800 clamp(27px,4vw,38px)/1.12 Manrope,sans-serif;letter-spacing:-.045em;margin:7px 0}
+.storage header p,.storage .st-subtitle{color:var(--st-muted);font-size:14px}
+.st-header-actions{display:flex;align-items:center;gap:12px}
+.storage button,.storage select,.storage input{font:inherit;color:var(--st-text);background:#ffffff08;border:1px solid #ffffff1b;border-radius:12px;padding:11px 14px}
+.storage button{cursor:pointer;transition:transform .18s,border-color .18s,background .18s}
+.storage button:hover:not(:disabled){transform:translateY(-1px);border-color:#a78bfa88;background:#a78bfa16}
+.storage button:disabled{opacity:.5;cursor:wait}
+#refresh{background:linear-gradient(120deg,#8b5cf6,#6366f1);border:0;font-weight:700;box-shadow:0 8px 24px #6366f133}
+#notice{display:flex;align-items:center;gap:9px;min-height:42px;padding:10px 14px;border:1px solid var(--st-line);border-radius:12px;background:#ffffff06;color:#b8c2d4;font-size:13px;margin:0 0 22px}
+#content{display:block}
+.st-section-title{display:flex;align-items:end;justify-content:space-between;gap:12px;margin:28px 0 14px}
+.st-section-title h2,.storage-panel h2{font:700 18px Manrope,sans-serif;letter-spacing:-.025em;margin:0}
+.st-section-title p{font-size:12px;color:var(--st-muted)}
+.storage-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:0 0 24px}
+#providers{grid-template-columns:repeat(3,minmax(0,1fr))}
+.storage-card,.storage-panel{border:1px solid var(--st-line);background:linear-gradient(145deg,#202738,#171d29);border-radius:18px;padding:19px;box-shadow:0 12px 35px #0002}
+.storage-card{position:relative;overflow:hidden;min-width:0}
+#totals .storage-card:before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:linear-gradient(#a78bfa,#38bdf8)}
+.storage-card small{display:block;color:var(--st-muted);font-size:12px}
+.storage-card strong{display:block;font:800 27px Manrope,sans-serif;letter-spacing:-.04em;margin:9px 0 4px;overflow-wrap:anywhere}
+#providers .storage-card strong{font-size:22px}
+.storage-card p{font-size:12px;color:var(--st-muted);margin-top:10px}
+.storage progress{width:100%;height:7px;margin:13px 0 7px;accent-color:#a78bfa}
+.storage-panel{margin:18px 0;padding:22px}
+.filters{display:grid;grid-template-columns:minmax(220px,1fr) 190px 190px;gap:10px;margin:18px 0 12px}
+.filters input{width:100%;min-width:0}.filters input::placeholder{color:#7f8a9d}
+.table-wrap{overflow:auto;border:1px solid var(--st-line);border-radius:13px}
+.storage table{border-collapse:collapse;width:100%;font-size:13px;min-width:760px}
+.storage th{background:#ffffff08;color:#aeb8ca;font-size:11px;text-transform:uppercase;letter-spacing:.08em;font-weight:700}
+.storage th,.storage td{text-align:left;padding:15px 13px;border-bottom:1px solid var(--st-line);vertical-align:middle}
+.storage tbody tr:hover{background:#ffffff06}
+.storage td:first-child{overflow-wrap:anywhere;min-width:250px;max-width:420px}
+.storage td strong{display:block;color:#f3f4f6;font-size:13px;margin-bottom:5px}
+.storage code{display:block;font:11px/1.5 ui-monospace,monospace;color:#a5b4fc;overflow-wrap:anywhere;margin-top:5px}
+.storage td:nth-child(2){font-weight:700;white-space:nowrap}
+.storage td:nth-child(4){color:var(--st-green)}
+.storage td:nth-child(5){text-align:center}
+.storage td button{padding:8px 10px;font-size:11px}
+.storage select{padding:7px;font-size:11px;max-width:125px}
+#count{font-size:12px;color:var(--st-muted);margin:12px 0}
+#queue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#queue>p{grid-column:1/-1;color:var(--st-muted);font-size:13px;margin:0}
+#queue h3{grid-column:1/-1;font:700 16px Manrope,sans-serif;margin:15px 0 0}
+#queue .storage-card{background:#ffffff06;box-shadow:none;padding:16px}
+#queue .storage-card strong{font-size:14px;letter-spacing:0}
+#queue .storage-card div,#queue .storage-card p{font-size:12px;line-height:1.6;color:#b5bfd0;overflow-wrap:anywhere}
+#queue .storage-card button{margin-top:12px}
+.st-provider-note{font-size:12px;color:var(--st-muted);line-height:1.6;margin:8px 2px 22px}
+.st-empty{padding:22px;border:1px dashed #ffffff25;border-radius:12px;color:var(--st-muted);text-align:center}
+.storage [role=status]{min-height:1.4em}
+@media(max-width:850px){.storage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#providers{grid-template-columns:1fr}#queue{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
+@media(max-width:560px){.storage{width:calc(100% - 24px);margin:20px auto 60px}.storage header{align-items:flex-start;flex-direction:column}.st-header-actions{width:100%}#refresh{width:100%}.storage-grid{gap:9px}.storage-card{padding:14px}.storage-card strong{font-size:22px}.storage-panel{padding:15px}.filters{grid-template-columns:1fr}.filters input{grid-column:auto}.st-section-title{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<main class="storage">
+<header>
+  <div>
+    <a href="/admin.html">← Administração</a>
+    <div class="st-brand" style="margin-top:18px">
+      <div class="st-mark" aria-hidden="true">◈</div>
+      <div><div class="st-eyebrow">Central de infraestrutura</div><h1>Armazenamento</h1><p>Visibilidade e controle dos seus arquivos em um só lugar.</p></div>
+    </div>
+  </div>
+  <div class="st-header-actions"><button id="refresh" type="button">↻ &nbsp; Atualizar dados</button></div>
+</header>
+<p id="notice" role="status" aria-live="polite">Carregando inventário…</p>
+<section id="content" hidden>
+  <div class="st-section-title"><div><h2>Visão geral</h2><p>Resumo do catálogo e da integridade dos arquivos.</p></div></div>
+  <div id="totals" class="storage-grid"></div>
+  <div class="st-section-title"><div><h2>Seus provedores</h2><p>Distribuição do armazenamento catalogado.</p></div></div>
+  <div id="providers" class="storage-grid"></div>
+  <p class="st-provider-note">Consumo catalogado no Neon; não representa faturamento, versões antigas ou arquivos externos ao inventário. A referência de 9 GB é preventiva, não um bloqueio ativo.</p>
+  <section class="storage-panel">
+    <div class="st-section-title"><div><h2>Inventário de arquivos</h2><p>Pesquise livros, caminhos, provedores ou hashes.</p></div></div>
+    <div class="filters">
+      <input id="search" placeholder="⌕  Buscar por livro, arquivo ou SHA-256" aria-label="Buscar arquivo">
+      <select id="provider" aria-label="Provedor"><option value="">Todos os provedores</option><option value="github">GitHub</option><option value="backblaze">Backblaze B2</option><option value="coritan">Coritan</option></select>
+      <select id="state" aria-label="Estado"><option value="">Todos os estados</option><option value="verified">Verificados</option><option value="unverified">Não verificados</option><option value="unlinked">Sem vínculo</option><option value="queued">Fila de exclusão</option><option value="deleting">Exclusão iniciada</option></select>
+    </div>
+    <p id="count"></p>
+    <div class="table-wrap"><table><thead><tr><th>Livro / arquivo / SHA-256</th><th>Provedor</th><th>Tamanho</th><th>Integridade</th><th>Vínculos</th><th>Limpeza</th></tr></thead><tbody id="assets"></tbody></table></div>
+  </section>
+  <section class="storage-panel">
+    <div class="st-section-title"><div><h2>Operações e limpeza</h2><p>Auditorias, migrações e fila de manutenção.</p></div></div>
+    <div id="queue"></div>
+  </section>
+</section>
+</main>
+<script type="module" src="/admin-storage.js"></script>
+</body>
+</html>
