@@ -8,7 +8,7 @@ export async function executeOperation(sql,id){
   const a=assets[0];if(!a)throw Error('Identidade do arquivo divergente.');
   if(op.action==='migrate'){
    if(a.deletion_started_at||a.provider===op.destination)throw Error('Origem indisponível.');
-   const target=await copyPhysical(a,op.destination);
+   const target=await copyPhysical(a,op.destination,sql,op.id);
    const result=await sql`SELECT finish_storage_migration(${op.id}::bigint,${target.provider},${target.bucket},${target.object_key}) AS ok`;
    if(!result[0]?.ok)throw Error('Troca não confirmada; origem preservada.');
   }else{
