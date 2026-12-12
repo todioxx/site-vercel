@@ -422,8 +422,11 @@ function renderBooks(){
     deleteButton.onclick=async()=>{
       if(!confirm('Excluir “'+book.title+'”? Os favoritos associados a este livro também serão removidos.'))return;
       try{
-        await api('/api/admin/books',{method:'DELETE',body:{id:book.id}});
-        say('Livro excluído.');
+        const result=await api('/api/admin/books',{method:'DELETE',body:{id:book.id}});
+        const removed=(result.cleanup||[]).filter(x=>x.state==='physically_deleted').length;
+        const pending=(result.cleanup||[]).filter(x=>x.state==='cleanup_pending'||x.state==='queued_for_review').length;
+        const shared=(result.cleanup||[]).filter(x=>x.state==='shared_preserved').length;
+        say('Livro excluído do catálogo. Arquivos apagados: '+removed+'. Pendentes de revisão: '+pending+'. Compartilhados preservados: '+shared+'.');
         await load();
       }catch(error){say(error.message);}
     };
