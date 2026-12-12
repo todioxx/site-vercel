@@ -57,10 +57,26 @@ export default async function handler(req,res){
     }
     const recovery=await sql`SELECT * FROM storage_recovery_audit LIMIT 200`;
     const retired=await sql`SELECT r.*,b.titles AS book_titles FROM storage_retired_replica_audit r LEFT JOIN LATERAL (SELECT string_agg(title, ', ' ORDER BY title) AS titles FROM books WHERE pdf_asset_id=r.asset_id OR cover_asset_id=r.asset_id) b ON true LIMIT 200`;
+    const cleanupPreview=await sql`SELECT r.id AS replica_id,r.asset_id,r.provider,r.bucket,r.object_key,r.state,r.retired_at,
+      a.provider AS active_provider,a.bucket AS active_bucket,a.object_key AS active_object_key,a.sha256,a.status AS asset_status,
+      (SELECT string_agg(b.title, ', ' ORDER BY b.title) FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_titles,
+      (SELECT count(*)::int FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_references,
+      (r.retired_at<=now()-interval '24 hours') AS age_eligible,
+      EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified') AS active_replica_verified,
+      EXISTS(SELECT 1 FROM storage_operations o WHERE o.asset_id=a.id AND o.state IN ('requested','running')) AS operation_in_progress,
+      (r.provider IS DISTINCT FROM a.provider OR r.bucket IS DISTINCT FROM a.bucket OR r.object_key IS DISTINCT FROM a.object_key) AS is_not_active,
+      CASE WHEN r.retired_at>now()-interval '24 hours' THEN 'Aguardando carência de 24 horas'
+           WHEN a.status<>'verified' THEN 'Arquivo principal não verificado'
+           WHEN NOT EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified') THEN 'Cópia principal sem réplica verificada'
+           WHEN EXISTS(SELECT 1 FROM storage_operations o WHERE o.asset_id=a.id AND o.state IN ('requested','running')) THEN 'Existe operação em andamento'
+           WHEN r.provider=a.provider AND r.bucket=a.bucket AND r.object_key=a.object_key THEN 'É a cópia principal'
+           ELSE 'Elegível para revisão; exclusão ainda exige confirmação' END AS preview_reason
+      FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
+      WHERE r.state='retired' ORDER BY r.retired_at LIMIT 500`;
     const operations=await sql`SELECT id,asset_id,action,destination,state,requested_at,error_message FROM storage_operations ORDER BY id DESC LIMIT 200`;
     const providers=await sql`SELECT provider,count(*)::int AS files,coalesce(sum(size_bytes),0)::text AS bytes,count(*) FILTER(WHERE size_bytes IS NULL)::int AS unknown_size,count(*) FILTER(WHERE status='verified')::int AS verified,count(*) FILTER(WHERE reference_count=0)::int AS unlinked FROM storage_asset_audit GROUP BY provider ORDER BY provider`;
     const assets=await sql`SELECT a.id,a.provider,a.bucket,a.object_key,a.sha256,a.size_bytes,a.status,a.reference_count,(SELECT string_agg(b.title, ', ' ORDER BY b.title) FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_titles,q.eligible_at,s.deletion_started_at FROM storage_asset_audit a JOIN storage_assets s ON s.id=a.id LEFT JOIN storage_cleanup_queue q ON q.asset_id=a.id ORDER BY a.id DESC LIMIT 2000`;
     const totals=await sql`SELECT count(*)::int AS files,count(*) FILTER(WHERE sha256 IS NOT NULL)::int AS hashed,(SELECT count(*)::int FROM storage_cleanup_queue) AS queued,(SELECT count(*)::int FROM storage_upload_reservations WHERE expires_at>now()) AS reserved FROM storage_assets`;
-    return json(res,200,{recoveryTestEnabled:process.env.VERCEL_ENV==='preview'&&process.env.STORAGE_EXECUTOR_ENABLED==='true',providers,assets,operations,recovery,retired,totals:totals[0],generatedAt:new Date().toISOString()});
+    return json(res,200,{recoveryTestEnabled:process.env.VERCEL_ENV==='preview'&&process.env.STORAGE_EXECUTOR_ENABLED==='true',providers,assets,operations,recovery,retired,cleanupPreview,totals:totals[0],generatedAt:new Date().toISOString()});
   }catch(error){if(error.code==='40001')return json(res,409,{message:'Arquivo reservado por upload ou operação concorrente. Aguarde a liberação.'});console.error('Storage inventory failed',error);return json(res,500,{message:'Não foi possível consultar o inventário.'});}
 }
