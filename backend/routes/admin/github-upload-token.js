@@ -1,5 +1,6 @@
 import { createPrivateKey, createSign } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
+import { db } from '../../lib/db.js';
 import { json, method } from '../../lib/http.js';
 
 const REPOSITORIES = {
@@ -47,9 +48,15 @@ export default async function handler(req, res) {
     }
 
     const assetType = req.body?.assetType;
-    const target = REPOSITORIES[assetType];
+    const target = Object.hasOwn(REPOSITORIES,assetType) ? REPOSITORIES[assetType] : null;
     if (!target) return json(res, 400, { message: 'Tipo de upload inválido.' });
 
+    const sha256=String(req.body?.sha256||'');
+    const bookId=String(req.body?.bookId||'');
+    if(!/^[a-f0-9]{64}$/.test(sha256))return json(res,400,{message:'SHA-256 obrigatório para autorizar o envio.'});
+    const sql=db();
+    const duplicates=await sql`SELECT b.title FROM books b JOIN storage_assets a ON (a.id=b.pdf_asset_id OR a.id=b.cover_asset_id) WHERE a.sha256=${sha256} AND b.id IS DISTINCT FROM ${bookId} LIMIT 1`;
+    if(duplicates.length)return json(res,409,{message:'Arquivo já vinculado a outro livro: '+duplicates[0].title});
     const jwt = createAppJwt(appId, privateKey);
     const response = await fetch(
       'https://api.github.com/app/installations/' + encodeURIComponent(installationId) + '/access_tokens',
