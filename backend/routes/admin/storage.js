@@ -12,15 +12,26 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
-      if(['recovery-test-fail','recovery-test-run'].includes(body.action)){
+      if(['recovery-test-fail','recovery-test-run','recovery-test-stuck','recovery-test-run-stuck'].includes(body.action)){
         if(process.env.VERCEL_ENV!=='preview'||process.env.STORAGE_EXECUTOR_ENABLED!=='true'||body.confirm!==true)return json(res,403,{message:'Teste indisponível.'});
-        const asset=await sql`SELECT id FROM storage_assets WHERE id=186 AND sha256='0e35bc621a63041724441629a6235a205cc2bc9fb3a1170257fa50127bcaa232' AND status='verified' AND provider='github' AND deletion_started_at IS NULL AND EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=186)`;
+        const asset=await sql`SELECT id FROM storage_assets WHERE id=186 AND sha256='0e35bc621a63041724441629a6235a205cc2bc9fb3a1170257fa50127bcaa232' AND status='verified' AND deletion_started_at IS NULL AND EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=186)`;
         if(!asset.length)return json(res,409,{message:'Arquivo de teste indisponível.'});
+        if(body.action==='recovery-test-stuck'){
+          const rows=await sql`UPDATE storage_operations SET state='running',started_at=now()-interval '16 minutes',error_message='Preview recovery test: simulated stale running' WHERE id=${String(body.operationId||'0')}::bigint AND asset_id=186 AND action='migrate' AND destination='coritan' AND state='requested' AND EXISTS(SELECT 1 FROM storage_assets WHERE id=186 AND provider='backblaze') RETURNING id`;
+          return json(res,rows.length?200:409,{message:rows.length?'Operação marcada como running obsoleta para teste.':'Operação de teste indisponível ou provedor atual não é Backblaze.'});
+        }
+        if(body.action==='recovery-test-run-stuck'){
+          const stale=await sql`UPDATE storage_operations SET state='failed',finished_at=now()-interval '16 minutes',error_message='Preview recovery test: simulated stale running' WHERE id=${String(body.operationId||'0')}::bigint AND asset_id=186 AND action='migrate' AND destination='coritan' AND state='running' AND started_at<now()-interval '15 minutes' RETURNING id`;
+          if(!stale.length)return json(res,409,{message:'Nenhuma operação travada elegível.'});
+          const retry=await recoverMigration(sql,{testAssetId:186});
+          if(!retry.operationId)return json(res,409,{message:'Recuperação não elegível.'});
+          try{return json(res,200,{...retry,execution:await executeOperation(sql,retry.operationId)});}catch(e){return json(res,409,{message:e.message});}
+        }
         if(body.action==='recovery-test-fail'){
           const rows=await sql`UPDATE storage_operations SET state='failed',finished_at=now()-interval '16 minutes',error_message='Preview recovery test: simulated failure before copy' WHERE id=${String(body.operationId||'0')}::bigint AND asset_id=186 AND action='migrate' AND destination='backblaze' AND state='requested' RETURNING id`;
           return json(res,rows.length?200:409,{message:rows.length?'Falha simulada; origem preservada.':'Operação de teste indisponível.'});
         }
-        const latest=await sql`SELECT id FROM storage_operations WHERE asset_id=186 AND state='failed' AND error_message='Preview recovery test: simulated failure before copy' AND id=(SELECT max(id) FROM storage_operations WHERE asset_id=186)`;
+        const latest=await sql`SELECT id FROM storage_operations WHERE asset_id=186 AND state='failed' AND error_message IN ('Preview recovery test: simulated failure before copy','Preview recovery test: simulated stale running') AND id=(SELECT max(id) FROM storage_operations WHERE asset_id=186)`;
         if(!latest.length)return json(res,409,{message:'Nenhuma falha simulada elegível.'});
         const retry=await recoverMigration(sql,{testAssetId:186});
         if(!retry.operationId)return json(res,409,{message:'Recuperação não elegível.'});
