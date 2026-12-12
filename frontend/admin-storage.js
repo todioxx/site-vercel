@@ -39,6 +39,20 @@ function render(){
       }
     }
   }
+  const preview=data.cleanupPreview||[];
+  el('h3','Prévia de limpeza — somente auditoria',$('queue'));
+  el('p',preview.length+' réplicas aposentadas analisadas. Nenhuma exclusão será executada nesta tela.',$('queue'));
+  if(!preview.length)el('p','Nenhuma réplica aposentada encontrada.',$('queue'));
+  for(const r of preview){
+    const age=Math.max(0,Math.floor((Date.now()-Date.parse(r.retired_at))/3600000));
+    const line=el('article',null,$('queue'));line.className='storage-card';
+    el('strong',r.book_titles||'Sem livro vinculado',line);
+    el('div','SHA-256: '+r.sha256,line);
+    el('div','Réplica: '+r.provider+' · '+r.object_key,line);
+    el('div','Principal: '+r.active_provider+' · '+r.active_object_key,line);
+    el('div','Aposentada há '+age+' horas · '+r.book_references+' vínculo(s)',line);
+    el('strong',r.preview_reason,line);
+  }
   for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('queue'));
   for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+(r.book_titles||'Livro não identificado')+' · '+r.provider+' / '+r.object_key,$('queue'));
   filter();
