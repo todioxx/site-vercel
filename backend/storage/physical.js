@@ -22,10 +22,11 @@ export async function readPhysical(a){
  const b=await readResponse(r,max);if(hash(b)!==a.sha256||b.length!==Number(a.size_bytes))throw Error('Content integrity mismatch');return b;
 }
 export async function copyPhysical(a,destination){
- if(destination==='backblaze')throw Error('Backblaze migration disabled until safe creation protocol is validated');
- const bytes=await readPhysical(a);const target={...a,provider:destination,bucket:destination==='github'?'todioxx/livros':'configured-pdf-bucket',object_key:'PDFs/'+a.sha256+'.pdf'};validate(target);
+ if(!['github','backblaze','coritan'].includes(destination))throw Error('Invalid destination');
+ if(destination==='backblaze'&&process.env.STORAGE_B2_MIGRATION_ENABLED!=='true')throw Error('Backblaze migration disabled until validated');
+ const bytes=await readPhysical(a);const target={...a,provider:destination,bucket:destination==='github'?'todioxx/livros':'configured-pdf-bucket',object_key:'PDFs/'+a.sha256+(destination==='backblaze'?'-'+randomUUID().replace(/-/g,''):'')+'.pdf'};validate(target);
  if(destination==='github'){const g=await github(target);const check=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});if(check.status===404){const r=await fetch(g.url,{method:'PUT',headers:g.headers,body:JSON.stringify({message:'Verified storage migration',content:bytes.toString('base64'),branch:'main'}),signal:AbortSignal.timeout(20000)});if(!r.ok)throw Error('GitHub copy failed');}else if(!check.ok)throw Error('GitHub destination check failed');}
- else{const p=getProvider(destination);if(!await p.stat(target.object_key)){const r=await fetch(p.sign('PUT',target.object_key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','If-None-Match':'*'},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok&&r.status!==412)throw Error('S3 copy failed');}}
+ else{const p=getProvider(destination);const exists=await p.stat(target.object_key);if(destination==='backblaze'&&exists)throw Error('Unique key collision');if(!exists){const conditional=destination!=='backblaze';const r=await fetch(p.sign('PUT',target.object_key,300,new Date(),null,conditional),{method:'PUT',headers:{'Content-Type':'application/pdf',...(conditional?{'If-None-Match':'*'}:{})},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});if(!r.ok&&!(conditional&&r.status===412))throw Error('S3 copy failed');}}
  await readPhysical(target);return target;
 }
 export async function deletePhysical(a){
