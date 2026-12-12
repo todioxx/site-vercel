@@ -27,7 +27,7 @@ export default async function handler(req,res){
       OR (${action}='delete' AND EXISTS(SELECT 1 FROM storage_cleanup_queue q WHERE q.asset_id=a.id AND q.eligible_at<=now()) AND NOT EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=a.id OR cover_asset_id=a.id)))
       ON CONFLICT DO NOTHING RETURNING id`;
       if(!rows.length)return json(res,409,{message:'Operação não elegível ou já solicitada.'});
-      return json(res,202,{id:rows[0].id,state:'requested',message:'Solicitação registrada. Executor físico ainda não habilitado.'});
+      return json(res,202,{id:rows[0].id,state:'requested',message:process.env.STORAGE_EXECUTOR_ENABLED==='true'?'Solicitação registrada. Execute a operação na fila.':'Solicitação registrada. Executor físico ainda não habilitado.'});
     }
     const recovery=await sql`SELECT * FROM storage_recovery_audit LIMIT 200`;
     const retired=await sql`SELECT * FROM storage_retired_replica_audit LIMIT 200`;
@@ -36,5 +36,5 @@ export default async function handler(req,res){
     const assets=await sql`SELECT a.id,a.provider,a.bucket,a.object_key,a.sha256,a.size_bytes,a.status,a.reference_count,q.eligible_at,s.deletion_started_at FROM storage_asset_audit a JOIN storage_assets s ON s.id=a.id LEFT JOIN storage_cleanup_queue q ON q.asset_id=a.id ORDER BY a.id DESC LIMIT 2000`;
     const totals=await sql`SELECT count(*)::int AS files,count(*) FILTER(WHERE sha256 IS NOT NULL)::int AS hashed,(SELECT count(*)::int FROM storage_cleanup_queue) AS queued,(SELECT count(*)::int FROM storage_upload_reservations WHERE expires_at>now()) AS reserved FROM storage_assets`;
     return json(res,200,{providers,assets,operations,recovery,retired,totals:totals[0],generatedAt:new Date().toISOString()});
-  }catch(error){console.error('Storage inventory failed',error);return json(res,500,{message:'Não foi possível consultar o inventário.'});}
+  }catch(error){if(error.code==='40001')return json(res,409,{message:'Arquivo reservado por upload ou operação concorrente. Aguarde a liberação.'});console.error('Storage inventory failed',error);return json(res,500,{message:'Não foi possível consultar o inventário.'});}
 }
