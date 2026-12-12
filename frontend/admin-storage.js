@@ -12,7 +12,7 @@ function render(){
   card($('totals'),'Hashes cadastrados',data.totals.hashed);
   card($('totals'),'Fila de exclusão',data.totals.queued);
   card($('totals'),'Reservas ativas',data.totals.reserved);
-  for(const [id,name] of Object.entries(names)){
+  card($('integrity-summary'),'Ativos cadastrados',data.totals.files);card($('integrity-summary'),'Hashes registrados',data.totals.hashed);card($('integrity-summary'),'Réplicas aposentadas',(data.allReplicas||[]).filter(r=>r.state==='retired').length);card($('integrity-summary'),'Operações em revisão',(data.recovery||[]).length);\n  for(const [id,name] of Object.entries(names)){
     const p=data.providers.find(x=>x.provider===id)||{files:0,bytes:0,verified:0,unknown_size:0,unlinked:0};
     const c=card($('providers'),name,fmt(p.bytes),p.files+' arquivos · '+p.verified+' verificados · '+p.unlinked+' sem vínculo');
     if(p.unknown_size)el('p',p.unknown_size+' tamanhos desconhecidos',c);
@@ -45,7 +45,7 @@ function render(){
   el('h3','Prévia de limpeza — somente auditoria',$('cleanup-queue'));
   el('p',preview.length+' réplicas aposentadas analisadas. Nenhuma exclusão será executada nesta tela.',$('cleanup-queue'));
   if(data.recoveryTestEnabled){
-    const accelerated=el('button','Simular carência de 24 horas (Preview)', $('queue'));
+    const accelerated=el('button','Simular carência de 24 horas (Preview)', $('cleanup-queue'));
     accelerated.type='button';
     accelerated.onclick=async()=>{
       if(!window.confirm('Simular 24 horas para as réplicas do teste9? Isto não altera datas e não apaga arquivos.'))return;
