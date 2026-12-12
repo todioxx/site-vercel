@@ -233,7 +233,7 @@ function pdfPut(url,headers,body,provider='GitHub'){
 async function uploadB2(file,books,id){
   const sha256=await digestHex('SHA-256',await file.arrayBuffer());
   const key='PDFs/'+sha256+'.pdf';
-  const url=location.origin+'/api/pdf-file?key='+encodeURIComponent(key);
+  const url='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(key);
   if(books.some(b=>String(b.id)!==String(id)&&isB2(b.downloadUrl)&&new URL(b.downloadUrl).searchParams.get('key')===key))throw new Error('PDF já vinculado a outro livro.');
   say('Preparando envio ao Blackblaze B2…');
   const auth=await api('/api/pdf-file',{method:'POST',body:{sha256}});
