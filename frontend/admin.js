@@ -240,13 +240,13 @@ async function uploadPrivatePdf(file,books,id,destination){
   const url='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(key)+(provider==='coritan'?'&provider=coritan':'');
   if(books.some(b=>String(b.id)!==String(id)&&isB2(b.downloadUrl)&&new URL(b.downloadUrl).searchParams.get('key')===key))throw new Error('PDF já vinculado a outro livro.');
   say('Preparando envio ao '+name+'…');
-  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider}});
+  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||''}});
   if(auth.key!==key||auth.provider!==provider)throw new Error('Autorização de armazenamento inválida.');
   if(pdfUploadCancelled)throw new Error('Envio cancelado.');
   if(!auth.exists){
     const response=await pdfPut(auth.uploadUrl,{'Content-Type':'application/pdf'},file,name);
     if(!response.ok)throw new Error(name+' recusou o envio: HTTP '+response.status);
-    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider}});
+    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||''}});
     if(!verified.exists||verified.key!==key||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
   }
   return {url,filename:key.split('/').pop(),reused:auth.exists};
