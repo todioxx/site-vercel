@@ -95,13 +95,30 @@ function render(){
   for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+(r.book_titles||'Livro não identificado')+' · '+r.provider+' / '+r.object_key,$('queue'));
   filter();
 }
+function showBookDetails(book){
+  $('book-detail').hidden=false;
+  $('book-detail-title').textContent=book.title||'Livro sem título';
+  const root=$('book-detail-content');root.replaceChildren();
+  const grid=el('div',null,root);grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px';
+  const pdf=el('article',null,grid);pdf.className='storage-card';
+  el('small','CÓPIA ATIVA DO PDF',pdf);el('strong',book.pdf_provider?names[book.pdf_provider]||book.pdf_provider:'Não indexada',pdf);
+  el('div','Bucket: '+(book.pdf_bucket||'—'),pdf);el('div','Caminho: '+(book.pdf_key||'—'),pdf);
+  el('code',book.pdf_sha256||'SHA-256 não cadastrado',pdf);
+  const cover=el('article',null,grid);cover.className='storage-card';
+  el('small','CAPA INDEXADA',cover);el('strong',book.cover_provider?names[book.cover_provider]||book.cover_provider:'Não indexada',cover);
+  if(book.cover_url){const img=el('img',null,cover);img.src=book.cover_url;img.alt='Capa de '+(book.title||'livro');img.loading='lazy';img.style.cssText='width:100%;max-width:150px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;margin:10px 0'}
+  el('div','Bucket: '+(book.cover_bucket||'—'),cover);el('div','Caminho: '+(book.cover_key||'—'),cover);
+  el('code',book.cover_sha256||'SHA-256 não cadastrado',cover);
+  el('p','ID do livro: '+book.id,root);
+  $('book-detail').scrollIntoView({behavior:'smooth',block:'nearest'});
+}
 function filter(){
   if(!data)return;
   const q=$('search').value.toLowerCase().trim(),p=$('provider').value,s=$('state').value;
   const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket,a.book_titles].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
   $('count').textContent=rows.length+' de '+data.totals.files+' arquivos (até 2.000 registros carregados)';
   $('assets').replaceChildren();
-  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('div',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);const status=el('td',null,tr);const pill=el('span',labels[a.status]||a.status,status);pill.className='status-pill status-'+a.status;el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
+  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('div',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);for(const book of a.linked_books||[]){const view=el('button','Visualizar livro: '+book.title,cell);view.type='button';view.addEventListener('click',()=>showBookDetails(book));}el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);const status=el('td',null,tr);const pill=el('span',labels[a.status]||a.status,status);pill.className='status-pill status-'+a.status;el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
     if(a.status==='verified'&&!a.deletion_started_at){
       if(a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);select.setAttribute('aria-label','Destino da migração');for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Solicitar migração',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}
       if(Number(a.reference_count)===0&&a.eligible_at&&Date.parse(a.eligible_at)<=Date.now()){const b=el('button','Solicitar exclusão',actions);b.type='button';b.onclick=()=>requestOperation(a,'delete',null);}
@@ -113,4 +130,4 @@ async function requestOperation(a,action,destination){
   try{const result=await api('/api/admin/storage',{method:'POST',body:{assetId:a.id,action,destination,confirmHash:a.sha256}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}
 }
 async function load(){ $('refresh').disabled=true;$('notice').textContent='Atualizando inventário…';try{data=await api('/api/admin/storage');render();$('content').hidden=false;$('notice').textContent='Atualizado em '+new Date(data.generatedAt).toLocaleString('pt-BR');}catch(e){$('content').hidden=true;$('notice').textContent=e.message;}finally{$('refresh').disabled=false;}}
-$('refresh').addEventListener('click',load);$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
+$('refresh').addEventListener('click',load);$('book-detail-close').addEventListener('click',()=>{$('book-detail').hidden=true;});$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
