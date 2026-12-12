@@ -12,7 +12,8 @@ function render(){
   card($('totals'),'Hashes cadastrados',data.totals.hashed);
   card($('totals'),'Fila de exclusão',data.totals.queued);
   card($('totals'),'Reservas ativas',data.totals.reserved);
-  card($('integrity-summary'),'Ativos cadastrados',data.totals.files);card($('integrity-summary'),'Hashes registrados',data.totals.hashed);card($('integrity-summary'),'Réplicas aposentadas',(data.allReplicas||[]).filter(r=>r.state==='retired').length);card($('integrity-summary'),'Operações em revisão',(data.recovery||[]).length);\n  for(const [id,name] of Object.entries(names)){
+  card($('integrity-summary'),'Ativos cadastrados',data.totals.files);card($('integrity-summary'),'Hashes registrados',data.totals.hashed);card($('integrity-summary'),'Réplicas aposentadas',(data.allReplicas||[]).filter(r=>r.state==='retired').length);card($('integrity-summary'),'Operações em revisão',(data.recovery||[]).length);
+  for(const [id,name] of Object.entries(names)){
     const p=data.providers.find(x=>x.provider===id)||{files:0,bytes:0,verified:0,unknown_size:0,unlinked:0};
     const c=card($('providers'),name,fmt(p.bytes),p.files+' arquivos · '+p.verified+' verificados · '+p.unlinked+' sem vínculo');
     if(p.unknown_size)el('p',p.unknown_size+' tamanhos desconhecidos',c);
