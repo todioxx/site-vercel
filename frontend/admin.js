@@ -261,8 +261,10 @@ async function uploadPrivatePdf(file,books,id,destination){
     if(!response.ok)throw new Error(name+' recusou o envio: HTTP '+response.status);
     const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:reservationToken(sha256),finalize:true}});
     if(!verified.exists||!(verified.key===key||provider==='backblaze'&&new RegExp('^PDFs/'+sha256+'-[a-f0-9]{32}[.]pdf$').test(verified.key))||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
+    finalKey=verified.key;
   }
-  return {url,filename:key.split('/').pop(),reused:auth.exists};
+  const url='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(finalKey)+(provider==='coritan'?'&provider=coritan':'');
+  return {url,filename:finalKey.split('/').pop(),reused:auth.exists};
 }
 async function uploadPdfDirect(file,id){
   checkPdfSize(file);
