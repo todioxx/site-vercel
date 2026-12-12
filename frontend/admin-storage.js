@@ -43,6 +43,7 @@ function render(){
     }
   }
   const preview=data.cleanupPreview||[];
+  const stagingButton=el('button','Revisar e limpar temporários manualmente',$('cleanup-queue'));stagingButton.type='button';stagingButton.onclick=async()=>{if(!window.confirm('Executar agora a limpeza física dos objetos temporários elegíveis? Serão processados até 2 itens. Nenhum PDF ativo, capa ou réplica será apagado.'))return;stagingButton.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'staging-cleanup-manual',confirm:true}});$('notice').textContent=result.message+' Concluídos: '+result.completed+' · Falhas: '+result.failed+' · Ignorados: '+result.skipped;await load();}catch(e){$('notice').textContent=e.message;}finally{stagingButton.disabled=false;}};
   el('h3','Prévia de limpeza — somente auditoria',$('cleanup-queue'));
   el('p',preview.length+' réplicas aposentadas analisadas. Nenhuma exclusão será executada nesta tela.',$('cleanup-queue'));
   if(data.recoveryTestEnabled){
