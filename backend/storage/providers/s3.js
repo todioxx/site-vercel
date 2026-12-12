@@ -2,7 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 const hash = s => createHash('sha256').update(s).digest('hex');
 const hmac = (k,s) => createHmac('sha256',k).update(s).digest();
 const enc = s => encodeURIComponent(s).replace(/[!'()*]/g,c=>'%'+c.charCodeAt(0).toString(16).toUpperCase());
-export const validKey = key => /^PDFs\/[a-f0-9]{64}\.pdf$/.test(key);
+export const validKey = key => /^PDFs\/[a-f0-9]{64}(?:-[a-f0-9]{32})?\.pdf$/.test(key);
 export function signS3(config,method,key,seconds=900,now=new Date(),attachmentName=null,createOnly=false) {
   if(!validKey(key)&&!(/^staging\/[a-f0-9-]{36}\/[a-f0-9]{64}\.pdf$/.test(key)&&['GET','PUT','HEAD','DELETE'].includes(method))) throw new Error('Invalid PDF key');
   const {endpoint,region,bucket,id,secret,expectedHost}=config;
