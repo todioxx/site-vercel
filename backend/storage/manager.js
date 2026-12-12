@@ -29,6 +29,9 @@ export async function preparePdf(provider, sha256, token, finalize=false) {
     return bytes;
   }
   if(await storage.stat(key)){await verified(key);return {provider,key,exists:true,uploadUrl:null};}
+  // B2 returned 501 for conditional PUT in the isolated compatibility probe.
+  // Existing verified objects remain readable; new writes require a safe B2 protocol.
+  if(provider==='backblaze')throw Error('Backblaze conditional creation unavailable');
   if(!finalize)return {provider,key,exists:false,uploadUrl:storage.sign('PUT',staging,1800)};
   const bytes=await verified(staging);
   const r=await fetch(storage.sign('PUT',key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','If-None-Match':'*'},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});
