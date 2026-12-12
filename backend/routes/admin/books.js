@@ -1,4 +1,5 @@
 import { verifyAsset } from '../../storage/verify.js';
+import { deletePhysical } from '../../storage/physical.js';
 import { createPrivateKey, createSign, randomUUID } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
@@ -245,9 +246,34 @@ export default async function handler(req, res) {
     if (req.method === 'DELETE') {
       const id = String(body.id || '').trim();
       if (!id) return json(res, 400, { message: 'ID do livro não informado.' });
+      const linked = await sql`SELECT a.* FROM books b JOIN storage_assets a ON a.id IN (b.pdf_asset_id,b.cover_asset_id) WHERE b.id=${id} FOR UPDATE OF a`;
       const result = await sql`DELETE FROM books WHERE id=${id} RETURNING id`;
       if (!result.length) return json(res, 404, { message: 'Livro não encontrado.' });
-      return json(res, 200, { ok: true });
+
+      const cleanup = [];
+      for (const asset of linked) {
+        const refs = await sql`SELECT count(*)::int AS count FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id}`;
+        if (Number(refs[0]?.count || 0) > 0) {
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'shared_preserved', remainingReferences: Number(refs[0].count) });
+          continue;
+        }
+        const claimed = await sql`UPDATE storage_assets SET deletion_started_at=now() WHERE id=${asset.id} AND status='verified' AND deletion_started_at IS NULL AND NOT EXISTS (SELECT 1 FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id}) RETURNING id`;
+        if (!claimed.length) {
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'queued_for_review' });
+          continue;
+        }
+        try {
+          await deletePhysical(asset);
+          await sql`UPDATE storage_assets SET status='missing',deletion_started_at=NULL WHERE id=${asset.id}`;
+          await sql`UPDATE storage_replicas SET state='deleted' WHERE asset_id=${asset.id} AND provider=${asset.provider} AND bucket=${asset.bucket} AND object_key=${asset.object_key}`;
+          await sql`DELETE FROM storage_cleanup_queue WHERE asset_id=${asset.id}`;
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'physically_deleted' });
+        } catch (error) {
+          await sql`UPDATE storage_assets SET deletion_started_at=NULL WHERE id=${asset.id}`;
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'cleanup_pending', message: error.message });
+        }
+      }
+      return json(res, 200, { ok: true, deletedBookId: id, cleanup });
     }
 
     const b = fields(body);
