@@ -162,6 +162,41 @@ async function inspectExistingPdf(token,path,expectedSha,size){
   if(!response.ok)throw new Error('Não foi possível confirmar se o PDF já foi enviado. A tentativa foi interrompida para evitar duplicação.');
   return {exists:true,matches:data.size===size&&data.sha===expectedSha};
 }
+let pdfUploadActive=false, pdfUploadRequest=null, pdfUploadCancelled=false;
+const pdfProgress=document.createElement('div');
+pdfProgress.hidden=true;
+const pdfMeter=document.createElement('progress');
+pdfMeter.max=100;pdfMeter.style.width='100%';
+const pdfDetail=document.createElement('p');
+pdfDetail.setAttribute('role','status');
+const pdfCancel=document.createElement('button');
+pdfCancel.type='button';pdfCancel.className='secondary';pdfCancel.textContent='Cancelar envio do PDF';
+pdfCancel.onclick=()=>{pdfUploadCancelled=true;pdfUploadRequest?.abort();pdfCancel.disabled=true;pdfDetail.textContent='Cancelando envio…';};
+pdfProgress.append(pdfMeter,pdfDetail,pdfCancel);
+pdfPageStatus.after(pdfProgress);
+function pdfPut(url,headers,body){
+  return new Promise((resolve,reject)=>{
+    const xhr=new XMLHttpRequest();pdfUploadRequest=xhr;
+    xhr.open('PUT',url);xhr.timeout=30*60*1000;
+    for(const [key,value] of Object.entries(headers))xhr.setRequestHeader(key,value);
+    const started=performance.now();
+    xhr.upload.onprogress=e=>{
+      if(!e.lengthComputable)return;
+      const speed=e.loaded/Math.max(1,(performance.now()-started)/1000);
+      const percent=Math.min(100,Math.floor(e.loaded/e.total*100));
+      pdfMeter.value=percent;
+      pdfDetail.textContent=percent+'% · '+(speed/1e6).toFixed(2)+' MB/s · '+Math.ceil((e.total-e.loaded)/Math.max(1,speed))+' s restantes';
+    };
+    xhr.upload.onload=()=>{pdfMeter.value=100;pdfDetail.textContent='Transferência concluída. Aguardando processamento do GitHub…';};
+    xhr.onload=()=>{let result={};try{result=JSON.parse(xhr.responseText);}catch{}resolve({status:xhr.status,ok:xhr.status>=200&&xhr.status<300,result});};
+    xhr.onerror=()=>reject(new Error('Falha de rede durante o envio.'));
+    xhr.ontimeout=()=>reject(new Error('Tempo limite de envio atingido.'));
+    xhr.onabort=()=>reject(new Error('Envio cancelado.'));
+    xhr.onloadend=()=>{if(pdfUploadRequest===xhr)pdfUploadRequest=null;};
+    if(pdfUploadCancelled){reject(new Error('Envio cancelado.'));return;}
+    xhr.send(body);
+  });
+}
 async function uploadPdfDirect(file){
   const maxBytes=70*1024*1024;
   if(file.size>maxBytes)throw new Error('O PDF deve ter no máximo 70 MB por envio.');
@@ -181,7 +216,8 @@ async function uploadPdfDirect(file){
   if(!/^\d{13}\.pdf$/.test(pendingName||''))pendingName=null;
   say('Enviando PDF diretamente ao GitHub…');
   const headers={Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'};
-  for(let attempt=1;attempt<=100;attempt++){
+  for(let attempt=1;attempt<=3;attempt++){
+    if(pdfUploadCancelled)throw new Error('Envio cancelado.');
     const filename=pendingName||Array.from(crypto.getRandomValues(new Uint8Array(13)),n=>String(n%10)).join('')+'.pdf';
     const isRetry=Boolean(pendingName);
     pendingName=null;
@@ -197,11 +233,9 @@ async function uploadPdfDirect(file){
     sessionStorage.setItem(retryKey,filename);
     let response;
     try{
-      response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+path.split('/').map(encodeURIComponent).join('/'),{
-        method:'PUT',headers,
-        body:JSON.stringify({message:'Adicionar PDF: '+filename,content:contentBase64,branch:'main'})
-      });
-    }catch{
+      response=await pdfPut('https://api.github.com/repos/todioxx/livros/contents/'+gitPath(path),headers,JSON.stringify({message:'Adicionar PDF: '+filename,content:contentBase64,branch:'main'}));
+    }catch(error){
+      if(pdfUploadCancelled)throw new Error('Envio cancelado. O próximo envio verificará se o arquivo chegou ao GitHub.');
       const afterNetworkError=await inspectExistingPdf(authorization.token,path,expectedBlobSha,bytes.length);
       if(afterNetworkError.exists&&afterNetworkError.matches){
         const url='https://raw.githubusercontent.com/todioxx/livros/main/'+path.split('/').map(encodeURIComponent).join('/');
@@ -209,12 +243,17 @@ async function uploadPdfDirect(file){
       }
       throw new Error('Não foi possível confirmar a resposta do GitHub. Tente salvar novamente; o sistema verificará o PDF antes de criar outro arquivo.');
     }
-    const result=await response.json().catch(()=>({}));
+    const result=response.result;
     if(response.ok&&result.content?.path===path){
       const url=result.content.download_url||'https://raw.githubusercontent.com/todioxx/livros/main/'+path.split('/').map(encodeURIComponent).join('/');
       return {url,path,filename,reused:false};
     }
-    if(response.status===409||response.status===422){sessionStorage.removeItem(retryKey);continue;}
+    if(response.status===409||response.status===422){
+      const conflict=await inspectExistingPdf(authorization.token,path,expectedBlobSha,bytes.length);
+      if(conflict.exists&&conflict.matches)return {url:'https://raw.githubusercontent.com/todioxx/livros/main/'+gitPath(path),path,filename,reused:true};
+      if(conflict.exists){sessionStorage.removeItem(retryKey);continue;}
+      throw new Error('GitHub HTTP '+response.status+': '+(result.message||'Envio rejeitado')+(Array.isArray(result.errors)?' — '+JSON.stringify(result.errors):'')+' . Nenhuma nova tentativa automática.');
+    }
     throw new Error(response.status===401||response.status===403?'O GitHub recusou a autorização. Confira a instalação do GitHub App e tente novamente.':result.message||'Não foi possível enviar o PDF ao GitHub.');
   }
   throw new Error('Não foi possível encontrar um nome seguro para o PDF sem sobrescrever outro arquivo.');
@@ -345,11 +384,15 @@ async function load(){
 }
 form.onsubmit=async e=>{
   e.preventDefault();
+  if(pdfUploadActive)return;
   const data=Object.fromEntries(new FormData(form));
   delete data.coverFile;delete data.pdfFile;
   data.published=data.published==='true';data.sortOrder=Number(data.sortOrder||0);
   const isEditing=Boolean(data.id);
   let uploadedCover=null,uploadedPdf=null;
+  pdfUploadActive=true;pdfUploadCancelled=false;
+  const submitButtons=[...form.querySelectorAll('button[type=submit],input[type=submit]')];
+  submitButtons.forEach(b=>b.disabled=true);
   try{
     const pdfFile=form.elements.pdfFile.files[0];
     const coverFile=form.elements.coverFile.files[0];
@@ -364,7 +407,9 @@ form.onsubmit=async e=>{
       form.elements.coverUrl.value=uploadedCover.url;
     }
     if(pdfFile){
+      pdfProgress.hidden=false;pdfMeter.value=0;pdfCancel.disabled=false;pdfDetail.textContent='Preparando PDF…';
       uploadedPdf=await uploadPdfDirect(pdfFile);
+      pdfCancel.disabled=true;pdfDetail.textContent='PDF confirmado no GitHub.';
       data.downloadUrl=uploadedPdf.url;
       form.elements.downloadUrl.value=uploadedPdf.url;
     }
@@ -388,6 +433,8 @@ form.onsubmit=async e=>{
       if(uploadedPdf)sent.push(uploadedPdf.reused?'PDF já existente':'PDF');
       say('O envio de '+sent.join(' e ')+' ao GitHub foi concluído, mas o cadastro não foi salvo: '+error.message+' Tente novamente; os arquivos já enviados serão reconhecidos e reutilizados.');
     }else say(error.message);
+  }finally{
+    pdfUploadActive=false;pdfCancel.disabled=true;submitButtons.forEach(b=>b.disabled=false);
   }
 };
 document.querySelector('#clear').onclick=reset;
