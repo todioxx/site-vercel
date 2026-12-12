@@ -1,5 +1,6 @@
 import { verifyAsset } from '../../storage/verify.js';
 import { deletePhysical } from '../../storage/physical.js';
+import { cleanupStagingForHash } from '../../storage/staging-cleanup.js';
 import { createPrivateKey, createSign, randomUUID } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
@@ -264,10 +265,11 @@ export default async function handler(req, res) {
         }
         try {
           await deletePhysical(asset);
+          const stagingCleanup=await cleanupStagingForHash(sql,asset.sha256);
           await sql`UPDATE storage_assets SET status='missing',deletion_started_at=NULL WHERE id=${asset.id}`;
           await sql`UPDATE storage_replicas SET state='deleted' WHERE asset_id=${asset.id} AND provider=${asset.provider} AND bucket=${asset.bucket} AND object_key=${asset.object_key}`;
           await sql`DELETE FROM storage_cleanup_queue WHERE asset_id=${asset.id}`;
-          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'physically_deleted' });
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'physically_deleted', stagingDeleted: stagingCleanup.completed, stagingFailed: stagingCleanup.failed });
         } catch (error) {
           await sql`UPDATE storage_assets SET deletion_started_at=NULL WHERE id=${asset.id}`;
           cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'cleanup_pending', message: error.message });

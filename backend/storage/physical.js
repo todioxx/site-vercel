@@ -1,5 +1,6 @@
 import {createHash,createSign,createPrivateKey,randomUUID} from 'node:crypto';
 import {getProvider} from './registry.js';
+import {deleteAllBackblazeVersions} from './providers/backblaze-versions.js';
 const repos={'todioxx/livros':1482793226,'todioxx/assets-site':1485307705};
 const hash=b=>createHash('sha256').update(b).digest('hex');
 function validate(a){
@@ -35,5 +36,6 @@ export async function copyPhysical(a,destination,sql,operationId){
 export async function deletePhysical(a){
  validate(a);await readPhysical(a);
  if(a.provider==='github'){const g=await github(a);const r=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});const d=await r.json();if(!r.ok||d.path!==a.object_key||!d.sha)throw Error('GitHub identity check failed');const bytes=await readPhysical(a);const blob=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');if(blob!==d.sha)throw Error('GitHub blob changed');const del=await fetch(g.url,{method:'DELETE',headers:g.headers,body:JSON.stringify({message:'Remove verified retired asset',sha:d.sha,branch:'main'}),signal:AbortSignal.timeout(10000)});if(!del.ok)throw Error('GitHub delete failed');const check=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});if(check.status!==404)throw Error('GitHub deletion not confirmed');}
+ else if(a.provider==='backblaze'){await deleteAllBackblazeVersions(a.object_key);}
  else{const p=getProvider(a.provider);const r=await fetch(p.sign('DELETE',a.object_key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok||await p.stat(a.object_key))throw Error('S3 deletion not confirmed');}
 }
