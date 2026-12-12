@@ -78,6 +78,18 @@ function render(){
     el('div','Principal: '+r.active_provider+' · '+r.active_object_key,line);
     el('div','Aposentada há '+age+' horas · '+r.book_references+' vínculo(s)',line);
     el('strong',r.preview_reason,line);
+    const existing=(data.replicaCleanupOperations||[]).find(op=>String(op.replica_id)===String(r.replica_id)&&['requested','running','completed'].includes(op.state));
+    if(data.recoveryTestEnabled&&r.age_eligible&&r.active_replica_verified&&!r.operation_in_progress&&r.is_not_active&&!existing){
+      const b=el('button','Solicitar exclusão desta réplica',line);b.type='button';
+      b.onclick=async()=>{if(!window.confirm('Solicitar exclusão física desta réplica? A cópia principal será preservada.'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'replica-cleanup-request',replicaId:r.replica_id,confirm:true}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+    }else if(existing)el('small','Limpeza #'+existing.id+' · '+existing.state,line);
+  }
+  for(const op of data.replicaCleanupOperations||[]){
+    const line=el('p','Limpeza de réplica #'+op.id+' · réplica '+op.replica_id+' · '+op.state,$('queue'));
+    if(op.state==='requested'&&data.recoveryTestEnabled){
+      const b=el('button','Executar exclusão confirmada',line);b.type='button';
+      b.onclick=async()=>{if(!window.confirm('Executar exclusão física da réplica #'+op.replica_id+'? O sistema verificará novamente carência, hash e cópia principal.'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'replica-cleanup-execute',operationId:op.id,confirm:true}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+    }
   }
   for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('queue'));
   for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+(r.book_titles||'Livro não identificado')+' · '+r.provider+' / '+r.object_key,$('queue'));
