@@ -1,0 +1,1 @@
+CREATE OR REPLACE VIEW storage_staging_cleanup_candidates AS SELECT s.* FROM storage_staging_objects s WHERE s.eligible_at < now() AND NOT EXISTS (SELECT 1 FROM storage_upload_reservations r WHERE r.sha256=s.sha256 AND r.expires_at>now());
