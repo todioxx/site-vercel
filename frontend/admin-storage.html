@@ -71,6 +71,21 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
 .storage [role=status]{min-height:1.4em}
 @media(max-width:850px){.storage-grid{grid-template-columns:repeat(2,minmax(0,1fr))}#providers{grid-template-columns:1fr}#queue{grid-template-columns:1fr}.filters{grid-template-columns:1fr 1fr}.filters input{grid-column:1/-1}}
 @media(max-width:560px){.storage{width:calc(100% - 24px);margin:20px auto 60px}.storage header{align-items:flex-start;flex-direction:column}.st-header-actions{width:100%}#refresh{width:100%}.storage-grid{gap:9px}.storage-card{padding:14px}.storage-card strong{font-size:22px}.storage-panel{padding:15px}.filters{grid-template-columns:1fr}.filters input{grid-column:auto}.st-section-title{align-items:flex-start;flex-direction:column}}
+
+.st-tabs{display:flex;gap:7px;overflow-x:auto;padding:7px;margin:0 0 24px;border:1px solid var(--st-line);border-radius:15px;background:#ffffff05;scrollbar-width:thin}
+.st-tab,.st-subtab{white-space:nowrap!important;border:1px solid transparent!important;background:transparent!important;color:#9da9bd!important;font-size:13px;font-weight:700;padding:11px 15px!important}
+.st-tab.active{background:#a78bfa20!important;color:#ddd6fe!important;border-color:#a78bfa44!important}
+.st-tab-panel{display:none}.st-tab-panel.active{display:block;animation:st-in .2s ease}
+.st-subtabs{display:flex;gap:7px;margin:10px 0 18px;padding-bottom:10px;border-bottom:1px solid var(--st-line)}
+.st-subtab.active{background:#38bdf81a!important;color:#bae6fd!important;border-color:#38bdf844!important}
+.st-overview-note{display:flex;flex-direction:column;gap:6px;padding:20px;border:1px solid var(--st-line);border-radius:16px;background:linear-gradient(110deg,#8b5cf61a,#38bdf80a);color:#c6cede;font-size:13px}
+.st-overview-note strong{font:700 15px Manrope,sans-serif;color:#f4f6fb}.st-overview-note span{color:var(--st-muted);line-height:1.6}
+#integrity-summary .storage-card strong{font-size:24px}
+#cleanup-queue,#operations-list,#integrity-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+#cleanup-queue>p,#operations-list>p,#integrity-actions>p{grid-column:1/-1}
+@keyframes st-in{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media(max-width:700px){.st-tabs{margin-inline:-2px}.st-tab{padding:10px 12px!important}.st-tab span{font-size:12px}#cleanup-queue,#operations-list,#integrity-actions{grid-template-columns:1fr}}
+
 </style>
 </head>
 <body>
@@ -87,25 +102,54 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
 </header>
 <p id="notice" role="status" aria-live="polite">Carregando inventário…</p>
 <section id="content" hidden>
-  <div class="st-section-title"><div><h2>Visão geral</h2><p>Resumo do catálogo e da integridade dos arquivos.</p></div></div>
-  <div id="totals" class="storage-grid"></div>
-  <div class="st-section-title"><div><h2>Seus provedores</h2><p>Distribuição do armazenamento catalogado.</p></div></div>
-  <div id="providers" class="storage-grid"></div>
-  <p class="st-provider-note">Consumo catalogado no Neon; não representa faturamento, versões antigas ou arquivos externos ao inventário. A referência de 9 GB é preventiva, não um bloqueio ativo.</p>
-  <section class="storage-panel">
-    <div class="st-section-title"><div><h2>Inventário de arquivos</h2><p>Pesquise livros, caminhos, provedores ou hashes.</p></div></div>
-    <div class="filters">
-      <input id="search" placeholder="⌕  Buscar por livro, arquivo ou SHA-256" aria-label="Buscar arquivo">
-      <select id="provider" aria-label="Provedor"><option value="">Todos os provedores</option><option value="github">GitHub</option><option value="backblaze">Backblaze B2</option><option value="coritan">Coritan</option></select>
-      <select id="state" aria-label="Estado"><option value="">Todos os estados</option><option value="verified">Verificados</option><option value="unverified">Não verificados</option><option value="unlinked">Sem vínculo</option><option value="queued">Fila de exclusão</option><option value="deleting">Exclusão iniciada</option></select>
-    </div>
-    <p id="count"></p>
-    <div class="table-wrap"><table><thead><tr><th>Livro / arquivo / SHA-256</th><th>Provedor</th><th>Tamanho</th><th>Integridade</th><th>Vínculos</th><th>Limpeza</th></tr></thead><tbody id="assets"></tbody></table></div>
-    <section id="book-detail" class="storage-panel" hidden aria-live="polite"><div class="st-section-title"><div><h2 id="book-detail-title">Detalhes do livro</h2><p>Localização da cópia ativa e da capa indexada.</p></div><button id="book-detail-close" type="button">Fechar</button></div><div id="book-detail-content"></div></section>
+  <nav class="st-tabs" aria-label="Seções do armazenamento">
+    <button type="button" class="st-tab active" data-tab="overview">◈ <span>Visão geral</span></button>
+    <button type="button" class="st-tab" data-tab="providers">☁ <span>Provedores</span></button>
+    <button type="button" class="st-tab" data-tab="inventory">▤ <span>Inventário</span></button>
+    <button type="button" class="st-tab" data-tab="integrity">◇ <span>Integridade</span></button>
+    <button type="button" class="st-tab" data-tab="cleanup">⌫ <span>Limpeza</span></button>
+    <button type="button" class="st-tab" data-tab="operations">↗ <span>Operações</span></button>
+  </nav>
+  <section class="st-tab-panel active" data-panel="overview">
+    <div class="st-section-title"><div><h2>Visão geral</h2><p>Resumo do catálogo e da integridade dos arquivos.</p></div></div>
+    <div id="totals" class="storage-grid"></div>
+    <div class="st-overview-note"><strong>Central de armazenamento</strong><span>Consumo catalogado no Neon. Os dados representam os objetos registrados, não o faturamento ou arquivos externos ao inventário.</span></div>
   </section>
-  <section class="storage-panel">
-    <div class="st-section-title"><div><h2>Operações e limpeza</h2><p>Auditorias, migrações e fila de manutenção.</p></div></div>
-    <div id="queue"></div>
+  <section class="st-tab-panel" data-panel="providers">
+    <div class="st-section-title"><div><h2>Seus provedores</h2><p>Distribuição e estado dos arquivos em cada serviço.</p></div></div>
+    <div id="providers" class="storage-grid"></div>
+    <p class="st-provider-note">A referência de 9 GB é preventiva, não um bloqueio ativo.</p>
+  </section>
+  <section class="st-tab-panel" data-panel="inventory">
+    <section class="storage-panel">
+      <div class="st-section-title"><div><h2>Inventário de arquivos</h2><p>Explore livros, objetos físicos e réplicas.</p></div></div>
+      <div class="st-subtabs" role="tablist" aria-label="Tipo de inventário">
+        <button type="button" class="st-subtab active" data-inventory="books">Livros</button>
+        <button type="button" class="st-subtab" data-inventory="files">Arquivos</button>
+        <button type="button" class="st-subtab" data-inventory="replicas">Réplicas</button>
+      </div>
+      <div class="filters">
+        <input id="search" placeholder="⌕  Buscar livro, caminho ou SHA-256" aria-label="Buscar no inventário">
+        <select id="provider" aria-label="Provedor"><option value="">Todos os provedores</option><option value="github">GitHub</option><option value="backblaze">Backblaze B2</option><option value="coritan">Coritan</option></select>
+        <select id="state" aria-label="Estado"><option value="">Todos os estados</option><option value="verified">Verificados</option><option value="unverified">Não verificados</option><option value="unlinked">Sem vínculo</option><option value="queued">Fila de exclusão</option><option value="deleting">Exclusão iniciada</option><option value="retired">Aposentadas</option></select>
+      </div>
+      <p id="count"></p>
+      <div class="table-wrap"><table><thead id="inventory-head"></thead><tbody id="assets"></tbody></table></div>
+      <section id="book-detail" class="storage-panel" hidden aria-live="polite"><div class="st-section-title"><div><h2 id="book-detail-title">Detalhes do livro</h2><p>Localização da cópia ativa e da capa indexada.</p></div><button id="book-detail-close" type="button">Fechar</button></div><div id="book-detail-content"></div></section>
+    </section>
+  </section>
+  <section class="st-tab-panel" data-panel="integrity">
+    <div class="st-section-title"><div><h2>Central de integridade</h2><p>Estado cadastral, vínculos e auditorias físicas.</p></div></div>
+    <div id="integrity-summary" class="storage-grid"></div>
+    <section class="storage-panel"><h2>Auditoria física</h2><p>Verifique a cópia principal e as réplicas sem executar exclusões.</p><div id="integrity-actions"></div></section>
+  </section>
+  <section class="st-tab-panel" data-panel="cleanup">
+    <div class="st-section-title"><div><h2>Limpeza inteligente</h2><p>Carência, elegibilidade e histórico de exclusões.</p></div></div>
+    <section class="storage-panel"><div id="cleanup-queue"></div></section>
+  </section>
+  <section class="st-tab-panel" data-panel="operations">
+    <div class="st-section-title"><div><h2>Operações</h2><p>Migrações, recuperação e histórico de execução.</p></div></div>
+    <section class="storage-panel"><div id="operations-list"></div></section>
   </section>
 </section>
 </main>
