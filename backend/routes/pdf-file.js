@@ -1,3 +1,4 @@
+import { reserveHash } from '../storage/reservations.js';
 import { currentUser } from '../lib/auth.js';
 import { db } from '../lib/db.js';
 import { json, method, readBody } from '../lib/http.js';
@@ -18,6 +19,9 @@ export default async function handler(req,res){
       const sql=db();
       const matches=await sql`SELECT b.id,b.title,a.provider FROM books b JOIN storage_assets a ON a.id=b.pdf_asset_id WHERE a.sha256=${String(body.sha256)} AND b.id IS DISTINCT FROM ${String(body.bookId||'')} LIMIT 1`;
       if(matches.length)return json(res,409,{message:'PDF já vinculado a outro livro: '+matches[0].title});
+      const token=String(body.reservationToken||'');
+      if(!/^[a-f0-9-]{36}$/.test(token))return json(res,400,{message:'Reserva inválida.'});
+      if(!await reserveHash(sql,String(body.sha256),token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
       return json(res,200,await preparePdf(provider,body.sha256));
     }
     const key=String(req.query?.key||'');
