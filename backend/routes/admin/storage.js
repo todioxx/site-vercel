@@ -1,3 +1,4 @@
+import { readPhysical } from '../../storage/physical.js';
 import { recoverMigration } from '../../storage/recovery.js';
 import { executeOperation } from '../../storage/executor.js';
 import { currentUser } from '../../lib/auth.js';
@@ -12,6 +13,27 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='cleanup-physical-audit-preview'){
+        if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Auditoria física disponível somente no Preview.'});
+        const assets=await sql`SELECT * FROM storage_assets WHERE id=186 AND status='verified' AND deletion_started_at IS NULL`;
+        const a=assets[0];if(!a)return json(res,409,{message:'Ativo principal indisponível.'});
+        const refs=await sql`SELECT count(*)::int AS count FROM books WHERE pdf_asset_id=186 OR cover_asset_id=186`;
+        const reservations=await sql`SELECT count(*)::int AS count FROM storage_upload_reservations WHERE sha256=${a.sha256} AND expires_at>now()`;
+        const activeOps=await sql`SELECT count(*)::int AS count FROM storage_operations WHERE asset_id=186 AND state IN ('requested','running')`;
+        const activeReplica=await sql`SELECT count(*)::int AS count FROM storage_replicas WHERE asset_id=186 AND provider=${a.provider} AND bucket=${a.bucket} AND object_key=${a.object_key} AND state='verified'`;
+        const base={bookId:186,activeProvider:a.provider,activeKey:a.object_key,sha256:a.sha256,sizeBytes:Number(a.size_bytes),bookReferences:refs[0].count,reservations:Number(reservations[0].count),activeOperations:Number(activeOps[0].count),activeReplicaVerified:Number(activeReplica[0].count)>0};
+        if(!base.activeReplicaVerified||base.reservations||base.activeOperations||base.bookReferences<1)return json(res,409,{message:'Proteções da auditoria não satisfeitas.',base});
+        try{await readPhysical(a);}catch{return json(res,409,{message:'A cópia principal falhou na verificação física.',base});}
+        const replicas=await sql`SELECT * FROM storage_replicas WHERE asset_id=186 AND state='retired' ORDER BY retired_at`;
+        const checks=[];
+        for(const r of replicas){
+          const item={replicaId:r.id,provider:r.provider,bucket:r.bucket,objectKey:r.object_key,retiredAt:r.retired_at,ageEligible:r.retired_at<=new Date(Date.now()-24*60*60*1000),activeObject:r.provider===a.provider&&r.bucket===a.bucket&&r.object_key===a.object_key};
+          if(item.activeObject){item.physical='blocked_active_object';item.reason='É a cópia principal';}
+          else{try{const copy={...a,provider:r.provider,bucket:r.bucket,object_key:r.object_key};await readPhysical(copy);item.physical='verified';item.reason=item.ageEligible?'Bytes conferidos; carência cumprida':'Bytes conferidos; aguardando carência de 24 horas';}catch{item.physical='failed';item.reason='Objeto ausente ou SHA-256/tamanho divergente';}}
+          checks.push(item);
+        }
+        return json(res,200,{mode:'read-only-physical-audit',base,replicas:checks,physicalDeletion:false,realDatesChanged:false});
+      }
       if(body.action==='cleanup-accelerated-preview'){
         if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Simulação acelerada disponível somente no Preview.'});
         const rows=await sql`SELECT r.id AS replica_id,r.asset_id,r.provider,r.bucket,r.object_key,r.retired_at,
