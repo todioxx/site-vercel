@@ -274,13 +274,14 @@ export default async function handler(req, res) {
     if (!previous.length) return json(res, 404, { message: 'Livro não encontrado.' });
     const oldCoverUrl = previous[0].cover_url || null;
     const oldPdfUrl = previous[0].download_url || null;
-    const results = await sql.transaction(tx=>[...verified.map(a=>tx`SELECT register_verified_asset(${a.provider},${a.bucket},${a.key},${a.sha256},${a.size})`),tx`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`]);
+    const results = await sql.transaction(tx=>[tx`SELECT lock_book_storage_edit(${b.id},${prior[0].cover_url},${prior[0].download_url})`,...verified.map(a=>tx`SELECT register_verified_asset(${a.provider},${a.bucket},${a.key},${a.sha256},${a.size})`),tx`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`]);
     const updated=results[results.length-1];
     if (!updated.length) return json(res, 404, { message: 'Livro não encontrado.' });
 
     // Retired assets are queued transactionally by Neon; never delete inline.
     return json(res, 200, { ok: true });
   } catch (error) {
+    if(error.code==='40001')return json(res,409,{message:'O armazenamento do livro mudou durante a edição. Recarregue e tente novamente.'});
     console.error(error);
     return json(res, 500, { message: 'Não foi possível gerenciar os livros.' });
   }
