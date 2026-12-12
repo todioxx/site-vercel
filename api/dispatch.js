@@ -23,7 +23,10 @@ import worldConfig from '../backend/routes/world/config.js';
 import worldReport from '../backend/routes/world/report.js';
 import worldToken from '../backend/routes/world/token.js';
 
+import pdfFile from '../backend/routes/pdf-file.js';
+
 const routes = new Map([
+  ['pdf-file', pdfFile],
   ['admin/github-upload-token', githubUploadToken],
   ['admin/books', adminBooks],
   ['admin/moderation', adminModeration],
