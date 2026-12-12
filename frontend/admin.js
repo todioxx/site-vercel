@@ -15,6 +15,29 @@ function updateDescriptionCount(){
 descriptionInput.addEventListener('input',updateDescriptionCount);
 const pdfInput=form.elements.pdfFile, pagesInput=form.elements.pages, pdfPageStatus=document.querySelector('#pdf-page-status');
 let pdfPageCountPromise=null;
+const MAX_PDF_BYTES=45*1024*1024;
+const validationStatus=document.createElement('p');
+validationStatus.setAttribute('role','status');
+pdfPageStatus.after(validationStatus);
+function checkPdfSize(file){if(file.size>MAX_PDF_BYTES)throw new Error('PDF acima do limite preventivo de 45 MiB. Comprima o arquivo antes de enviar.');}
+async function blobHash(bytes){const prefix=new TextEncoder().encode('blob '+bytes.length+'\\0'.replace('\\0','\0'));const joined=new Uint8Array(prefix.length+bytes.length);joined.set(prefix);joined.set(bytes,prefix.length);return digestHex('SHA-1',joined);}
+async function findAsset(file,kind,books,id){
+  const repo=kind==='pdf'?'todioxx/livros':'todioxx/assets-site';
+  const folder=kind==='pdf'?'PDFs/':'book-covers/';
+  const field=kind==='pdf'?'downloadUrl':'coverUrl';
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:kind}});
+  if(!authorization?.token||authorization.repository!==repo)throw new Error('Autorização de arquivo inválida.');
+  const response=await fetch('https://api.github.com/repos/'+repo+'/git/trees/main?recursive=1',{headers:{Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(30000)});
+  const tree=await response.json();if(!response.ok||tree.truncated||!Array.isArray(tree.tree))throw new Error('Não foi possível verificar duplicidades de '+kind+'. Nenhum envio iniciado.');
+  const sha=await blobHash(new Uint8Array(await file.arrayBuffer()));
+  const matches=tree.tree.filter(x=>x.type==='blob'&&x.path.startsWith(folder)&&x.sha===sha&&x.size===file.size);
+  const urls=matches.map(x=>'https://raw.githubusercontent.com/'+repo+'/main/'+gitPath(x.path));
+  const used=books.find(b=>String(b.id)!==String(id)&&urls.includes(b[field]));
+  if(used)throw new Error('Arquivo '+kind+' já vinculado a '+used.title+'. Nenhum envio iniciado.');
+  return matches.length?{path:matches[0].path,url:urls[0],filename:matches[0].path.split('/').pop(),reused:true}:null;
+}
+async function validateImage(file){await inspectCover(file);const url=URL.createObjectURL(file);try{const img=new Image();img.src=url;await img.decode();if(!img.naturalWidth||!img.naturalHeight)throw new Error('Dimensões inválidas.');return img.naturalWidth+' × '+img.naturalHeight;}finally{URL.revokeObjectURL(url);}}
+
 const MAX_COVER_BYTES=2.5*1024*1024, COVER_CACHE_KEY='todiox.uploaded-covers.assets-site.v2';
 const uploadedCoverCache=new Map();
 try{
@@ -125,14 +148,16 @@ async function uploadCoverDirect(file,title){
 
 async function countPdfPages(file){
   if(!file)return null;
+  checkPdfSize(file);
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
   const signature=new Uint8Array(await file.slice(0,5).arrayBuffer());
   if(String.fromCharCode(...signature)!=='%PDF-')throw new Error('O arquivo selecionado não parece ser um PDF válido.');
   const pdfjs=await import('https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs');
   pdfjs.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs';
   const bytes=await file.arrayBuffer();
-  const document=await pdfjs.getDocument({data:bytes}).promise;
-  return document.numPages;
+  const task=pdfjs.getDocument({data:bytes});
+  task.onPassword=()=>{task.destroy().catch(()=>{});};
+  try{const doc=await task.promise;if(!doc.numPages)throw new Error('PDF sem páginas.');return doc.numPages;}finally{await task.destroy();}
 }
 pdfInput.addEventListener('change',()=>{
   const file=pdfInput.files[0];
@@ -145,7 +170,7 @@ pdfInput.addEventListener('change',()=>{
     pdfPageStatus.textContent=total+' página(s) identificada(s). Você pode ajustar esse número se necessário.';
     return total;
   }).catch(error=>{
-    pdfPageStatus.textContent='Não foi possível contar as páginas automaticamente. Informe o número manualmente.';
+    pdfPageStatus.textContent='PDF não aprovado: '+error.message;
     throw error;
   });
   pdfPageCountPromise.catch(()=>{});
@@ -198,8 +223,7 @@ function pdfPut(url,headers,body){
   });
 }
 async function uploadPdfDirect(file){
-  const maxBytes=70*1024*1024;
-  if(file.size>maxBytes)throw new Error('O PDF deve ter no máximo 70 MB por envio.');
+  checkPdfSize(file);
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
   const bytes=new Uint8Array(await file.arrayBuffer());
   if(String.fromCharCode(...bytes.subarray(0,5))!=='%PDF-')throw new Error('O arquivo selecionado não parece ser um PDF válido.');
@@ -396,22 +420,28 @@ form.onsubmit=async e=>{
   try{
     const pdfFile=form.elements.pdfFile.files[0];
     const coverFile=form.elements.coverFile.files[0];
-    if(pdfFile){
-      if(pdfPageCountPromise){try{await pdfPageCountPromise;}catch(error){if(!pagesInput.value)throw error;}}
-      if(!pagesInput.value)throw new Error('Informe a quantidade de páginas antes de salvar.');
-    }
-    // Enviar a capa primeiro: se ela for inválida ou exceder o limite, nenhum PDF será enviado parcialmente.
-    if(coverFile){
-      uploadedCover=await uploadCoverDirect(coverFile,data.title);
-      data.coverUrl=uploadedCover.url;
-      form.elements.coverUrl.value=uploadedCover.url;
-    }
+    validationStatus.textContent='Validando cadastro, capa e PDF antes de enviar…';
+    if(!String(data.title||'').trim()||!String(data.author||'').trim())throw new Error('Informe título e autor.');
+    if(!coverFile&&!String(data.coverUrl||'').trim())throw new Error('Informe uma capa.');
+    if(!pdfFile&&!String(data.downloadUrl||'').trim())throw new Error('Informe um PDF.');
+    if(pdfFile){checkPdfSize(pdfFile);data.pages=String(await countPdfPages(pdfFile));pagesInput.value=data.pages;}
+    const dimensions=coverFile?await validateImage(coverFile):'';
+    const {books}=await api('/api/admin/books');
+    if(!Array.isArray(books))throw new Error('Não foi possível verificar o catálogo.');
+    const existingPdf=pdfFile?await findAsset(pdfFile,'pdf',books,data.id):null;
+    const existingCover=coverFile?await findAsset(coverFile,'cover',books,data.id):null;
+    for(const field of ['coverUrl','downloadUrl']){if((field==='coverUrl'?coverFile:pdfFile))continue;if(books.some(b=>String(b.id)!==String(data.id)&&b[field]===data[field]))throw new Error('Endereço já vinculado a outro livro.');}
+    validationStatus.textContent='Validação aprovada. '+(dimensions?'Capa '+dimensions+'. ':'')+(pdfFile?data.pages+' páginas. ':'')+'Enviando PDF antes da capa.';
     if(pdfFile){
       pdfProgress.hidden=false;pdfMeter.value=0;pdfCancel.disabled=false;pdfDetail.textContent='Preparando PDF…';
-      uploadedPdf=await uploadPdfDirect(pdfFile);
+      uploadedPdf=existingPdf||await uploadPdfDirect(pdfFile);
       pdfCancel.disabled=true;pdfDetail.textContent='PDF confirmado no GitHub.';
       data.downloadUrl=uploadedPdf.url;
       form.elements.downloadUrl.value=uploadedPdf.url;
+    }
+    if(coverFile){
+      uploadedCover=existingCover||await uploadCoverDirect(coverFile,data.title);
+      data.coverUrl=uploadedCover.url;form.elements.coverUrl.value=uploadedCover.url;
     }
     say('Salvando livro…');
     await api('/api/admin/books',{method:isEditing?'PATCH':'POST',body:data});
@@ -421,17 +451,19 @@ form.onsubmit=async e=>{
         if(key?.startsWith('pending-pdf:')&&sessionStorage.getItem(key)===uploadedPdf.filename)sessionStorage.removeItem(key);
       }
     }
+    validationStatus.textContent='Arquivos vinculados ao cadastro.';
     say('Livro salvo com sucesso.');
     if(isEditing){
       pdfInput.value='';form.elements.coverFile.value='';pdfPageCountPromise=null;pdfPageStatus.textContent='';
     }else reset();
     await load();
   }catch(error){
+    validationStatus.textContent='Operação interrompida. '+error.message;
     if(uploadedCover||uploadedPdf){
       const sent=[];
       if(uploadedCover)sent.push('capa');
       if(uploadedPdf)sent.push(uploadedPdf.reused?'PDF já existente':'PDF');
-      say('O envio de '+sent.join(' e ')+' ao GitHub foi concluído, mas o cadastro não foi salvo: '+error.message+' Tente novamente; os arquivos já enviados serão reconhecidos e reutilizados.');
+      say('O envio de '+sent.join(' e ')+' ao GitHub foi concluído, mas o cadastro não foi salvo: '+error.message+' Tente novamente com os mesmos arquivos; o sistema verifica os hashes no GitHub e reutiliza arquivos sem vínculo. Nenhum arquivo é excluído automaticamente.');
     }else say(error.message);
   }finally{
     pdfUploadActive=false;pdfCancel.disabled=true;submitButtons.forEach(b=>b.disabled=false);
