@@ -87,7 +87,7 @@ function b2DownloadUrl(value) {
   try {
     const u=new URL(value);
     if(u.pathname!=='/api/pdf-file'||!/^PDFs\/[a-f0-9]{64}\.pdf$/.test(u.searchParams.get('key')||'')) return null;
-    return '/api/pdf-file?'+new URLSearchParams({key:u.searchParams.get('key'),download:'1'});
+    return '/api/pdf-file?'+new URLSearchParams({key:u.searchParams.get('key'),provider:u.searchParams.get('provider')||'backblaze',download:'1'});
   } catch { return null; }
 }
 
@@ -184,7 +184,7 @@ function open(book) {
     add('dt', '', k, box);
     add('dd', '', v, box);
   };
-  const b2Download = b2DownloadUrl(book.file);
+  const b2Download = book.stableFile ? (b2DownloadUrl(book.file) ? book.stableFile+'&download=1' : null) : b2DownloadUrl(book.file);
   const type = b2Download ? 'pdf' : book.file ? (book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '') : 'pdf';
   item('Primeira publicação', String(book.year || 'Não informada'));
   item('Tipo de arquivo', type ? type.toUpperCase() : 'Link externo');
@@ -232,7 +232,7 @@ function open(book) {
   link.href = b2Download || book.file || pdfUrl;
   link.download = name;
   if (b2Download) { link.removeAttribute('download'); }
-  else if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
+  else if (book.file) link.onclick = e => { e.preventDefault(); download(book.stableFile ? book.stableFile+'&download=1' : book.file, name); };
   else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
   paintHearts();
   if (!modal.open) modal.showModal();
@@ -463,7 +463,7 @@ async function load() {
         ratingAverage: Number(d.ratingAverage || 0), ratingCount: Number(d.ratingCount || 0),
         userRating: Number(d.userRating || 0),
         hue: (base + groups.get(genre).length * 23) % 360,
-        cover: imageUrl(d.coverUrl), file: manualLink(d.downloadUrl)
+        cover: imageUrl(d.coverUrl), file: manualLink(d.downloadUrl), stableFile: d.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(d.id) : null
       });
     });
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);
