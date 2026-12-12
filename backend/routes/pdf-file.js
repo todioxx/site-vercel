@@ -21,8 +21,8 @@ export default async function handler(req,res){
         const active=await sql`SELECT 1 FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=${sha256} AND o.state IN ('requested','running') LIMIT 1`;
         if(active.length)return json(res,409,{message:'Existe uma operação ativa para este arquivo; a reserva foi preservada.'});
         const released=await sql`DELETE FROM storage_upload_reservations WHERE sha256=${sha256} AND owner_token=${token} RETURNING sha256`;
-        await sql`UPDATE storage_staging_objects SET eligible_at=now() WHERE sha256=${sha256} AND reservation_token=${token} AND cleanup_finished_at IS NULL`;
-        return json(res,200,{ok:true,released:released.length>0,stagingQueued:true,message:released.length?'Envio cancelado e reserva liberada. O temporário, se existir, ficou na fila de limpeza manual.':'Nenhuma reserva ativa encontrada; temporário encaminhado para revisão manual.'});
+        const stagingCleanup=await cleanupStagingForHash(sql,sha256);
+        return json(res,200,{ok:true,released:released.length>0,stagingCleanup,message:released.length?'Envio cancelado, reserva liberada e temporários associados processados.':'Reserva já liberada; temporários associados verificados.'});
       }
       const key='PDFs/'+String(body.sha256||'')+'.pdf';
       if(!validKey(key))return json(res,400,{message:'Identificador inválido.'});
