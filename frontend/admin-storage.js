@@ -2,16 +2,17 @@ import {api} from '/api-client.js';
 const $=id=>document.getElementById(id);
 const names={github:'GitHub',backblaze:'Backblaze B2',coritan:'Coritan'};
 const labels={verified:'Verificado',unverified:'Não verificado',pending:'Pendente',missing:'Ausente',quarantined:'Em quarentena'};
-let data;
+let data;let inventoryMode='books';
 const fmt=n=>n==null?'Desconhecido':new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1e6)+' MB';
 function el(tag,text,parent){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(parent)parent.append(node);return node;}
-function card(parent,label,value,note){const c=el('article',null,parent);c.className='storage-card';el('small',label,c);el('strong',value,c);if(note)el('small',note,c);return c;}
+function card(parent,label,value,note){const c=el('article',null,parent);c.className='storage-card '+(parent.id==='providers'?'provider-card':'metric-card');if(parent.id==='providers')c.dataset.provider=Object.keys(names).find(k=>names[k]===label)||'';el('small',label,c);el('strong',value,c);if(note)el('small',note,c);return c;}
 function render(){
-  $('totals').replaceChildren();$('providers').replaceChildren();$('queue').replaceChildren();
+  $('totals').replaceChildren();$('providers').replaceChildren();$('cleanup-queue').replaceChildren();$('operations-list').replaceChildren();$('integrity-summary').replaceChildren();$('integrity-actions').replaceChildren();
   card($('totals'),'Arquivos',data.totals.files);
   card($('totals'),'Hashes cadastrados',data.totals.hashed);
   card($('totals'),'Fila de exclusão',data.totals.queued);
   card($('totals'),'Reservas ativas',data.totals.reserved);
+  card($('integrity-summary'),'Ativos cadastrados',data.totals.files);card($('integrity-summary'),'Hashes registrados',data.totals.hashed);card($('integrity-summary'),'Réplicas aposentadas',(data.allReplicas||[]).filter(r=>r.state==='retired').length);card($('integrity-summary'),'Operações em revisão',(data.recovery||[]).length);
   for(const [id,name] of Object.entries(names)){
     const p=data.providers.find(x=>x.provider===id)||{files:0,bytes:0,verified:0,unknown_size:0,unlinked:0};
     const c=card($('providers'),name,fmt(p.bytes),p.files+' arquivos · '+p.verified+' verificados · '+p.unlinked+' sem vínculo');
@@ -19,12 +20,12 @@ function render(){
     if(id!=='github'){const bar=el('progress',null,c);bar.max=9e9;bar.value=Math.min(Number(p.bytes),bar.max);bar.setAttribute('aria-label','Consumo catalogado em relação à referência de 9 GB');el('small','Referência preventiva: 9 GB',c);}
   }
   const queue=data.assets.filter(a=>a.eligible_at);
-  if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('queue'));
-  for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('queue'));
-  for(const op of data.operations||[]){const line=el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));if(op.state==='requested'){const b=el('button','Executar operação',line);b.type='button';b.onclick=async()=>{if(!window.confirm('Executar operação #'+op.id+' agora?'))return;b.disabled=true;try{await api('/api/admin/storage',{method:'POST',body:{action:'execute',operationId:op.id,confirm:true}});await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};}}
+  if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('cleanup-queue'));
+  for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('cleanup-queue'));
+  for(const op of data.operations||[]){const line=el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('operations-list'));if(op.state==='requested'){const b=el('button','Executar operação',line);b.type='button';b.onclick=async()=>{if(!window.confirm('Executar operação #'+op.id+' agora?'))return;b.disabled=true;try{await api('/api/admin/storage',{method:'POST',body:{action:'execute',operationId:op.id,confirm:true}});await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};}}
   if(data.recoveryTestEnabled){
-    const audit=el('button','Verificar fisicamente as réplicas (sem excluir)', $('queue'));audit.type='button';
-    audit.onclick=async()=>{if(!window.confirm('Ler e conferir SHA-256 da cópia principal e das quatro réplicas antigas? Nenhum arquivo será apagado.'))return;audit.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'cleanup-physical-audit-preview',confirm:true}});const wrap=el('article',null,$('queue'));wrap.className='storage-card';el('strong','Auditoria física — teste9',wrap);el('p','Principal '+result.base.activeProvider+': SHA-256 e tamanho conferidos. '+result.base.bookReferences+' vínculo(s).',wrap);for(const item of result.replicas){const line=el('div',null,wrap);el('strong',item.provider+' · '+item.objectKey,line);el('div',item.physical+' — '+item.reason,line);}el('p','Modo somente leitura: nenhuma data alterada e nenhuma exclusão executada.',wrap);$('notice').textContent='Auditoria física concluída; confira os resultados no inventário.';}catch(e){$('notice').textContent=e.message;}finally{audit.disabled=false;}};
+    const audit=el('button','Verificar fisicamente as réplicas (sem excluir)', $('integrity-actions'));audit.type='button';
+    audit.onclick=async()=>{if(!window.confirm('Ler e conferir SHA-256 da cópia principal e das quatro réplicas antigas? Nenhum arquivo será apagado.'))return;audit.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'cleanup-physical-audit-preview',confirm:true}});const wrap=el('article',null,$('cleanup-queue'));wrap.className='storage-card';el('strong','Auditoria física — teste9',wrap);el('p','Principal '+result.base.activeProvider+': SHA-256 e tamanho conferidos. '+result.base.bookReferences+' vínculo(s).',wrap);for(const item of result.replicas){const line=el('div',null,wrap);el('strong',item.provider+' · '+item.objectKey,line);el('div',item.physical+' — '+item.reason,line);}el('p','Modo somente leitura: nenhuma data alterada e nenhuma exclusão executada.',wrap);$('notice').textContent='Auditoria física concluída; confira os resultados no inventário.';}catch(e){$('notice').textContent=e.message;}finally{audit.disabled=false;}};
     const latest=(data.operations||[]).find(o=>String(o.asset_id)==='186');
     const a=data.assets.find(a=>String(a.id)==='186'&&a.status==='verified');
     if(a&&latest&&latest.action==='migrate'&&latest.destination==='coritan'){
@@ -32,7 +33,7 @@ function render(){
       const stale=latest.state==='running'&&latest.error_message==='Preview recovery test: simulated stale running';
       const failed=latest.state==='failed'&&latest.error_message==='Preview recovery test: simulated stale running';
       if(requested||stale||failed){
-        const line=el('p','Teste de recuperação de execução travada — teste9 · operação #'+latest.id,$('queue'));
+        const line=el('p','Teste de recuperação de execução travada — teste9 · operação #'+latest.id ,$('cleanup-queue'));
         const action=requested?'recovery-test-stuck':(stale||failed)?'recovery-test-run-stuck':null;
         if(action){
           const b=el('button',requested?'Simular execução travada':'Recuperar operação travada',line);b.type='button';
@@ -42,17 +43,18 @@ function render(){
     }
   }
   const preview=data.cleanupPreview||[];
-  el('h3','Prévia de limpeza — somente auditoria',$('queue'));
-  el('p',preview.length+' réplicas aposentadas analisadas. Nenhuma exclusão será executada nesta tela.',$('queue'));
+  const stagingButton=el('button','Revisar e limpar temporários manualmente',$('cleanup-queue'));stagingButton.type='button';stagingButton.onclick=async()=>{if(!window.confirm('Executar agora a limpeza física dos objetos temporários elegíveis? Serão processados até 2 itens. Nenhum PDF ativo, capa ou réplica será apagado.'))return;stagingButton.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'staging-cleanup-manual',confirm:true}});$('notice').textContent=result.message+' Concluídos: '+result.completed+' · Falhas: '+result.failed+' · Ignorados: '+result.skipped;await load();}catch(e){$('notice').textContent=e.message;}finally{stagingButton.disabled=false;}};
+  el('h3','Prévia de limpeza — somente auditoria',$('cleanup-queue'));
+  el('p',preview.length+' réplicas aposentadas analisadas. Nenhuma exclusão será executada nesta tela.',$('cleanup-queue'));
   if(data.recoveryTestEnabled){
-    const accelerated=el('button','Simular carência de 24 horas (Preview)', $('queue'));
+    const accelerated=el('button','Simular carência de 24 horas (Preview)', $('cleanup-queue'));
     accelerated.type='button';
     accelerated.onclick=async()=>{
       if(!window.confirm('Simular 24 horas para as réplicas do teste9? Isto não altera datas e não apaga arquivos.'))return;
       accelerated.disabled=true;
       try{
         const result=await api('/api/admin/storage',{method:'POST',body:{action:'cleanup-accelerated-preview',confirm:true}});
-        const wrap=el('article',null,$('queue'));wrap.className='storage-card';
+        const wrap=el('article',null,$('cleanup-queue'));wrap.className='storage-card';
         el('strong','Resultado da simulação acelerada — '+result.replicas.length+' réplicas',wrap);
         el('p','Modo somente auditoria. Datas reais preservadas; exclusão física não executada.',wrap);
         for(const replica of result.replicas){
@@ -68,10 +70,10 @@ function render(){
       finally{accelerated.disabled=false;}
     };
   }
-  if(!preview.length)el('p','Nenhuma réplica aposentada encontrada.',$('queue'));
+  if(!preview.length)el('p','Nenhuma réplica aposentada encontrada.',$('cleanup-queue'));
   for(const r of preview){
     const age=Math.max(0,Math.floor((Date.now()-Date.parse(r.retired_at))/3600000));
-    const line=el('article',null,$('queue'));line.className='storage-card';
+    const line=el('article',null,$('cleanup-queue'));line.className='storage-card';
     el('strong',r.book_titles||'Sem livro vinculado',line);
     el('div','SHA-256: '+r.sha256,line);
     el('div','Réplica: '+r.provider+' · '+r.object_key,line);
@@ -85,27 +87,54 @@ function render(){
     }else if(existing)el('small','Limpeza #'+existing.id+' · '+existing.state,line);
   }
   for(const op of data.replicaCleanupOperations||[]){
-    const line=el('p','Limpeza de réplica #'+op.id+' · réplica '+op.replica_id+' · '+op.state,$('queue'));
+    const line=el('p','Limpeza de réplica #'+op.id+' · réplica '+op.replica_id+' · '+op.state,$('operations-list'));
     if(op.state==='requested'&&data.recoveryTestEnabled){
       const b=el('button','Executar exclusão confirmada',line);b.type='button';
       b.onclick=async()=>{if(!window.confirm('Executar exclusão física da réplica #'+op.replica_id+'? O sistema verificará novamente carência, hash e cópia principal.'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'replica-cleanup-execute',operationId:op.id,confirm:true}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
     }
   }
-  for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('queue'));
-  for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+(r.book_titles||'Livro não identificado')+' · '+r.provider+' / '+r.object_key,$('queue'));
+  for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('operations-list'));
+  for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+(r.book_titles||'Livro não identificado')+' · '+r.provider+' / '+r.object_key,$('cleanup-queue'));
   filter();
+}
+function showBookDetails(book){
+  $('book-detail').hidden=false;
+  $('book-detail-title').textContent=book.title||'Livro sem título';
+  const root=$('book-detail-content');root.replaceChildren();
+  const grid=el('div',null,root);grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px';
+  const pdf=el('article',null,grid);pdf.className='storage-card';
+  el('small','CÓPIA ATIVA DO PDF',pdf);el('strong',book.pdf_provider?names[book.pdf_provider]||book.pdf_provider:'Não indexada',pdf);
+  el('div','Bucket: '+(book.pdf_bucket||'—'),pdf);el('div','Caminho: '+(book.pdf_key||'—'),pdf);
+  el('code',book.pdf_sha256||'SHA-256 não cadastrado',pdf);
+  const cover=el('article',null,grid);cover.className='storage-card';
+  el('small','CAPA INDEXADA',cover);el('strong',book.cover_provider?names[book.cover_provider]||book.cover_provider:'Não indexada',cover);
+  if(book.cover_url){const img=el('img',null,cover);img.src=book.cover_url;img.alt='Capa de '+(book.title||'livro');img.loading='lazy';img.style.cssText='width:100%;max-width:150px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;margin:10px 0'}
+  el('div','Bucket: '+(book.cover_bucket||'—'),cover);el('div','Caminho: '+(book.cover_key||'—'),cover);
+  el('code',book.cover_sha256||'SHA-256 não cadastrado',cover);
+  el('p','ID do livro: '+book.id,root);
+  $('book-detail').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
 function filter(){
   if(!data)return;
   const q=$('search').value.toLowerCase().trim(),p=$('provider').value,s=$('state').value;
-  const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket,a.book_titles].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
-  $('count').textContent=rows.length+' de '+data.totals.files+' arquivos (até 2.000 registros carregados)';
-  $('assets').replaceChildren();
-  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('div',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
-    if(a.status==='verified'&&!a.deletion_started_at){
-      if(a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);select.setAttribute('aria-label','Destino da migração');for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Solicitar migração',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}
-      if(Number(a.reference_count)===0&&a.eligible_at&&Date.parse(a.eligible_at)<=Date.now()){const b=el('button','Solicitar exclusão',actions);b.type='button';b.onclick=()=>requestOperation(a,'delete',null);}
-    }}
+  const assets=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket,a.book_titles].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:s==='retired'?false:a.status===s)));
+  const head=$('inventory-head');head.replaceChildren();$('assets').replaceChildren();
+  const row=(values,parent,tag='td')=>{const tr=el('tr',null,parent);for(const value of values)el(tag,value,tr);return tr;};
+  if(inventoryMode==='books'){
+    const books=new Map();for(const a of assets)for(const b of a.linked_books||[])books.set(String(b.id),b);
+    $('count').textContent=books.size+' livros encontrados';
+    row(['Livro','PDF ativo','Capa indexada','Detalhes'],head,'th');
+    for(const b of books.values()){const tr=el('tr',null,$('assets'));el('td',b.title,tr);el('td',(names[b.pdf_provider]||b.pdf_provider||'Não indexado')+' · '+(b.pdf_key||'—'),tr);el('td',(names[b.cover_provider]||b.cover_provider||'Não indexada')+' · '+(b.cover_key||'—'),tr);const td=el('td',null,tr);const btn=el('button','Visualizar livro',td);btn.type='button';btn.onclick=()=>showBookDetails(b);}
+  }else if(inventoryMode==='files'){
+    $('count').textContent=assets.length+' arquivos de '+data.totals.files;
+    row(['Livro / arquivo / SHA-256','Provedor','Tamanho','Integridade','Vínculos','Limpeza'],head,'th');
+    for(const a of assets){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('div',a.object_key,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);const status=el('td',null,tr);const pill=el('span',labels[a.status]||a.status,status);pill.className='status-pill status-'+a.status;el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);if(a.status==='verified'&&!a.deletion_started_at&&a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Migrar',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}}
+  }else{
+    const reps=(data.allReplicas||[]).filter(r=>(!p||r.provider===p)&&(!s||r.state===s)&&(!q||[r.book_titles,r.object_key,r.sha256].some(v=>String(v||'').toLowerCase().includes(q))));
+    $('count').textContent=reps.length+' réplicas encontradas';
+    row(['Livro','Provedor','Caminho físico','Estado','SHA-256'],head,'th');
+    for(const r of reps){const tr=el('tr',null,$('assets'));el('td',r.book_titles||'Sem vínculo',tr);el('td',names[r.provider]||r.provider,tr);el('td',r.object_key,tr);const td=el('td',null,tr);const pill=el('span',r.state,td);pill.className='status-pill status-'+(r.state==='verified'?'verified':'pending');el('td',r.sha256,tr);}
+  }
 }
 async function requestOperation(a,action,destination){
   const message=(action==='delete'?'Solicitar exclusão física de ':'Solicitar migração de ')+a.object_key+(destination?' para '+names[destination]:'')+'? A solicitação não executa a operação imediatamente.';
@@ -113,4 +142,4 @@ async function requestOperation(a,action,destination){
   try{const result=await api('/api/admin/storage',{method:'POST',body:{assetId:a.id,action,destination,confirmHash:a.sha256}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}
 }
 async function load(){ $('refresh').disabled=true;$('notice').textContent='Atualizando inventário…';try{data=await api('/api/admin/storage');render();$('content').hidden=false;$('notice').textContent='Atualizado em '+new Date(data.generatedAt).toLocaleString('pt-BR');}catch(e){$('content').hidden=true;$('notice').textContent=e.message;}finally{$('refresh').disabled=false;}}
-$('refresh').addEventListener('click',load);$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
+document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('[data-panel]').forEach(x=>x.classList.toggle('active',x.dataset.panel===btn.dataset.tab));}));document.querySelectorAll('[data-inventory]').forEach(btn=>btn.addEventListener('click',()=>{inventoryMode=btn.dataset.inventory;document.querySelectorAll('[data-inventory]').forEach(x=>x.classList.toggle('active',x===btn));filter();}));$('refresh').addEventListener('click',load);$('book-detail-close').addEventListener('click',()=>{$('book-detail').hidden=true;});$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();

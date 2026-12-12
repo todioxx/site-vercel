@@ -1,6 +1,14 @@
 {
   "version": 2,
   "outputDirectory": "frontend",
+  "git": {
+    "deploymentEnabled": {
+      "main": true,
+      "development": false,
+      "*": false,
+      "preview": true
+    }
+  },
   "rewrites": [
     {
       "source": "/api/:path*",
