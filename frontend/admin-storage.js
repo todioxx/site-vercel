@@ -24,13 +24,18 @@ function render(){
   for(const op of data.operations||[]){const line=el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));if(op.state==='requested'){const b=el('button','Executar operação',line);b.type='button';b.onclick=async()=>{if(!window.confirm('Executar operação #'+op.id+' agora?'))return;b.disabled=true;try{await api('/api/admin/storage',{method:'POST',body:{action:'execute',operationId:op.id,confirm:true}});await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};}}
   if(data.recoveryTestEnabled){
     const latest=(data.operations||[]).find(o=>String(o.asset_id)==='186');
-    const a=data.assets.find(a=>String(a.id)==='186'&&a.provider==='github'&&a.status==='verified');
-    if(a&&latest&&latest.action==='migrate'&&latest.destination==='backblaze'){
-      const fail=latest.state==='requested',retry=latest.state==='failed'&&latest.error_message==='Preview recovery test: simulated failure before copy';
-      if(fail||retry){
-        const line=el('p','Teste de recuperação — teste9 · operação #'+latest.id,$('queue'));
-        const b=el('button',fail?'Simular falha':'Testar recuperação automática',line);b.type='button';
-        b.onclick=async()=>{if(!window.confirm(fail?'Simular falha antes da cópia do teste9?':'Executar recuperação do teste9?'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:fail?'recovery-test-fail':'recovery-test-run',operationId:latest.id,confirm:true}});await load();$('notice').textContent=result.message||'Recuperação executada: '+result.execution?.state;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+    const a=data.assets.find(a=>String(a.id)==='186'&&a.status==='verified');
+    if(a&&latest&&latest.action==='migrate'&&latest.destination==='coritan'){
+      const requested=latest.state==='requested';
+      const stale=latest.state==='running'&&latest.error_message==='Preview recovery test: simulated stale running';
+      const failed=latest.state==='failed'&&latest.error_message==='Preview recovery test: simulated stale running';
+      if(requested||stale||failed){
+        const line=el('p','Teste de recuperação de execução travada — teste9 · operação #'+latest.id,$('queue'));
+        const action=requested?'recovery-test-stuck':failed?'recovery-test-run-stuck':null;
+        if(action){
+          const b=el('button',requested?'Simular execução travada':'Recuperar operação travada',line);b.type='button';
+          b.onclick=async()=>{if(!window.confirm(requested?'Marcar a operação como running há 16 minutos?':'Recuperar automaticamente a operação travada?'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action,operationId:latest.id,confirm:true}});await load();$('notice').textContent=result.message||'Recuperação executada: '+result.execution?.state;}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+        }else el('small','Operação marcada como travada. Atualize o inventário.',line);
       }
     }
   }
