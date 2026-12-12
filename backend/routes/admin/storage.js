@@ -25,7 +25,7 @@ export default async function handler(req,res){
         const rows=await sql`INSERT INTO storage_replica_cleanup_operations(replica_id,asset_id,expected_sha256)
           SELECT r.id,r.asset_id,a.sha256 FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
           WHERE r.id=${rid}::bigint AND r.asset_id=186 AND r.state='retired'
-          AND r.retired_at<=now()-interval '24 hours'
+         
           AND a.status='verified' AND a.deletion_started_at IS NULL
           AND NOT (r.provider=a.provider AND r.bucket=a.bucket AND r.object_key=a.object_key)
           AND EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified')
@@ -44,7 +44,7 @@ export default async function handler(req,res){
         try{
           const rows=await sql`SELECT r.*,a.sha256,a.size_bytes,a.status AS asset_status,a.provider AS active_provider,a.bucket AS active_bucket,a.object_key AS active_key,a.deletion_started_at
             FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
-            WHERE r.id=${op.replica_id} AND r.asset_id=186 AND r.state='retired' AND r.retired_at<=now()-interval '24 hours'
+            WHERE r.id=${op.replica_id} AND r.asset_id=186 AND r.state='retired'
             AND a.sha256=${op.expected_sha256} AND a.status='verified' AND a.deletion_started_at IS NULL
             AND NOT (r.provider=a.provider AND r.bucket=a.bucket AND r.object_key=a.object_key)
             AND EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified')
