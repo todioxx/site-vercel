@@ -21,7 +21,7 @@ export default async function handler(req,res){
       }
       if(body.action==='replica-cleanup-request'){
         if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
-        const rid=String(body.replicaId||'');if(!/^\\d{1,18}$/.test(rid))return json(res,400,{message:'Réplica inválida.'});
+        const rid=String(body.replicaId||'');if(!/^\d{1,18}$/.test(rid))return json(res,400,{message:'Réplica inválida.'});
         const rows=await sql`INSERT INTO storage_replica_cleanup_operations(replica_id,asset_id,expected_sha256)
           SELECT r.id,r.asset_id,a.sha256 FROM storage_replicas r JOIN storage_assets a ON a.id=r.asset_id
           WHERE r.id=${rid}::bigint AND r.state='retired'
@@ -37,7 +37,7 @@ export default async function handler(req,res){
       }
       if(body.action==='replica-cleanup-execute'){
         if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
-        const oid=String(body.operationId||'');if(!/^\\d{1,18}$/.test(oid))return json(res,400,{message:'Operação inválida.'});
+        const oid=String(body.operationId||'');if(!/^\d{1,18}$/.test(oid))return json(res,400,{message:'Operação inválida.'});
         const claimed=await sql`UPDATE storage_replica_cleanup_operations SET state='running',started_at=now() WHERE id=${oid}::bigint AND state='requested' RETURNING *`;
         if(!claimed.length)return json(res,409,{message:'Solicitação indisponível ou já iniciada.'});
         const op=claimed[0];
