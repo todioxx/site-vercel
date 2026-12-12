@@ -15,6 +15,9 @@ export default async function handler(req,res){
       if(!validKey(key))return json(res,400,{message:'Identificador inválido.'});
       const provider=body.provider ?? 'backblaze';
       if(!['backblaze','coritan'].includes(provider))return json(res,400,{message:'Provedor inválido.'});
+      const sql=db();
+      const matches=await sql`SELECT b.id,b.title,a.provider FROM books b JOIN storage_assets a ON a.id=b.pdf_asset_id WHERE a.sha256=${String(body.sha256)} AND b.id IS DISTINCT FROM ${String(body.bookId||'')} LIMIT 1`;
+      if(matches.length)return json(res,409,{message:'PDF já vinculado a outro livro: '+matches[0].title});
       return json(res,200,await preparePdf(provider,body.sha256));
     }
     const key=String(req.query?.key||'');
