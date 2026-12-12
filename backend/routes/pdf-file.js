@@ -28,7 +28,7 @@ export default async function handler(req,res){
         ON CONFLICT(provider,object_key) DO UPDATE SET eligible_at=GREATEST(storage_staging_objects.eligible_at,EXCLUDED.eligible_at)
         WHERE storage_staging_objects.cleanup_started_at IS NULL RETURNING object_key`;
       if(!staged.length)return json(res,409,{message:'Reserva antiga em limpeza. Reinicie o envio com uma nova reserva.'});
-      return json(res,200,await preparePdf(provider,body.sha256,token,body.finalize===true));
+      return json(res,200,await preparePdf(provider,body.sha256,token,body.finalize===true,sql));
     }
     const key=String(req.query?.key||'');
     const provider=req.query?.provider ?? 'backblaze';
