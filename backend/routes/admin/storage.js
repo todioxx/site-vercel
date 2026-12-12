@@ -14,6 +14,17 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='reservation-cancel'){
+        if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
+        const sha=String(body.sha256||''),token=String(body.ownerToken||'');
+        if(!/^[a-f0-9]{64}$/.test(sha)||!/^[a-f0-9-]{36}$/.test(token))return json(res,400,{message:'Identificação da reserva inválida.'});
+        const active=await sql`SELECT o.id FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=${sha} AND o.state IN ('requested','running') LIMIT 1`;
+        if(active.length)return json(res,409,{message:'Reserva preservada: existe uma operação de armazenamento ativa (#'+active[0].id+').' });
+        const row=await sql`DELETE FROM storage_upload_reservations WHERE sha256=${sha} AND owner_token=${token} RETURNING sha256`;
+        if(!row.length)return json(res,404,{message:'A reserva já expirou, foi liberada ou mudou de proprietário.'});
+        await sql`UPDATE storage_staging_objects SET eligible_at=now() WHERE sha256=${sha} AND reservation_token=${token} AND cleanup_finished_at IS NULL`;
+        return json(res,200,{ok:true,message:'Reserva cancelada. O temporário associado ficou elegível para limpeza imediata.'});
+      }
       if(body.action==='staging-cleanup-manual'){
         if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
         const result=await cleanupStaging(sql);
@@ -164,7 +175,8 @@ export default async function handler(req,res){
     const replicaCleanupOperations=await sql`SELECT id,replica_id,asset_id,state,requested_at,error_message FROM storage_replica_cleanup_operations ORDER BY id DESC LIMIT 100`;
     const providers=await sql`SELECT provider,count(*)::int AS files,coalesce(sum(size_bytes),0)::text AS bytes,count(*) FILTER(WHERE size_bytes IS NULL)::int AS unknown_size,count(*) FILTER(WHERE status='verified')::int AS verified,count(*) FILTER(WHERE reference_count=0)::int AS unlinked FROM storage_asset_audit GROUP BY provider ORDER BY provider`;
     const assets=await sql`SELECT a.id,a.provider,a.bucket,a.object_key,a.sha256,a.size_bytes,a.status,a.reference_count,(SELECT string_agg(b.title, ', ' ORDER BY b.title) FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_titles,(SELECT coalesce(json_agg(json_build_object('id',b.id,'title',b.title,'cover_url',b.cover_url,'download_url',b.download_url,'pdf_provider',pdf.provider,'pdf_bucket',pdf.bucket,'pdf_key',pdf.object_key,'pdf_sha256',pdf.sha256,'cover_provider',cover.provider,'cover_bucket',cover.bucket,'cover_key',cover.object_key,'cover_sha256',cover.sha256) ORDER BY b.title),'[]'::json) FROM books b LEFT JOIN storage_assets pdf ON pdf.id=b.pdf_asset_id LEFT JOIN storage_assets cover ON cover.id=b.cover_asset_id WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS linked_books,q.eligible_at,s.deletion_started_at FROM storage_asset_audit a JOIN storage_assets s ON s.id=a.id LEFT JOIN storage_cleanup_queue q ON q.asset_id=a.id ORDER BY a.id DESC LIMIT 2000`;
+    const reservations=await sql`SELECT u.sha256,u.owner_token,u.expires_at,CASE WHEN u.expires_at<=now() THEN 'expired' ELSE 'active' END AS reservation_state,(SELECT a.provider FROM storage_assets a WHERE a.sha256=u.sha256 LIMIT 1) AS provider,(SELECT a.object_key FROM storage_assets a WHERE a.sha256=u.sha256 LIMIT 1) AS object_key,(SELECT string_agg(b.title, ', ' ORDER BY b.title) FROM books b JOIN storage_assets a ON a.id=b.pdf_asset_id OR a.id=b.cover_asset_id WHERE a.sha256=u.sha256) AS book_titles,EXISTS(SELECT 1 FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=u.sha256 AND o.state IN ('requested','running')) AS active_operation FROM storage_upload_reservations u ORDER BY u.expires_at DESC LIMIT 200`;
     const totals=await sql`SELECT count(*)::int AS files,count(*) FILTER(WHERE sha256 IS NOT NULL)::int AS hashed,(SELECT count(*)::int FROM storage_cleanup_queue) AS queued,(SELECT count(*)::int FROM storage_upload_reservations WHERE expires_at>now()) AS reserved FROM storage_assets`;
-    return json(res,200,{recoveryTestEnabled:process.env.VERCEL_ENV==='preview'&&process.env.STORAGE_EXECUTOR_ENABLED==='true',providers,assets,allReplicas,operations,recovery,retired,cleanupPreview,replicaCleanupOperations,totals:totals[0],generatedAt:new Date().toISOString()});
+    return json(res,200,{recoveryTestEnabled:process.env.VERCEL_ENV==='preview'&&process.env.STORAGE_EXECUTOR_ENABLED==='true',providers,assets,allReplicas,operations,recovery,retired,cleanupPreview,replicaCleanupOperations,reservations,totals:totals[0],generatedAt:new Date().toISOString()});
   }catch(error){if(error.code==='40001')return json(res,409,{message:'Arquivo reservado por upload ou operação concorrente. Aguarde a liberação.'});console.error('Storage inventory failed',error);return json(res,500,{message:'Não foi possível consultar o inventário.'});}
 }
