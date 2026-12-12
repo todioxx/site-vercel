@@ -15,7 +15,14 @@ export default async function handler(req,res){
   const a=rows[0];if(!a)return json(res,404,{message:'PDF indisponível.'});
   let url;
   if(a.provider==='github'&&a.bucket==='todioxx/livros'&&/^PDFs\/[a-zA-Z0-9._-]+\.pdf$/.test(a.object_key))url='https://raw.githubusercontent.com/todioxx/livros/main/'+a.object_key;
-  else if(['backblaze','coritan'].includes(a.provider)&&a.bucket==='configured-pdf-bucket'&&a.object_key==='PDFs/'+a.sha256+'.pdf'){
+  else if(['backblaze','coritan'].includes(a.provider)&&a.bucket==='configured-pdf-bucket'&&(a.object_key==='PDFs/'+a.sha256+'.pdf'||a.provider==='backblaze'&&new RegExp('^PDFs/'+a.sha256+'-[a-f0-9]{32}\\.pdf){
+   const name=req.query?.download==='1'?(String(a.title).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf':null;
+   url=downloadPdf(a.provider,a.object_key,name);
+  }else return json(res,409,{message:'Localização inválida.'});
+  res.setHeader('Location',url);res.statusCode=302;return res.end();
+ }catch{return json(res,503,{message:'Armazenamento indisponível.'});}
+}
+).test(a.object_key))){
    const name=req.query?.download==='1'?(String(a.title).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf':null;
    url=downloadPdf(a.provider,a.object_key,name);
   }else return json(res,409,{message:'Localização inválida.'});
