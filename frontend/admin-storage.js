@@ -25,7 +25,6 @@ function render(){
   if(data.recoveryTestEnabled){
     const audit=el('button','Verificar fisicamente as réplicas (sem excluir)', $('queue'));audit.type='button';
     audit.onclick=async()=>{if(!window.confirm('Ler e conferir SHA-256 da cópia principal e das quatro réplicas antigas? Nenhum arquivo será apagado.'))return;audit.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'cleanup-physical-audit-preview',confirm:true}});const wrap=el('article',null,$('queue'));wrap.className='storage-card';el('strong','Auditoria física — teste9',wrap);el('p','Principal '+result.base.activeProvider+': SHA-256 e tamanho conferidos. '+result.base.bookReferences+' vínculo(s).',wrap);for(const item of result.replicas){const line=el('div',null,wrap);el('strong',item.provider+' · '+item.objectKey,line);el('div',item.physical+' — '+item.reason,line);}el('p','Modo somente leitura: nenhuma data alterada e nenhuma exclusão executada.',wrap);$('notice').textContent='Auditoria física concluída; confira os resultados no inventário.';}catch(e){$('notice').textContent=e.message;}finally{audit.disabled=false;}};
-  }
     const latest=(data.operations||[]).find(o=>String(o.asset_id)==='186');
     const a=data.assets.find(a=>String(a.id)==='186'&&a.status==='verified');
     if(a&&latest&&latest.action==='migrate'&&latest.destination==='coritan'){
