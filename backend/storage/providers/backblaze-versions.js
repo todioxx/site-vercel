@@ -21,7 +21,7 @@ async function authorize(){
 }
 
 export async function deleteAllBackblazeVersions(objectKey){
- if(!/^(?:PDFs\\/[a-f0-9]{64}(?:-[a-f0-9]{32})?\\.pdf|staging\\/[a-f0-9-]{36}\\/[a-f0-9]{64}\\.pdf)$/.test(objectKey))throw new Error('Invalid Backblaze object key for version cleanup');
+ if(!/^(?:PDFs\/[a-f0-9]{64}(?:-[a-f0-9]{32})?\.pdf|staging\/[a-f0-9-]{36}\\/[a-f0-9]{64}\.pdf)$/.test(objectKey))throw new Error('Invalid Backblaze object key for version cleanup');
  const auth=await authorize();
  let deleted=0;
  for(let round=0;round<20;round++){
