@@ -1,7 +1,7 @@
 import {Buffer} from 'node:buffer';
 
 async function b2Request(base,endpoint,token,payload){
- const response=await fetch(base+'/b2api/v4/'+endpoint,{method:'POST',headers:{Authorization:token,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
+ const response=await fetch(base+'/b2api/v3/'+endpoint,{method:'POST',headers:{Authorization:token,'Content-Type':'application/json'},body:JSON.stringify(payload),signal:AbortSignal.timeout(20000)});
  const data=await response.json().catch(()=>({}));
  if(!response.ok)throw new Error('Backblaze '+endpoint+' failed ('+response.status+'): '+String(data.code||'api_error')+' '+String(data.message||''));
  return data;
@@ -10,16 +10,16 @@ async function b2Request(base,endpoint,token,payload){
 async function authorize(){
  const id=process.env.B2_KEY_ID,secret=process.env.B2_APPLICATION_KEY;
  if(!id||!secret)throw new Error('Backblaze credentials unavailable for version cleanup');
- const response=await fetch('https://api.backblazeb2.com/b2api/v4/b2_authorize_account',{headers:{Authorization:'Basic '+Buffer.from(id+':'+secret).toString('base64')},signal:AbortSignal.timeout(15000)});
+ const response=await fetch('https://api.backblazeb2.com/b2api/v3/b2_authorize_account',{headers:{Authorization:'Basic '+Buffer.from(id+':'+secret).toString('base64')},signal:AbortSignal.timeout(15000)});
  const data=await response.json().catch(()=>({}));
- if(!response.ok||!data.authorizationToken||!data.apiInfo?.storageApi?.apiUrl)throw new Error('Backblaze authorization failed ('+response.status+'): '+String(data.code||'api_error')+' '+String(data.message||'missing storageApi.apiUrl'));
+ if(!response.ok||!data.authorizationToken||!data.apiUrl)throw new Error('Backblaze authorization failed ('+response.status+'): '+String(data.code||'api_error')+' '+String(data.message||'missing storageApi.apiUrl'));
  const allowed=data.apiInfo.storageApi.allowed||{};
  const capabilities=allowed.capabilities||[];
  if(!capabilities.includes('deleteFiles')||!capabilities.includes('listFiles'))throw new Error('Backblaze application key requires listFiles and deleteFiles capabilities');
  const allowedBuckets=allowed.buckets||[];
  const bucket=allowedBuckets.find(x=>x.name===process.env.B2_BUCKET_NAME);
  if(!bucket?.id)throw new Error('Backblaze key is not authorized for configured bucket '+String(process.env.B2_BUCKET_NAME));
- return {apiUrl:data.apiInfo.storageApi.apiUrl,token:data.authorizationToken,bucketId:bucket.id};
+ return {apiUrl:data.apiUrl,token:data.authorizationToken,bucketId:bucket.id};
 }
 
 export async function deleteAllBackblazeVersions(objectKey){
