@@ -1,6 +1,6 @@
 import {copyPhysical,deletePhysical} from './physical.js';
 export async function executeOperation(sql,id){
- const rows=await sql`UPDATE storage_operations SET state='running' WHERE id=${id}::bigint AND state='requested' RETURNING *`;
+ const rows=await sql`UPDATE storage_operations SET state='running',started_at=now() WHERE id=${id}::bigint AND state='requested' RETURNING *`;
  if(!rows.length)throw Error('Operação indisponível ou já iniciada.');
  const op=rows[0];
  try{
