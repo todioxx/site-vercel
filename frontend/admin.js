@@ -14,6 +14,14 @@ function updateDescriptionCount(){
 }
 descriptionInput.addEventListener('input',updateDescriptionCount);
 const pdfInput=form.elements.pdfFile, pagesInput=form.elements.pages, pdfPageStatus=document.querySelector('#pdf-page-status');
+const storageLabel=document.createElement('label');
+storageLabel.textContent='Local de armazenamento do PDF';
+const storage=document.createElement('select');
+storage.add(new Option('GitHub — livros','github'));
+storage.add(new Option('Blackblaze B2 — privado','b2'));
+storageLabel.append(storage);
+pdfInput.closest('label').after(storageLabel);
+function isB2(value){try{return new URL(value).pathname==='/api/pdf-file';}catch{return false;}}
 let pdfPageCountPromise=null;
 const MAX_PDF_BYTES=45*1024*1024;
 const validationStatus=document.createElement('p');
@@ -175,8 +183,8 @@ pdfInput.addEventListener('change',()=>{
   });
   pdfPageCountPromise.catch(()=>{});
 });
-function reset(){form.reset();form.elements.id.value='';form.elements.genre.value='Outros';form.elements.sortOrder.value='0';pdfPageCountPromise=null;pdfPageStatus.textContent='';updateDescriptionCount();}
-function edit(book){for(const key of ['id','title','author','genre','year','pages','sortOrder','description','coverUrl','downloadUrl'])form.elements[key].value=book[key]??'';form.elements.published.value=String(book.published!==false);updateDescriptionCount();form.scrollIntoView({behavior:'smooth'});}
+function reset(){form.reset();storage.value='github';form.elements.id.value='';form.elements.genre.value='Outros';form.elements.sortOrder.value='0';pdfPageCountPromise=null;pdfPageStatus.textContent='';updateDescriptionCount();}
+function edit(book){storage.value=isB2(book.downloadUrl)?'b2':'github';for(const key of ['id','title','author','genre','year','pages','sortOrder','description','coverUrl','downloadUrl'])form.elements[key].value=book[key]??'';form.elements.published.value=String(book.published!==false);updateDescriptionCount();form.scrollIntoView({behavior:'smooth'});}
 function fileToBase64(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));reader.readAsDataURL(file);});}
 async function inspectExistingPdf(token,path,expectedSha,size){
   const response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+path.split('/').map(encodeURIComponent).join('/')+'?ref=main',{
@@ -199,7 +207,7 @@ pdfCancel.type='button';pdfCancel.className='secondary';pdfCancel.textContent='C
 pdfCancel.onclick=()=>{pdfUploadCancelled=true;pdfUploadRequest?.abort();pdfCancel.disabled=true;pdfDetail.textContent='Cancelando envio…';};
 pdfProgress.append(pdfMeter,pdfDetail,pdfCancel);
 pdfPageStatus.after(pdfProgress);
-function pdfPut(url,headers,body){
+function pdfPut(url,headers,body,provider='GitHub'){
   return new Promise((resolve,reject)=>{
     const xhr=new XMLHttpRequest();pdfUploadRequest=xhr;
     xhr.open('PUT',url);xhr.timeout=30*60*1000;
@@ -212,7 +220,7 @@ function pdfPut(url,headers,body){
       pdfMeter.value=percent;
       pdfDetail.textContent=percent+'% · '+(speed/1e6).toFixed(2)+' MB/s · '+Math.ceil((e.total-e.loaded)/Math.max(1,speed))+' s restantes';
     };
-    xhr.upload.onload=()=>{pdfMeter.value=100;pdfDetail.textContent='Transferência concluída. Aguardando processamento do GitHub…';};
+    xhr.upload.onload=()=>{pdfMeter.value=100;pdfDetail.textContent='Transferência concluída. Aguardando processamento de '+provider+'…';};
     xhr.onload=()=>{let result={};try{result=JSON.parse(xhr.responseText);}catch{}resolve({status:xhr.status,ok:xhr.status>=200&&xhr.status<300,result});};
     xhr.onerror=()=>reject(new Error('Falha de rede durante o envio.'));
     xhr.ontimeout=()=>reject(new Error('Tempo limite de envio atingido.'));
@@ -221,6 +229,23 @@ function pdfPut(url,headers,body){
     if(pdfUploadCancelled){reject(new Error('Envio cancelado.'));return;}
     xhr.send(body);
   });
+}
+async function uploadB2(file,books,id){
+  const sha256=await digestHex('SHA-256',await file.arrayBuffer());
+  const key='PDFs/'+sha256+'.pdf';
+  const url=location.origin+'/api/pdf-file?key='+encodeURIComponent(key);
+  if(books.some(b=>String(b.id)!==String(id)&&isB2(b.downloadUrl)&&new URL(b.downloadUrl).searchParams.get('key')===key))throw new Error('PDF já vinculado a outro livro.');
+  say('Preparando envio ao Blackblaze B2…');
+  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256}});
+  if(auth.key!==key)throw new Error('Autorização B2 inválida.');
+  if(pdfUploadCancelled)throw new Error('Envio cancelado.');
+  if(!auth.exists){
+    const response=await pdfPut(auth.uploadUrl,{'Content-Type':'application/pdf'},file,'Blackblaze B2');
+    if(!response.ok)throw new Error('Blackblaze recusou o envio: HTTP '+response.status);
+    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256}});
+    if(!verified.exists)throw new Error('PDF não confirmado no Blackblaze.');
+  }
+  return {url,filename:key.split('/').pop(),reused:auth.exists};
 }
 async function uploadPdfDirect(file){
   checkPdfSize(file);
@@ -412,7 +437,7 @@ form.onsubmit=async e=>{
   const data=Object.fromEntries(new FormData(form));
   delete data.coverFile;delete data.pdfFile;
   data.published=data.published==='true';data.sortOrder=Number(data.sortOrder||0);
-  const isEditing=Boolean(data.id);
+  const isEditing=Boolean(data.id);const destination=storage.value;storage.disabled=true;
   let uploadedCover=null,uploadedPdf=null;
   pdfUploadActive=true;pdfUploadCancelled=false;
   const submitButtons=[...form.querySelectorAll('button[type=submit],input[type=submit]')];
@@ -428,14 +453,14 @@ form.onsubmit=async e=>{
     const dimensions=coverFile?await validateImage(coverFile):'';
     const {books}=await api('/api/admin/books');
     if(!Array.isArray(books))throw new Error('Não foi possível verificar o catálogo.');
-    const existingPdf=pdfFile?await findAsset(pdfFile,'pdf',books,data.id):null;
+    const existingPdf=pdfFile&&destination==='github'?await findAsset(pdfFile,'pdf',books,data.id):null;
     const existingCover=coverFile?await findAsset(coverFile,'cover',books,data.id):null;
     for(const field of ['coverUrl','downloadUrl']){if((field==='coverUrl'?coverFile:pdfFile))continue;if(books.some(b=>String(b.id)!==String(data.id)&&b[field]===data[field]))throw new Error('Endereço já vinculado a outro livro.');}
     validationStatus.textContent='Validação aprovada. '+(dimensions?'Capa '+dimensions+'. ':'')+(pdfFile?data.pages+' páginas. ':'')+'Enviando PDF antes da capa.';
     if(pdfFile){
       pdfProgress.hidden=false;pdfMeter.value=0;pdfCancel.disabled=false;pdfDetail.textContent='Preparando PDF…';
-      uploadedPdf=existingPdf||await uploadPdfDirect(pdfFile);
-      pdfCancel.disabled=true;pdfDetail.textContent='PDF confirmado no GitHub.';
+      uploadedPdf=destination==='b2'?await uploadB2(pdfFile,books,data.id):existingPdf||await uploadPdfDirect(pdfFile);
+      pdfCancel.disabled=true;pdfDetail.textContent='PDF confirmado no '+(destination==='b2'?'Blackblaze B2':'GitHub')+'.';
       data.downloadUrl=uploadedPdf.url;
       form.elements.downloadUrl.value=uploadedPdf.url;
     }
@@ -463,10 +488,10 @@ form.onsubmit=async e=>{
       const sent=[];
       if(uploadedCover)sent.push('capa');
       if(uploadedPdf)sent.push(uploadedPdf.reused?'PDF já existente':'PDF');
-      say('O envio de '+sent.join(' e ')+' ao GitHub foi concluído, mas o cadastro não foi salvo: '+error.message+' Tente novamente com os mesmos arquivos; o sistema verifica os hashes no GitHub e reutiliza arquivos sem vínculo. Nenhum arquivo é excluído automaticamente.');
+      say('O envio de '+sent.join(' e ')+' ao armazenamento escolhido foi concluído, mas o cadastro não foi salvo: '+error.message+' Tente novamente com os mesmos arquivos; o sistema verifica os hashes no destino e reutiliza arquivos sem vínculo. Nenhum arquivo é excluído automaticamente.');
     }else say(error.message);
   }finally{
-    pdfUploadActive=false;pdfCancel.disabled=true;submitButtons.forEach(b=>b.disabled=false);
+    pdfUploadActive=false;storage.disabled=false;pdfCancel.disabled=true;submitButtons.forEach(b=>b.disabled=false);
   }
 };
 document.querySelector('#clear').onclick=reset;
