@@ -26,7 +26,17 @@ pdfInput.closest('label').after(storageLabel);
 function isB2(value){try{return new URL(value).pathname==='/api/pdf-file';}catch{return false;}}
 let pdfPageCountPromise=null;
 const reservationTokens=new Map();
-function reservationToken(hash){if(!reservationTokens.has(hash))reservationTokens.set(hash,crypto.randomUUID());return reservationTokens.get(hash);}
+function reservationToken(hash){
+  if(!reservationTokens.has(hash)){
+    const key='storage-reservation:'+hash;
+    let token;
+    try{token=sessionStorage.getItem(key);}catch{}
+    if(!/^[a-f0-9-]{36}$/.test(token||''))token=crypto.randomUUID();
+    try{sessionStorage.setItem(key,token);}catch{}
+    reservationTokens.set(hash,token);
+  }
+  return reservationTokens.get(hash);
+}
 async function githubUploadBody(file,kind,id){const sha256=await digestHex('SHA-256',await file.arrayBuffer());return {assetType:kind,sha256,bookId:id||'',reservationToken:reservationToken(sha256)};}
 const MAX_PDF_BYTES=45*1024*1024;
 const validationStatus=document.createElement('p');
