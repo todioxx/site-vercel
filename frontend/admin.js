@@ -499,6 +499,10 @@ form.onsubmit=async e=>{
     }
     say('Salvando livro…');
     await api('/api/admin/books',{method:isEditing?'PATCH':'POST',body:data});
+    if(uploadedPdf&&pdfReservation){
+      try{await api('/api/pdf-file',{method:'POST',body:{cancel:true,sha256:pdfReservation.sha256,reservationToken:pdfReservation.token}});}
+      catch(error){console.warn('PDF reservation release deferred to expiry:',error);}
+    }
     if(uploadedPdf){pdfReservation=null;
       for(let i=sessionStorage.length-1;i>=0;i--){
         const key=sessionStorage.key(i);
