@@ -25,6 +25,9 @@ storageLabel.append(storage);
 pdfInput.closest('label').after(storageLabel);
 function isB2(value){try{return new URL(value).pathname==='/api/pdf-file';}catch{return false;}}
 let pdfPageCountPromise=null;
+const reservationTokens=new Map();
+function reservationToken(hash){if(!reservationTokens.has(hash))reservationTokens.set(hash,crypto.randomUUID());return reservationTokens.get(hash);}
+async function githubUploadBody(file,kind,id){const sha256=await digestHex('SHA-256',await file.arrayBuffer());return {assetType:kind,sha256,bookId:id||'',reservationToken:reservationToken(sha256)};}
 const MAX_PDF_BYTES=45*1024*1024;
 const validationStatus=document.createElement('p');
 validationStatus.setAttribute('role','status');
@@ -35,7 +38,7 @@ async function findAsset(file,kind,books,id){
   const repo=kind==='pdf'?'todioxx/livros':'todioxx/assets-site';
   const folder=kind==='pdf'?'PDFs/':'book-covers/';
   const field=kind==='pdf'?'downloadUrl':'coverUrl';
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:kind,sha256:await digestHex('SHA-256',await file.arrayBuffer()),bookId:id||''}});
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:await githubUploadBody(file,kind,id)});
   if(!authorization?.token||authorization.repository!==repo)throw new Error('Autorização de arquivo inválida.');
   const response=await fetch('https://api.github.com/repos/'+repo+'/git/trees/main?recursive=1',{headers:{Authorization:'Bearer '+authorization.token,Accept:'application/vnd.github+json'},signal:AbortSignal.timeout(30000)});
   const tree=await response.json();if(!response.ok||tree.truncated||!Array.isArray(tree.tree))throw new Error('Não foi possível verificar duplicidades de '+kind+'. Nenhum envio iniciado.');
@@ -112,7 +115,7 @@ async function uploadCoverDirect(file,title,id){
   const cached=uploadedCoverCache.get(key);
   if(cached?.state==='uploaded')return cached;
   say('Preparando autorização segura para o GitHub…');
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'cover',sha256,bookId:id||''}});
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:await githubUploadBody(file,'cover',id)});
   if(!authorization?.token||authorization.repository!=='todioxx/assets-site')throw new Error('A autorização temporária não corresponde ao repositório de capas esperado.');
 
   const prefix=new TextEncoder().encode('blob '+bytes.length+'\0');
@@ -240,13 +243,13 @@ async function uploadPrivatePdf(file,books,id,destination){
   const url='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(key)+(provider==='coritan'?'&provider=coritan':'');
   if(books.some(b=>String(b.id)!==String(id)&&isB2(b.downloadUrl)&&new URL(b.downloadUrl).searchParams.get('key')===key))throw new Error('PDF já vinculado a outro livro.');
   say('Preparando envio ao '+name+'…');
-  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||''}});
+  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:reservationToken(sha256)}});
   if(auth.key!==key||auth.provider!==provider)throw new Error('Autorização de armazenamento inválida.');
   if(pdfUploadCancelled)throw new Error('Envio cancelado.');
   if(!auth.exists){
     const response=await pdfPut(auth.uploadUrl,{'Content-Type':'application/pdf'},file,name);
     if(!response.ok)throw new Error(name+' recusou o envio: HTTP '+response.status);
-    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||''}});
+    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:reservationToken(sha256)}});
     if(!verified.exists||verified.key!==key||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
   }
   return {url,filename:key.split('/').pop(),reused:auth.exists};
@@ -261,7 +264,7 @@ async function uploadPdfDirect(file,id){
   gitBytes.set(gitPrefix);gitBytes.set(bytes,gitPrefix.length);
   const expectedBlobSha=await digestHex('SHA-1',gitBytes);
   say('Preparando autorização segura para o GitHub…');
-  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:{assetType:'pdf',sha256:await digestHex('SHA-256',bytes),bookId:id||''}});
+  const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:await githubUploadBody(file,'pdf',id)});
   if(!authorization?.token||authorization.repository!=='todioxx/livros')throw new Error('A autorização temporária não corresponde ao repositório de PDFs esperado.');
   const contentBase64=await fileToBase64(file);
   const retryKey='pending-pdf:'+expectedBlobSha;
