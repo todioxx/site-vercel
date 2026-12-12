@@ -249,7 +249,7 @@ async function uploadPrivatePdf(file,books,id,destination){
   if(!auth.exists){
     const response=await pdfPut(auth.uploadUrl,{'Content-Type':'application/pdf'},file,name);
     if(!response.ok)throw new Error(name+' recusou o envio: HTTP '+response.status);
-    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:reservationToken(sha256)}});
+    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:reservationToken(sha256),finalize:true}});
     if(!verified.exists||verified.key!==key||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
   }
   return {url,filename:key.split('/').pop(),reused:auth.exists};
