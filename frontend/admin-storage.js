@@ -19,6 +19,22 @@ function render(){
     if(p.unknown_size)el('p',p.unknown_size+' tamanhos desconhecidos',c);
     if(id!=='github'){const bar=el('progress',null,c);bar.max=9e9;bar.value=Math.min(Number(p.bytes),bar.max);bar.setAttribute('aria-label','Consumo catalogado em relação à referência de 9 GB');el('small','Referência preventiva: 9 GB',c);}
   }
+  const reservations=data.reservations||[];
+  el('h3','Reservas de upload', $('cleanup-queue'));
+  el('p',reservations.length+' reservas registradas. Reservas expiradas podem ser substituídas automaticamente em um novo envio.',$('cleanup-queue'));
+  if(!reservations.length)el('p','Nenhuma reserva registrada.',$('cleanup-queue'));
+  for(const r of reservations){
+    const line=el('article',null,$('cleanup-queue'));line.className='storage-card';
+    el('strong',r.book_titles||'Arquivo ainda sem livro vinculado',line);
+    el('div','SHA-256: '+r.sha256,line);
+    el('div',(names[r.provider]||r.provider||'Provedor ainda não definido')+' · '+(r.object_key||'Objeto ainda não finalizado'),line);
+    el('div',(r.reservation_state==='expired'?'Reserva expirada':'Reserva ativa')+' · expira em '+new Date(r.expires_at).toLocaleString('pt-BR'),line);
+    el('small',r.active_operation?'Protegida por operação ativa.':'Sem operação de armazenamento ativa.',line);
+    if(!r.active_operation){
+      const b=el('button','Cancelar reserva',line);b.type='button';
+      b.onclick=async()=>{if(!window.confirm('Cancelar somente esta reserva? O arquivo definitivo não será apagado. O staging associado ficará elegível para limpeza.'))return;b.disabled=true;try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'reservation-cancel',sha256:r.sha256,ownerToken:r.owner_token,confirm:true}});$('notice').textContent=result.message;await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};
+    }
+  }
   const queue=data.assets.filter(a=>a.eligible_at);
   if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('cleanup-queue'));
   for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('cleanup-queue'));
