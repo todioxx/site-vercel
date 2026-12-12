@@ -9,10 +9,12 @@ function validate(a){
 async function github(a){
  const now=Math.floor(Date.now()/1000),enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  const jwt=enc({alg:'RS256',typ:'JWT'})+'.'+enc({iat:now-30,exp:now+480,iss:process.env.GITHUB_APP_ID});
- const key=createPrivateKey((process.env.GITHUB_APP_PRIVATE_KEY||'').trim().replace(/^['"]|['"]$/g,'').replace(/\\n/g,'\n'));
+ const pem=(process.env.GITHUB_APP_PRIVATE_KEY||'').trim().replace(/^['"]|['"]$/g,'').replace(/\\r\\n/g,'\n').replace(/\\n/g,'\n').replace(/\r\n/g,'\n');
+ if(!pem||!process.env.GITHUB_APP_ID||!process.env.GITHUB_APP_INSTALLATION_ID)throw Error('GitHub credentials missing');
+ const key=createPrivateKey({key:pem,format:'pem',type:pem.includes('-----BEGIN RSA PRIVATE KEY-----')?'pkcs1':'pkcs8'});
  const signature=createSign('RSA-SHA256').update(jwt).sign(key,'base64url');
- const r=await fetch('https://api.github.com/app/installations/'+encodeURIComponent(process.env.GITHUB_APP_INSTALLATION_ID)+'/access_tokens',{method:'POST',headers:{Authorization:'Bearer '+jwt+'.'+signature,Accept:'application/vnd.github+json','Content-Type':'application/json'},body:JSON.stringify({repository_ids:[repos[a.bucket]],permissions:{contents:'write'}}),signal:AbortSignal.timeout(10000)});
- const d=await r.json();if(!r.ok||!d.token||d.repositories?.length!==1||d.repositories[0].full_name!==a.bucket)throw Error('GitHub authorization failed');
+ const r=await fetch('https://api.github.com/app/installations/'+encodeURIComponent(process.env.GITHUB_APP_INSTALLATION_ID)+'/access_tokens',{method:'POST',headers:{Authorization:'Bearer '+jwt+'.'+signature,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},body:JSON.stringify({repository_ids:[repos[a.bucket]],permissions:{contents:'write'}}),signal:AbortSignal.timeout(10000)});
+ const d=await r.json();if(!r.ok||!d.token||!Array.isArray(d.repositories)||d.repositories.length!==1||!d.repositories.some(x=>Number(x.id)===repos[a.bucket]&&x.full_name===a.bucket)||d.permissions?.contents!=='write'||!Object.entries(d.permissions).every(([k,v])=>(k==='contents'&&v==='write')||(k==='metadata'&&v==='read'))||!(Date.parse(d.expires_at)>Date.now()))throw Error('GitHub authorization failed');
  return {url:'https://api.github.com/repos/'+a.bucket+'/contents/'+a.object_key.split('/').map(encodeURIComponent).join('/'),headers:{Authorization:'Bearer '+d.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}};
 }
 async function readResponse(r,max){if(!r.ok||!r.body)throw Error('Read failed: '+r.status);const chunks=[];let size=0;const reader=r.body.getReader();try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)throw Error('Size limit');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}return Buffer.concat(chunks);}
