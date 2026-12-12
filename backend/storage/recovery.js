@@ -5,6 +5,9 @@ export async function recoverMigration(sql){
  AND o.expected_sha256=a.sha256 AND a.status='verified' AND a.deletion_started_at IS NULL AND a.provider<>o.destination
  AND EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=a.id)
  AND NOT EXISTS(SELECT 1 FROM storage_operations n WHERE n.asset_id=a.id AND n.id>o.id)
+ AND (SELECT count(*) FROM storage_operations n WHERE n.asset_id=a.id AND n.action='migrate' AND n.state='failed' AND n.id>COALESCE((SELECT max(p.id) FROM storage_operations p WHERE p.asset_id=a.id AND p.state='completed'),0))<3
+ AND NOT EXISTS(SELECT 1 FROM storage_upload_reservations u WHERE u.sha256=a.sha256 AND u.expires_at>now())
+ AND (o.destination<>'backblaze' OR ${process.env.STORAGE_B2_MIGRATION_ENABLED==='true'}::boolean)
  ORDER BY o.id LIMIT 1`;
  const a=rows[0];if(!a)return {queued:0};
  if(a.destination==='backblaze'&&process.env.STORAGE_B2_MIGRATION_ENABLED!=='true')return {queued:0,blocked:true};
@@ -15,7 +18,7 @@ export async function recoverMigration(sql){
  AND a.sha256=${a.sha256} AND a.status='verified' AND a.deletion_started_at IS NULL
  AND EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=a.id)
  AND NOT EXISTS(SELECT 1 FROM storage_operations n WHERE n.asset_id=a.id AND n.id>o.id)
- AND (SELECT count(*) FROM storage_operations n WHERE n.asset_id=a.id AND n.action='migrate' AND n.state='failed')<3
+ AND (SELECT count(*) FROM storage_operations n WHERE n.asset_id=a.id AND n.action='migrate' AND n.state='failed' AND n.id>COALESCE((SELECT max(p.id) FROM storage_operations p WHERE p.asset_id=a.id AND p.state='completed'),0))<3
  ON CONFLICT DO NOTHING RETURNING id`;
- return {queued:queued.length};
+ return {queued:queued.length,operationId:queued[0]?.id??null};
 }
