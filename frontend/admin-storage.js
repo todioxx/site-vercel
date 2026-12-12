@@ -40,16 +40,16 @@ function render(){
     }
   }
   for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('queue'));
-  for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+r.provider+' / '+r.object_key,$('queue'));
+  for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+(r.book_titles||'Livro não identificado')+' · '+r.provider+' / '+r.object_key,$('queue'));
   filter();
 }
 function filter(){
   if(!data)return;
   const q=$('search').value.toLowerCase().trim(),p=$('provider').value,s=$('state').value;
-  const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
+  const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket,a.book_titles].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
   $('count').textContent=rows.length+' de '+data.totals.files+' arquivos (até 2.000 registros carregados)';
   $('assets').replaceChildren();
-  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
+  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('div',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
     if(a.status==='verified'&&!a.deletion_started_at){
       if(a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);select.setAttribute('aria-label','Destino da migração');for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Solicitar migração',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}
       if(Number(a.reference_count)===0&&a.eligible_at&&Date.parse(a.eligible_at)<=Date.now()){const b=el('button','Solicitar exclusão',actions);b.type='button';b.onclick=()=>requestOperation(a,'delete',null);}
