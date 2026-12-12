@@ -21,7 +21,7 @@ function render(){
   const queue=data.assets.filter(a=>a.eligible_at);
   if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('queue'));
   for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('queue'));
-  for(const op of data.operations||[])el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));
+  for(const op of data.operations||[]){const line=el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));if(op.state==='requested'){const b=el('button','Executar operação',line);b.type='button';b.onclick=async()=>{if(!window.confirm('Executar operação #'+op.id+' agora?'))return;b.disabled=true;try{await api('/api/admin/storage',{method:'POST',body:{action:'execute',operationId:op.id,confirm:true}});await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};}}
   filter();
 }
 function filter(){
