@@ -1,3 +1,4 @@
+import { verifyAsset } from '../../storage/verify.js';
 import { createPrivateKey, createSign, randomUUID } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
@@ -221,6 +222,13 @@ async function deleteUnreferencedCover(sql, oldCoverUrl) {
 }
 
 
+async function verifyNewAsset(sql,url,kind,id){
+  const a=await verifyAsset(url,kind);
+  const duplicates=await sql`SELECT b.id FROM books b JOIN storage_assets s ON (s.id=b.pdf_asset_id OR s.id=b.cover_asset_id) WHERE s.sha256=${a.sha256} AND b.id IS DISTINCT FROM ${id} LIMIT 1`;
+  if(duplicates.length)throw new Error('Arquivo duplicado.');
+  return a;
+}
+
 export default async function handler(req, res) {
   if (!method(req, res, ['GET', 'POST', 'PATCH', 'DELETE'])) return;
   try {
@@ -246,10 +254,18 @@ export default async function handler(req, res) {
     if (!b.title || !b.author) return json(res, 400, { message: 'Preencha título e autor.' });
     if (!validUrl(b.coverUrl) || !validUrl(b.downloadUrl)) return json(res, 400, { message: 'Use links HTTPS para capa e arquivo.' });
 
+    const prior=b.id?await sql`SELECT cover_url,download_url FROM books WHERE id=${b.id}`:[]; 
+    if(req.method==='PATCH'&&!prior.length)return json(res,404,{message:'Livro não encontrado.'});
+    if(!b.coverUrl||!b.downloadUrl)return json(res,400,{message:'Capa e PDF obrigatórios.'});
+    const verified=[];
+    try {
+      if(req.method==='POST'||prior[0]?.cover_url!==b.coverUrl)verified.push(await verifyNewAsset(sql,b.coverUrl,'cover',b.id));
+      if(req.method==='POST'||prior[0]?.download_url!==b.downloadUrl)verified.push(await verifyNewAsset(sql,b.downloadUrl,'pdf',b.id));
+    } catch(error){return json(res,409,{message:'Verificação de armazenamento falhou: '+error.message});}
     if (req.method === 'POST') {
       const id = b.id || randomUUID();
-      await sql`INSERT INTO books (id,title,author,description,year,genre,pages,cover_url,download_url,sort_order,published)
-        VALUES (${id},${b.title},${b.author},${b.description},${b.year},${b.genre},${b.pages},${b.coverUrl || null},${b.downloadUrl || null},${b.sortOrder},${b.published})`;
+      await sql.transaction(tx=>[...verified.map(a=>tx`SELECT register_verified_asset(${a.provider},${a.bucket},${a.key},${a.sha256},${a.size})`),tx`INSERT INTO books (id,title,author,description,year,genre,pages,cover_url,download_url,sort_order,published)
+        VALUES (${id},${b.title},${b.author},${b.description},${b.year},${b.genre},${b.pages},${b.coverUrl || null},${b.downloadUrl || null},${b.sortOrder},${b.published})`]);
       return json(res, 201, { ok: true, id });
     }
 
@@ -258,25 +274,14 @@ export default async function handler(req, res) {
     if (!previous.length) return json(res, 404, { message: 'Livro não encontrado.' });
     const oldCoverUrl = previous[0].cover_url || null;
     const oldPdfUrl = previous[0].download_url || null;
-    const updated = await sql`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`;
+    const results = await sql.transaction(tx=>[tx`SELECT lock_book_storage_edit(${b.id},${prior[0].cover_url},${prior[0].download_url})`,...verified.map(a=>tx`SELECT register_verified_asset(${a.provider},${a.bucket},${a.key},${a.sha256},${a.size})`),tx`UPDATE books SET title=${b.title},author=${b.author},description=${b.description},year=${b.year},genre=${b.genre},pages=${b.pages},cover_url=${b.coverUrl || null},download_url=${b.downloadUrl || null},sort_order=${b.sortOrder},published=${b.published} WHERE id=${b.id} RETURNING id`]);
+    const updated=results[results.length-1];
     if (!updated.length) return json(res, 404, { message: 'Livro não encontrado.' });
 
-    if (oldCoverUrl && oldCoverUrl !== (b.coverUrl || null)) {
-      try {
-        await deleteUnreferencedCover(sql, oldCoverUrl);
-      } catch (cleanupError) {
-        console.error('A capa antiga foi mantida porque a limpeza não pôde ser concluída:', cleanupError);
-      }
-    }
-    if (oldPdfUrl && oldPdfUrl !== (b.downloadUrl || null)) {
-      try {
-        await deleteUnreferencedPdf(sql, oldPdfUrl);
-      } catch (cleanupError) {
-        console.error('O PDF antigo foi mantido porque a limpeza não pôde ser concluída:', cleanupError);
-      }
-    }
+    // Retired assets are queued transactionally by Neon; never delete inline.
     return json(res, 200, { ok: true });
   } catch (error) {
+    if(error.code==='40001')return json(res,409,{message:'O armazenamento do livro mudou durante a edição. Recarregue e tente novamente.'});
     console.error(error);
     return json(res, 500, { message: 'Não foi possível gerenciar os livros.' });
   }

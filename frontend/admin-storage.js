@@ -1,0 +1,47 @@
+import {api} from '/api-client.js';
+const $=id=>document.getElementById(id);
+const names={github:'GitHub',backblaze:'Backblaze B2',coritan:'Coritan'};
+const labels={verified:'Verificado',unverified:'Não verificado',pending:'Pendente',missing:'Ausente',quarantined:'Em quarentena'};
+let data;
+const fmt=n=>n==null?'Desconhecido':new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1e6)+' MB';
+function el(tag,text,parent){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(parent)parent.append(node);return node;}
+function card(parent,label,value,note){const c=el('article',null,parent);c.className='storage-card';el('small',label,c);el('strong',value,c);if(note)el('small',note,c);return c;}
+function render(){
+  $('totals').replaceChildren();$('providers').replaceChildren();$('queue').replaceChildren();
+  card($('totals'),'Arquivos',data.totals.files);
+  card($('totals'),'Hashes cadastrados',data.totals.hashed);
+  card($('totals'),'Fila de exclusão',data.totals.queued);
+  card($('totals'),'Reservas ativas',data.totals.reserved);
+  for(const [id,name] of Object.entries(names)){
+    const p=data.providers.find(x=>x.provider===id)||{files:0,bytes:0,verified:0,unknown_size:0,unlinked:0};
+    const c=card($('providers'),name,fmt(p.bytes),p.files+' arquivos · '+p.verified+' verificados · '+p.unlinked+' sem vínculo');
+    if(p.unknown_size)el('p',p.unknown_size+' tamanhos desconhecidos',c);
+    if(id!=='github'){const bar=el('progress',null,c);bar.max=9e9;bar.value=Math.min(Number(p.bytes),bar.max);bar.setAttribute('aria-label','Consumo catalogado em relação à referência de 9 GB');el('small','Referência preventiva: 9 GB',c);}
+  }
+  const queue=data.assets.filter(a=>a.eligible_at);
+  if(!queue.length)el('p','Nenhum arquivo na fila exibida.', $('queue'));
+  for(const a of queue)el('p',a.object_key+' — '+(a.deletion_started_at?'Exclusão iniciada':'Elegível em '+new Date(a.eligible_at).toLocaleString('pt-BR'))+' · '+a.reference_count+' vínculos',$('queue'));
+  for(const op of data.operations||[]){const line=el('p','Operação #'+op.id+' · '+op.action+' · arquivo '+op.asset_id+' · '+op.state,$('queue'));if(op.state==='requested'){const b=el('button','Executar operação',line);b.type='button';b.onclick=async()=>{if(!window.confirm('Executar operação #'+op.id+' agora?'))return;b.disabled=true;try{await api('/api/admin/storage',{method:'POST',body:{action:'execute',operationId:op.id,confirm:true}});await load();}catch(e){$('notice').textContent=e.message;}finally{b.disabled=false;}};}}
+  for(const r of data.recovery||[])el('p','Auditoria necessária: operação interrompida #'+r.id,$('queue'));
+  for(const r of data.retired||[])el('p','Réplica aposentada elegível para auditoria: '+r.provider+' / '+r.object_key,$('queue'));
+  filter();
+}
+function filter(){
+  if(!data)return;
+  const q=$('search').value.toLowerCase().trim(),p=$('provider').value,s=$('state').value;
+  const rows=data.assets.filter(a=>(!p||a.provider===p)&&(!q||[a.object_key,a.sha256,a.bucket].some(v=>String(v||'').toLowerCase().includes(q)))&&(!s||(s==='unlinked'?Number(a.reference_count)===0:s==='queued'?!!a.eligible_at:s==='deleting'?!!a.deletion_started_at:a.status===s)));
+  $('count').textContent=rows.length+' de '+data.totals.files+' arquivos (até 2.000 registros carregados)';
+  $('assets').replaceChildren();
+  for(const a of rows){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.object_key,cell);el('div',a.bucket,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);el('td',labels[a.status]||a.status,tr);el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);
+    if(a.status==='verified'&&!a.deletion_started_at){
+      if(a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);select.setAttribute('aria-label','Destino da migração');for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Solicitar migração',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}
+      if(Number(a.reference_count)===0&&a.eligible_at&&Date.parse(a.eligible_at)<=Date.now()){const b=el('button','Solicitar exclusão',actions);b.type='button';b.onclick=()=>requestOperation(a,'delete',null);}
+    }}
+}
+async function requestOperation(a,action,destination){
+  const message=(action==='delete'?'Solicitar exclusão física de ':'Solicitar migração de ')+a.object_key+(destination?' para '+names[destination]:'')+'? A solicitação não executa a operação imediatamente.';
+  if(!window.confirm(message))return;
+  try{const result=await api('/api/admin/storage',{method:'POST',body:{assetId:a.id,action,destination,confirmHash:a.sha256}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}
+}
+async function load(){ $('refresh').disabled=true;$('notice').textContent='Atualizando inventário…';try{data=await api('/api/admin/storage');render();$('content').hidden=false;$('notice').textContent='Atualizado em '+new Date(data.generatedAt).toLocaleString('pt-BR');}catch(e){$('content').hidden=true;$('notice').textContent=e.message;}finally{$('refresh').disabled=false;}}
+$('refresh').addEventListener('click',load);$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();

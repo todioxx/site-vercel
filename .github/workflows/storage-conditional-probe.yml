@@ -1,0 +1,76 @@
+name: Storage conditional write probe
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        provider: [backblaze, coritan]
+    env:
+      AWS_ACCESS_KEY_ID: ${{ matrix.provider == 'backblaze' && secrets.B2_ACCESS_KEY_ID || secrets.CORITAN_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ matrix.provider == 'backblaze' && secrets.B2_SECRET_ACCESS_KEY || secrets.CORITAN_SECRET_ACCESS_KEY }}
+      PROBE_BUCKET: ${{ matrix.provider == 'backblaze' && secrets.B2_BUCKET_NAME || secrets.CORITAN_BUCKET_NAME }}
+      PROBE_ENDPOINT: ${{ matrix.provider == 'backblaze' && secrets.B2_ENDPOINT || 'https://s3.iad.coritan.com:7337' }}
+      AWS_DEFAULT_REGION: ${{ matrix.provider == 'backblaze' && secrets.B2_REGION || 'iad' }}
+      PROVIDER: ${{ matrix.provider }}
+    steps:
+      - run: python -m pip install 'boto3>=1.36,<2'
+      - name: Probe isolated object
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os, uuid, hashlib, boto3
+          from botocore.config import Config
+          from botocore.exceptions import ClientError
+          names=['AWS_ACCESS_KEY_ID','AWS_SECRET_ACCESS_KEY','PROBE_BUCKET','PROBE_ENDPOINT','AWS_DEFAULT_REGION']
+          if not all(os.environ.get(n) for n in names):
+              raise SystemExit('Required provider secrets missing')
+          from urllib.parse import urlparse
+          endpoint=os.environ['PROBE_ENDPOINT']
+          expected=('s3.'+os.environ['AWS_DEFAULT_REGION']+'.backblazeb2.com') if os.environ['PROVIDER']=='backblaze' else 's3.iad.coritan.com:7337'
+          u=urlparse(endpoint)
+          if u.scheme!='https' or u.netloc!=expected or u.path not in ('','/') or u.query or u.fragment:
+              raise SystemExit('Invalid endpoint')
+          s=boto3.client('s3',endpoint_url=endpoint,config=Config(signature_version='s3v4',s3={'addressing_style':'path'},connect_timeout=10,read_timeout=15,retries={'total_max_attempts':1}))
+          bucket=os.environ['PROBE_BUCKET']
+          original=b'%PDF-1.4\nconditional probe original\n'
+          key='staging/'+str(uuid.uuid4())+'/'+hashlib.sha256(original).hexdigest()+'.pdf'
+          def versions():
+              result=s.list_object_versions(Bucket=bucket,Prefix=key)
+              if result.get('IsTruncated'): raise RuntimeError('Unexpected pagination')
+              return [(x['Key'],x['VersionId']) for group in ('Versions','DeleteMarkers') for x in result.get(group,[]) if x['Key']==key]
+          def read():
+              with s.get_object(Bucket=bucket,Key=key)['Body'] as body:
+                  return body.read(1024)
+          def put(data):
+              url=s.generate_presigned_url('put_object',Params={'Bucket':bucket,'Key':key,'ContentType':'application/pdf','IfNoneMatch':'*'},ExpiresIn=60)
+              import urllib.request, urllib.error
+              req=urllib.request.Request(url,data=data,method='PUT',headers={'Content-Type':'application/pdf','If-None-Match':'*'})
+              try:
+                  with urllib.request.urlopen(req,timeout=20) as r: return r.status
+              except urllib.error.HTTPError as e: return e.code
+          if versions(): raise SystemExit('Probe key already exists')
+          print('Isolated probe key:',key)
+          try:
+              first=put(original)
+              print('First PUT:',first)
+              assert first==200
+              before=versions()
+              assert read()==original
+              second=put(b'%PDF-1.4\nconditional probe replacement\n')
+              print('Second PUT:',second)
+              assert second==412, 'Provider did not reject overwrite with 412'
+              assert read()==original, 'Original content changed'
+              assert versions()==before, 'Object versions changed'
+              print('PASS: conditional write and version integrity')
+          finally:
+              for k,v in versions():
+                  s.delete_object(Bucket=bucket,Key=k,VersionId=v)
+              assert not versions(), 'Probe cleanup incomplete'
+              print('Probe versions removed')
+          PY

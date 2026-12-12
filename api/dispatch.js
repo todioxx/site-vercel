@@ -1,6 +1,7 @@
 import { json } from '../backend/lib/http.js';
 
 import githubUploadToken from '../backend/routes/admin/github-upload-token.js';
+import adminStorage from '../backend/routes/admin/storage.js';
 import adminBooks from '../backend/routes/admin/books.js';
 import adminModeration from '../backend/routes/admin/moderation.js';
 import adminPresence from '../backend/routes/admin/presence.js';
@@ -23,12 +24,18 @@ import worldConfig from '../backend/routes/world/config.js';
 import worldReport from '../backend/routes/world/report.js';
 import worldToken from '../backend/routes/world/token.js';
 
+import bookDownload from '../backend/routes/book-download.js';
 import pdfFile from '../backend/routes/pdf-file.js';
 
+import storageCron from '../backend/routes/storage-cron.js';
+
 const routes = new Map([
+  ['storage-cron', storageCron],
   ['pdf-file', pdfFile],
+  ['book-download', bookDownload],
   ['admin/github-upload-token', githubUploadToken],
   ['admin/books', adminBooks],
+  ['admin/storage', adminStorage],
   ['admin/moderation', adminModeration],
   ['admin/presence', adminPresence],
   ['admin/users', adminUsers],

@@ -1,0 +1,45 @@
+import {createHash,randomUUID} from 'node:crypto';
+import { getProvider, validKey } from './registry.js';
+
+export function pdfReference(value) {
+  try {
+    const url = new URL(value);
+    if (url.origin !== 'https://site-vercel-vert.vercel.app' || url.username || url.password || url.hash || url.pathname !== '/api/pdf-file') return null;
+    const key = url.searchParams.get('key');
+    const provider = url.searchParams.get('provider') ?? 'backblaze';
+    if (provider==='coritan'&&key?.includes('-') || !validKey(key || '') || !['backblaze','coritan'].includes(provider)) return null;
+    const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key=PDFs%2F'+key.slice(5)+(provider==='coritan'?'&provider=coritan':'');
+    if(value!==canonical)return null;
+    return { provider, key };
+  } catch { return null; }
+}
+export async function preparePdf(provider, sha256, token, finalize=false) {
+  let key = 'PDFs/' + String(sha256 || '') + '.pdf';
+  if (!validKey(key)) throw new Error('Invalid PDF hash');
+  const storage = getProvider(provider);
+  if(!/^[a-f0-9-]{36}$/.test(token))throw Error('Invalid reservation');
+  const staging='staging/'+token+'/'+sha256+'.pdf';
+  async function verified(objectKey){
+    const r=await fetch(storage.sign('GET',objectKey,300),{redirect:'error',signal:AbortSignal.timeout(20000)});
+    if(!r.ok||!r.body)throw Error('PDF unavailable');
+    const reader=r.body.getReader(),chunks=[];let size=0;
+    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>45*1024*1024)throw Error('PDF too large');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+    const bytes=Buffer.concat(chunks);
+    if(bytes.subarray(0,5).toString()!=='%PDF-'||createHash('sha256').update(bytes).digest('hex')!==sha256)throw Error('PDF integrity mismatch');
+    return bytes;
+  }
+  if(await storage.stat(key)){await verified(key);return {provider,key,exists:true,uploadUrl:null};}
+  if(!finalize)return {provider,key,exists:false,uploadUrl:storage.sign('PUT',staging,1800)};
+  const bytes=await verified(staging);
+  if(provider==='backblaze'){
+    key='PDFs/'+sha256+'-'+randomUUID().replaceAll('-','')+'.pdf';
+    if(await storage.stat(key))throw Error('Unexpected B2 key collision');
+  }
+  const r=await fetch(storage.sign('PUT',key,300,new Date(),null,provider!=='backblaze'),{method:'PUT',headers:{'Content-Type':'application/pdf',...(provider==='backblaze'?{}:{'If-None-Match':'*'})},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});
+  if(!r.ok&&(provider==='backblaze'||r.status!==412))throw Error('Conditional promotion failed');
+  await verified(key);
+  return {provider,key,exists:true,uploadUrl:null};
+}
+export function downloadPdf(provider,key,filename=null) {
+  return getProvider(provider).sign('GET',key,3600,new Date(),filename);
+}

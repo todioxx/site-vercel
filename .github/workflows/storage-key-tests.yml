@@ -1,0 +1,19 @@
+name: Storage key compatibility
+on:
+  push:
+    branches: [storage-modular]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - run: node --version
+      - run: node --test backend/storage/unique-keys.test.js
+      - run: |
+          for f in backend/storage/*.js backend/storage/providers/*.js backend/routes/book-download.js backend/routes/pdf-file.js frontend/admin.js; do
+            node --check "$f" || exit 1
+          done

@@ -501,7 +501,7 @@ async function start() {
   if (params.get('notes') === '1') toggleNotes(true);
   loadNotes();
 
-  const url = fileUrl(book.downloadUrl);
+  const url = book.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(bookId) : fileUrl(book.downloadUrl);
   if (!url) {
     $('#noteOnPage').checked = false;
     $('#noteOnPage').disabled = true;

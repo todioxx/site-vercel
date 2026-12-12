@@ -1,0 +1,20 @@
+import {timingSafeEqual} from 'node:crypto';
+import {db} from '../lib/db.js';
+import {json,method} from '../lib/http.js';
+import {cleanupStaging} from '../storage/staging-cleanup.js';
+export default async function handler(req,res){
+ if(!method(req,res,['GET']))return;
+ res.setHeader('Cache-Control','no-store');
+ const secret=process.env.CRON_SECRET;
+ const actual=Buffer.from(String(req.headers.authorization||''));
+ const expected=Buffer.from('Bearer '+(secret||''));
+ if(!secret||actual.length!==expected.length||!timingSafeEqual(actual,expected))return json(res,401,{message:'Unauthorized'});
+ try{
+  const sql=db();
+  const recovery=await sql`SELECT count(*)::int AS count FROM storage_recovery_review`;
+  const candidates=await sql`SELECT count(*)::int AS count FROM storage_staging_cleanup_candidates WHERE cleanup_finished_at IS NULL`;
+  const enabled=process.env.VERCEL_ENV==='production'&&process.env.STORAGE_STAGING_CLEANUP_ENABLED==='true';
+  const cleanup=enabled?await cleanupStaging(sql):null;
+  return json(res,200,{enabled,candidates:candidates[0].count,recovery:recovery[0].count,cleanup});
+ }catch{return json(res,503,{message:'Maintenance failed'});}
+}
