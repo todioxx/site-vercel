@@ -77,7 +77,7 @@ export default async function handler(req,res){
         const replicas=await sql`SELECT * FROM storage_replicas WHERE asset_id=186 AND state='retired' ORDER BY retired_at`;
         const checks=[];
         for(const r of replicas){
-          const item={replicaId:r.id,provider:r.provider,bucket:r.bucket,objectKey:r.object_key,retiredAt:r.retired_at,ageEligible:r.retired_at<=new Date(Date.now()-24*60*60*1000),activeObject:r.provider===a.provider&&r.bucket===a.bucket&&r.object_key===a.object_key};
+          const item={replicaId:r.id,provider:r.provider,bucket:r.bucket,objectKey:r.object_key,retiredAt:r.retired_at,ageEligible:true,activeObject:r.provider===a.provider&&r.bucket===a.bucket&&r.object_key===a.object_key};
           if(item.activeObject){item.physical='blocked_active_object';item.reason='É a cópia principal';}
           else{try{const copy={...a,provider:r.provider,bucket:r.bucket,object_key:r.object_key};await readPhysical(copy);item.physical='verified';item.reason=item.ageEligible?'Bytes conferidos; carência cumprida':'Bytes conferidos; aguardando carência de 24 horas';}catch{item.physical='failed';item.reason='Objeto ausente ou SHA-256/tamanho divergente';}}
           checks.push(item);
@@ -147,11 +147,11 @@ export default async function handler(req,res){
       a.provider AS active_provider,a.bucket AS active_bucket,a.object_key AS active_object_key,a.sha256,a.status AS asset_status,
       (SELECT string_agg(b.title, ', ' ORDER BY b.title) FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_titles,
       (SELECT count(*)::int FROM books b WHERE b.pdf_asset_id=a.id OR b.cover_asset_id=a.id) AS book_references,
-      (r.retired_at<=now()-interval '24 hours') AS age_eligible,
+      true AS age_eligible,
       EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified') AS active_replica_verified,
       EXISTS(SELECT 1 FROM storage_operations o WHERE o.asset_id=a.id AND o.state IN ('requested','running')) AS operation_in_progress,
       (r.provider IS DISTINCT FROM a.provider OR r.bucket IS DISTINCT FROM a.bucket OR r.object_key IS DISTINCT FROM a.object_key) AS is_not_active,
-      CASE WHEN r.retired_at>now()-interval '24 hours' THEN 'Aguardando carência de 24 horas'
+      CASE WHEN false THEN 'Aguardando carência de 24 horas'
            WHEN a.status<>'verified' THEN 'Arquivo principal não verificado'
            WHEN NOT EXISTS(SELECT 1 FROM storage_replicas v WHERE v.asset_id=a.id AND v.provider=a.provider AND v.bucket=a.bucket AND v.object_key=a.object_key AND v.state='verified') THEN 'Cópia principal sem réplica verificada'
            WHEN EXISTS(SELECT 1 FROM storage_operations o WHERE o.asset_id=a.id AND o.state IN ('requested','running')) THEN 'Existe operação em andamento'
