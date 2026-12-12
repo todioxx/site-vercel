@@ -1,3 +1,4 @@
+import { executeOperation } from '../../storage/executor.js';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
 import { json, method, readBody } from '../../lib/http.js';
@@ -10,6 +11,12 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='execute'){
+        const id=String(body.operationId||'');
+        if(!/^\d{1,18}$/.test(id)||body.confirm!==true)return json(res,400,{message:'Confirmação inválida.'});
+        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true')return json(res,503,{message:'Executor desativado até validação operacional.'});
+        try{return json(res,200,await executeOperation(sql,id));}catch(e){return json(res,409,{message:e.message});}
+      }
       const id=String(body.assetId||''),action=body.action,destination=body.destination||null,hash=String(body.confirmHash||'');
       if(!/^\d{1,18}$/.test(id)||! /^[a-f0-9]{64}$/.test(hash)||!['migrate','delete'].includes(action))return json(res,400,{message:'Confirmação inválida.'});
       if(action==='migrate'&&!['backblaze','coritan','github'].includes(destination)||action==='delete'&&destination!==null)return json(res,400,{message:'Destino inválido.'});
