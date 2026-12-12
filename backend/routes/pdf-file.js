@@ -22,7 +22,7 @@ export default async function handler(req,res){
       const token=String(body.reservationToken||'');
       if(!/^[a-f0-9-]{36}$/.test(token))return json(res,400,{message:'Reserva inválida.'});
       if(!await reserveHash(sql,String(body.sha256),token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
-      return json(res,200,await preparePdf(provider,body.sha256));
+      return json(res,200,await preparePdf(provider,body.sha256,token,body.finalize===true));
     }
     const key=String(req.query?.key||'');
     const provider=req.query?.provider ?? 'backblaze';
