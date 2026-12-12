@@ -42,6 +42,30 @@ function render(){
   const preview=data.cleanupPreview||[];
   el('h3','Prévia de limpeza — somente auditoria',$('queue'));
   el('p',preview.length+' réplicas aposentadas analisadas. Nenhuma exclusão será executada nesta tela.',$('queue'));
+  if(data.recoveryTestEnabled){
+    const accelerated=el('button','Simular carência de 24 horas (Preview)', $('queue'));
+    accelerated.type='button';
+    accelerated.onclick=async()=>{
+      if(!window.confirm('Simular 24 horas para as réplicas do teste9? Isto não altera datas e não apaga arquivos.'))return;
+      accelerated.disabled=true;
+      try{
+        const result=await api('/api/admin/storage',{method:'POST',body:{action:'cleanup-accelerated-preview',confirm:true}});
+        const wrap=el('article',null,$('queue'));wrap.className='storage-card';
+        el('strong','Resultado da simulação acelerada — '+result.replicas.length+' réplicas',wrap);
+        el('p','Modo somente auditoria. Datas reais preservadas; exclusão física não executada.',wrap);
+        for(const replica of result.replicas){
+          const item=el('div',null,wrap);
+          el('strong',replica.book_titles||'Sem livro vinculado',item);
+          el('div',replica.provider+' · '+replica.object_key,item);
+          el('div','SHA-256: '+replica.sha256,item);
+          el('strong',replica.simulated_eligible?'Elegível no cenário acelerado':'Bloqueada pelas proteções',item);
+          if(!replica.simulated_eligible)el('small','Verifique estado principal, réplica ativa, operação concorrente e vínculo.',item);
+        }
+        $('notice').textContent='Simulação concluída. Nenhuma exclusão realizada.';
+      }catch(e){$('notice').textContent=e.message;}
+      finally{accelerated.disabled=false;}
+    };
+  }
   if(!preview.length)el('p','Nenhuma réplica aposentada encontrada.',$('queue'));
   for(const r of preview){
     const age=Math.max(0,Math.floor((Date.now()-Date.parse(r.retired_at))/3600000));
