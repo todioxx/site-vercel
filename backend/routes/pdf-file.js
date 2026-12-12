@@ -29,8 +29,9 @@ export default async function handler(req,res){
     if(!['backblaze','coritan'].includes(provider))return json(res,400,{message:'Provedor inválido.'});
     if(!validKey(key))return json(res,400,{message:'PDF inválido.'});
     const sql=db();
-    const books=await sql`SELECT title, download_url FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url LIKE ${'%/api/pdf-file?%'}`;
-    const book=books.find(b=>{const ref=pdfReference(b.download_url);return ref?.key===key&&ref.provider===provider;});
+    const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key=PDFs%2F'+key.slice(5)+(provider==='coritan'?'&provider=coritan':'');
+    const books=await sql`SELECT title FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url=${canonical} LIMIT 1`;
+    const book=books[0];
     if(!book)return json(res,404,{message:'PDF não encontrado.'});
     const filename=req.query?.download==='1' ? (String(book.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf' : null;
     res.setHeader('Location',downloadPdf(provider,key,filename));
