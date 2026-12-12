@@ -1,4 +1,5 @@
 import {getProvider} from './registry.js';
+import {deleteAllBackblazeVersions} from './providers/backblaze-versions.js';
 export async function cleanupStagingForHash(sql,sha256){
  const rows=await sql`SELECT provider,object_key,reservation_token FROM storage_staging_objects WHERE sha256=${sha256} AND cleanup_finished_at IS NULL`;
  const result={completed:0,failed:0};
@@ -24,7 +25,8 @@ export async function cleanupStaging(sql){
   if(!claim[0]?.ok){result.skipped++;continue;}
   try{
    const p=getProvider(a.provider);
-   if(await p.stat(a.object_key)){
+   if(a.provider==='backblaze')await deleteAllBackblazeVersions(a.object_key);
+   else if(await p.stat(a.object_key)){
     const r=await fetch(p.sign('DELETE',a.object_key,60),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(8000)});
     if(!r.ok&&r.status!==404)throw Error('Delete failed');
    }
