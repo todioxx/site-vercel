@@ -22,6 +22,10 @@ export default async function handler(req,res){
       const token=String(body.reservationToken||'');
       if(!/^[a-f0-9-]{36}$/.test(token))return json(res,400,{message:'Reserva inválida.'});
       if(!await reserveHash(sql,String(body.sha256),token))return json(res,409,{message:'Arquivo em envio por outra operação.'});
+      const staging='staging/'+token+'/'+body.sha256+'.pdf';
+      await sql`INSERT INTO storage_staging_objects(provider,object_key,sha256,reservation_token,eligible_at)
+        VALUES(${provider},${staging},${body.sha256},${token},now()+interval '24 hours')
+        ON CONFLICT(provider,object_key) DO UPDATE SET eligible_at=GREATEST(storage_staging_objects.eligible_at,EXCLUDED.eligible_at)`;
       return json(res,200,await preparePdf(provider,body.sha256,token,body.finalize===true));
     }
     const key=String(req.query?.key||'');
