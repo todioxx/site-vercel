@@ -164,18 +164,18 @@ async function requestOperation(a,action,destination){
 
 async function loadRadar(){
  const button=$('radar-refresh'),body=$('radar-objects'),summary=$('radar-summary'),status=$('radar-status');
- button.disabled=true;status.textContent='Consultando objetos físicos diretamente no Coritan…';body.replaceChildren();summary.replaceChildren();
+ button.disabled=true;const provider=$('radar-provider').value;status.textContent='Consultando objetos físicos diretamente em '+provider+'…';body.replaceChildren();summary.replaceChildren();
  try{
   const physical=await api('/api/admin/storage?action=physical-list&provider=coritan');
   const catalog=(data?.assets||[]).filter(a=>a.provider==='coritan');
-  const byKey=new Map(catalog.map(a=>[a.object_key,a]));
+  const byKey=new Map(catalog.map(a=>[a.provider==='github'&&a.bucket==='todioxx/assets-site'?'assets-site/'+a.object_key:a.object_key,a]));
   const seen=new Set(),rows=physical.objects.map(o=>{
    const asset=byKey.get(o.key);if(asset)seen.add(asset.object_key);
-   const sha=(o.key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/)||o.key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\\.pdf$/))?.[1]||null;
+   const lookupKey=provider==='github'&&o.key.startsWith('assets-site/')?o.key.slice('assets-site/'.length):o.key;\n   const sha=(o.key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/)||o.key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\\.pdf$/))?.[1]||null;
    const dup=sha&&physical.objects.filter(x=>x.key!==o.key&&((x.key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/)||x.key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\\.pdf$/))||[])[1]===sha).length>0;
    return {...o,asset,sha,classification:!asset?'Órfão físico':dup?'Possível duplicado':'Endereçado'};
   });
-  const missing=catalog.filter(a=>!seen.has(a.object_key));
+  const missing=catalog.filter(a=>!seen.has(a.provider==='github'&&a.bucket==='todioxx/assets-site'?'assets-site/'+a.object_key:a.object_key));
   const duplicates=rows.filter(r=>r.classification==='Possível duplicado');
   card(summary,'Objetos físicos',physical.total);
   card(summary,'Endereçados',rows.filter(r=>r.asset).length);
@@ -191,7 +191,7 @@ async function loadRadar(){
   }
   for(const a of missing){const tr=el('tr',null,body);el('td',a.book_titles||'Ativo sem livro',tr);el('td','—',tr);el('td','—',tr);el('td','Registrado, mas não encontrado',tr);el('td',a.object_key,tr);}
   if(!rows.length&&!missing.length){const tr=el('tr',null,body);const td=el('td','Nenhum objeto físico ou ativo Coritan encontrado.',tr);td.colSpan=5;}
-  status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+missing.length+' registros ausentes. Bucket: '+physical.bucket+'.';
+  status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+missing.length+' registros ausentes. Origem: '+physical.bucket+(physical.truncated?' · ATENÇÃO: árvore GitHub truncada; listagem incompleta.':'')+'.';
  }catch(e){status.textContent='Falha na consulta física: '+e.message;}
  finally{button.disabled=false;}
 }
