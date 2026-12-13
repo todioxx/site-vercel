@@ -2,7 +2,7 @@ import {api} from '/api-client.js';
 const $=id=>document.getElementById(id);
 const names={github:'GitHub',backblaze:'Backblaze B2',coritan:'Coritan'};
 const labels={verified:'Verificado',unverified:'Não verificado',pending:'Pendente',missing:'Ausente',quarantined:'Em quarentena'};
-let data;let inventoryMode='books';
+let data;let inventoryMode='books';let radarRows=[];let radarKind='covers';
 const fmt=n=>n==null?'Desconhecido':new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1e6)+' MB';
 function el(tag,text,parent){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(parent)parent.append(node);return node;}
 function card(parent,label,value,note){const c=el('article',null,parent);c.className='storage-card '+(parent.id==='providers'?'provider-card':'metric-card');if(parent.id==='providers')c.dataset.provider=Object.keys(names).find(k=>names[k]===label)||'';el('small',label,c);el('strong',value,c);if(note)el('small',note,c);return c;}
@@ -162,6 +162,19 @@ async function requestOperation(a,action,destination){
   try{const result=await api('/api/admin/storage',{method:'POST',body:{assetId:a.id,action,destination,confirmHash:a.sha256}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}
 }
 
+function renderRadarTable(){
+ const body=$('radar-objects');body.replaceChildren();
+ const visible=radarRows.filter(r=>radarProviderKind(r)===radarKind);
+ for(const r of visible){
+  const tr=el('tr',null,body),first=el('td',null,tr);
+  el('strong',r.asset?.book_titles||(radarProviderKind(r)==='covers'?'Capa sem livro vinculado':'PDF sem livro vinculado'),first);el('code',r.key,first);
+  el('td',r.size==null?'—':fmt(r.size),tr);el('td',r.lastModified?new Date(r.lastModified).toLocaleString('pt-BR'):'—',tr);
+  const state=el('td',r.classification,tr);state.style.color=r.classification==='Endereçado'?'#6ee7b7':'#fbbf24';
+  el('td',r.asset?'Ativo #'+r.asset.id+' · '+r.asset.status:'Nenhum endereço cadastrado',tr);
+ }
+ if(!visible.length){const tr=el('tr',null,body),td=el('td',radarRows.length?'Nenhum arquivo nesta categoria.':'Nenhum objeto físico encontrado.',tr);td.colSpan=5;}
+}
+function radarProviderKind(row){return row.key.startsWith('assets-site/book-covers/')?'covers':row.key.startsWith('book-covers/')?'covers':'pdfs';}
 async function loadRadar(){
  const button=$('radar-refresh'),body=$('radar-objects'),summary=$('radar-summary'),status=$('radar-status');
  const provider=$('radar-provider').value;
@@ -169,35 +182,34 @@ async function loadRadar(){
  try{
   const physical=await api('/api/admin/storage?action=physical-list&provider='+encodeURIComponent(provider));
   const catalog=(data?.assets||[]).filter(a=>a.provider===provider);
-  const normalizeKey=o=>provider==='github'&&o.bucket==='todioxx/assets-site'?'assets-site/'+o.object_key:o.object_key;
+  const normalizeKey=a=>provider==='github'&&a.bucket==='todioxx/assets-site'?'assets-site/'+a.object_key:a.object_key;
   const byKey=new Map(catalog.map(a=>[normalizeKey(a),a]));
   const seen=new Set();
   const hashOf=key=>{const m=key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/)||key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\\.pdf$/);return m?.[1]||null;};
-  const rows=physical.objects.map(o=>{
+  radarRows=physical.objects.map(o=>{
    const asset=byKey.get(o.key);if(asset)seen.add(o.key);
-   const sha=hashOf(o.key);
-   const dup=sha&&physical.objects.some(x=>x.key!==o.key&&hashOf(x.key)===sha);
+   const sha=hashOf(o.key),dup=sha&&physical.objects.some(x=>x.key!==o.key&&hashOf(x.key)===sha);
    return {...o,asset,sha,classification:!asset?'Órfão físico':dup?'Possível duplicado':'Endereçado'};
   });
   const missing=catalog.filter(a=>!seen.has(normalizeKey(a)));
-  const duplicates=rows.filter(r=>r.classification==='Possível duplicado');
+  const duplicates=radarRows.filter(r=>r.classification==='Possível duplicado');
+  const covers=radarRows.filter(r=>radarProviderKind(r)==='covers').length;
+  const pdfs=radarRows.filter(r=>radarProviderKind(r)==='pdfs').length;
+  $('radar-github-tabs').hidden=provider!=='github';
+  $('radar-covers-count').textContent='('+covers+')';$('radar-pdfs-count').textContent='('+pdfs+')';
+  if(provider==='coritan')radarKind='pdfs';
+  document.querySelectorAll('[data-radar-kind]').forEach(b=>b.classList.toggle('active',b.dataset.radarKind===radarKind));
   card(summary,'Objetos físicos',physical.total);
-  card(summary,'Endereçados',rows.filter(r=>r.asset).length);
-  card(summary,'Órfãos físicos',rows.filter(r=>!r.asset).length);
+  card(summary,'PDFs',pdfs);
+  if(provider==='github')card(summary,'Capas',covers);
+  card(summary,'Endereçados',radarRows.filter(r=>r.asset).length);
+  card(summary,'Órfãos físicos',radarRows.filter(r=>!r.asset).length);
   card(summary,'Possíveis duplicados',duplicates.length);
   card(summary,'Registrados mas ausentes',missing.length);
-  const fmtDate=v=>v?new Date(v).toLocaleString('pt-BR'):'—';
-  for(const r of rows){
-   const tr=el('tr',null,body),first=el('td',null,tr);el('strong',r.asset?.book_titles||'Sem livro vinculado',first);el('code',r.key,first);
-   el('td',fmt(r.size),tr);el('td',fmtDate(r.lastModified),tr);
-   const state=el('td',r.classification,tr);state.style.color=r.classification==='Endereçado'?'#6ee7b7':'#fbbf24';
-   el('td',r.asset?'Ativo #'+r.asset.id+' · '+r.asset.status:'Nenhum endereço cadastrado',tr);
-  }
-  for(const a of missing){const tr=el('tr',null,body);el('td',a.book_titles||'Ativo sem livro',tr);el('td','—',tr);el('td','—',tr);el('td','Registrado, mas não encontrado',tr);el('td',a.object_key,tr);}
-  if(!rows.length&&!missing.length){const tr=el('tr',null,body);const td=el('td','Nenhum objeto físico ou ativo '+provider+' encontrado.',tr);td.colSpan=5;}
+  renderRadarTable();
   status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+missing.length+' registros ausentes. Origem: '+physical.bucket+(physical.truncated?' · ATENÇÃO: listagem incompleta.':'')+'.';
  }catch(e){status.textContent='Falha na consulta física: '+e.message;}
  finally{button.disabled=false;}
 }
 async function load(){ $('refresh').disabled=true;$('notice').textContent='Atualizando inventário…';try{data=await api('/api/admin/storage');render();$('content').hidden=false;$('notice').textContent='Atualizado em '+new Date(data.generatedAt).toLocaleString('pt-BR');}catch(e){$('content').hidden=true;$('notice').textContent=e.message;}finally{$('refresh').disabled=false;}}
-document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('[data-panel]').forEach(x=>x.classList.toggle('active',x.dataset.panel===btn.dataset.tab));}));document.querySelectorAll('[data-inventory]').forEach(btn=>btn.addEventListener('click',()=>{inventoryMode=btn.dataset.inventory;document.querySelectorAll('[data-inventory]').forEach(x=>x.classList.toggle('active',x===btn));filter();}));$('refresh').addEventListener('click',load);$('radar-refresh').addEventListener('click',loadRadar);$('book-detail-close').addEventListener('click',()=>{$('book-detail').hidden=true;});$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
+document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('[data-panel]').forEach(x=>x.classList.toggle('active',x.dataset.panel===btn.dataset.tab));}));document.querySelectorAll('[data-inventory]').forEach(btn=>btn.addEventListener('click',()=>{inventoryMode=btn.dataset.inventory;document.querySelectorAll('[data-inventory]').forEach(x=>x.classList.toggle('active',x===btn));filter();}));$('refresh').addEventListener('click',load);$('radar-refresh').addEventListener('click',loadRadar);document.querySelectorAll('[data-radar-kind]').forEach(b=>b.addEventListener('click',()=>{radarKind=b.dataset.radarKind;document.querySelectorAll('[data-radar-kind]').forEach(x=>x.classList.toggle('active',x===b));renderRadarTable();}));$('book-detail-close').addEventListener('click',()=>{$('book-detail').hidden=true;});$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
