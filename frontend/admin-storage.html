@@ -143,6 +143,10 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
     <div class="st-section-title"><div><h2>Radar físico — servidores</h2><p>Comparação direta do bucket com o inventário do Neon. Somente leitura nesta versão.</p></div><div><select id="radar-provider" aria-label="Provedor do radar"><option value="coritan">Coritan</option><option value="github">GitHub (PDFs e capas)</option></select> <button id="radar-refresh" type="button">↻ Consultar servidor</button></div></div>
     <div id="radar-summary" class="storage-grid"></div>
     <p id="radar-status" role="status">Aguardando consulta física.</p>
+    <div id="radar-github-tabs" class="st-subtabs" role="tablist" aria-label="Tipo de arquivo no GitHub" hidden>
+      <button type="button" class="st-subtab active" data-radar-kind="covers">Capas <span id="radar-covers-count">0</span></button>
+      <button type="button" class="st-subtab" data-radar-kind="pdfs">PDFs <span id="radar-pdfs-count">0</span></button>
+    </div>
     <div class="table-wrap"><table><thead><tr><th>Objeto físico</th><th>Tamanho</th><th>Última modificação</th><th>Classificação</th><th>Endereço no Neon</th></tr></thead><tbody id="radar-objects"></tbody></table></div>
     <p class="st-provider-note">A listagem física é obtida diretamente do Coritan. A classificação cruza o caminho exato com os ativos cadastrados. Nenhum arquivo é alterado ou excluído.</p>
   </section>
