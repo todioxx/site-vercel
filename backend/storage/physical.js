@@ -43,9 +43,9 @@ export async function deletePhysical(a){
 
 
 export async function deleteUnlinkedPhysical(provider,key){
- if(typeof key!=='string'||!key||key.length>1024||key.startsWith('/')||key.includes('..')||key.includes('\\\\'))throw Error('Invalid physical object key');
+ if(typeof key!=='string'||!key||key.length>1024||key.startsWith('/')||key.includes('..')||key.includes(String.fromCharCode(92)))throw Error('Invalid physical object key');
  if(provider==='coritan'){
-  if(!/^PDFs\\/[a-z0-9-]+--[a-f0-9]{64}--[a-f0-9]{32}\\.pdf$/i.test(key))throw Error('Coritan key is outside the approved PDF namespace');
+  if(!/^PDFs[/][a-z0-9-]+--[a-f0-9]{64}--[a-f0-9]{32}[.]pdf$/i.test(key))throw Error('Coritan key is outside the approved PDF namespace');
   const p=getProvider('coritan');
   const before=await p.stat(key);if(!before)throw Error('Object no longer exists');
   const response=await fetch(p.sign('DELETE',key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(15000)});
@@ -57,7 +57,7 @@ export async function deleteUnlinkedPhysical(provider,key){
   let bucket,path;
   if(key.startsWith('assets-site/')){bucket='todioxx/assets-site';path=key.slice('assets-site/'.length);}
   else{bucket='todioxx/livros';path=key;}
-  const allowed=bucket==='todioxx/livros'?/^PDFs\\/[A-Za-z0-9._-]+\\.pdf$/:/^book-covers\\/[A-Za-z0-9._-]+\\.(?:jpe?g|png|gif|webp|avif)$/i;
+  const allowed=bucket==='todioxx/livros'?/^PDFs[/][A-Za-z0-9._-]+[.]pdf$/:/^book-covers[/][A-Za-z0-9._-]+[.](?:jpe?g|png|gif|webp|avif)$/i;
   if(!allowed.test(path))throw Error('GitHub key is outside approved book asset folders');
   const g=await github({bucket,object_key:path});
   const check=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(15000)});
@@ -70,6 +70,7 @@ export async function deleteUnlinkedPhysical(provider,key){
  }
  throw Error('Direct orphan deletion is not enabled for this provider');
 }
+
 export async function listGitHubObjects(bucket){
  if(!Object.hasOwn(repos,bucket))throw Error('Unknown GitHub repository');
  const g=await github({bucket,object_key:bucket==='todioxx/livros'?'PDFs/index.pdf':'book-covers/index.jpg'});
