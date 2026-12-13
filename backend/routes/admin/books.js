@@ -266,10 +266,25 @@ export default async function handler(req, res) {
         try {
           await deletePhysical(asset);
           const stagingCleanup=await cleanupStagingForHash(sql,asset.sha256);
-          await sql`UPDATE storage_assets SET status='missing',deletion_started_at=NULL WHERE id=${asset.id}`;
-          await sql`UPDATE storage_replicas SET state='deleted' WHERE asset_id=${asset.id} AND provider=${asset.provider} AND bucket=${asset.bucket} AND object_key=${asset.object_key}`;
+          if(stagingCleanup.failed>0){
+            await sql`UPDATE storage_assets SET status='missing',deletion_started_at=NULL WHERE id=${asset.id}`;
+            await sql`UPDATE storage_replicas SET state='deleted' WHERE asset_id=${asset.id} AND provider=${asset.provider} AND bucket=${asset.bucket} AND object_key=${asset.object_key}`;
+            cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'cleanup_pending', stagingDeleted: stagingCleanup.completed, stagingFailed: stagingCleanup.failed });
+            continue;
+          }
+          const active=await sql`SELECT 1 FROM storage_operations WHERE asset_id=${asset.id} AND state IN ('requested','running') LIMIT 1`;
+          const remaining=await sql`SELECT count(*)::int AS count FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id}`;
+          if(active.length||Number(remaining[0]?.count||0)>0)throw Error('Asset still has an active operation or book reference.');
+          const relatedOperations=await sql`SELECT id FROM storage_operations WHERE asset_id=${asset.id}`;
+          await sql`DELETE FROM storage_replica_cleanup_operations WHERE asset_id=${asset.id} OR replica_id IN (SELECT id FROM storage_replicas WHERE asset_id=${asset.id})`;
+          await sql`DELETE FROM storage_write_candidates WHERE object_key=${asset.object_key} OR operation_id IN (SELECT id FROM storage_operations WHERE asset_id=${asset.id})`;
+          await sql`DELETE FROM storage_operations WHERE asset_id=${asset.id}`;
           await sql`DELETE FROM storage_cleanup_queue WHERE asset_id=${asset.id}`;
-          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'physically_deleted', stagingDeleted: stagingCleanup.completed, stagingFailed: stagingCleanup.failed });
+          await sql`DELETE FROM storage_replicas WHERE asset_id=${asset.id}`;
+          await sql`DELETE FROM storage_staging_objects WHERE sha256=${asset.sha256} AND cleanup_finished_at IS NOT NULL`;
+          await sql`DELETE FROM storage_upload_reservations WHERE sha256=${asset.sha256} AND NOT EXISTS(SELECT 1 FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=${asset.sha256} AND o.state IN ('requested','running'))`;
+          await sql`DELETE FROM storage_assets WHERE id=${asset.id} AND NOT EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id})`;
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'physically_deleted_and_records_purged', stagingDeleted: stagingCleanup.completed, stagingFailed: stagingCleanup.failed });
         } catch (error) {
           await sql`UPDATE storage_assets SET deletion_started_at=NULL WHERE id=${asset.id}`;
           cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'cleanup_pending', message: error.message });
