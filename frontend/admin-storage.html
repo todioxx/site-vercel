@@ -148,6 +148,11 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
       <button type="button" class="st-subtab" data-radar-kind="pdfs">PDFs <span id="radar-pdfs-count">0</span></button>
     </div>
     <div class="table-wrap"><table><thead><tr><th>Objeto físico</th><th>Tamanho</th><th>Última modificação</th><th>Classificação</th><th>Endereço no Neon</th><th>Ação</th></tr></thead><tbody id="radar-objects"></tbody></table></div>
+    <section class="storage-panel" style="margin-top:18px">
+      <div class="st-section-title"><div><h2>Grupos de duplicidade</h2><p>Arquivos agrupados por fingerprint comparável. Somente leitura.</p></div></div>
+      <div id="radar-duplicate-summary"></div>
+      <div id="radar-duplicate-groups"></div>
+    </section>
     <p class="st-provider-note">Contagens separadas de PDFs e capas. “Órfão” significa objeto físico sem endereço correspondente no Neon; “ausente” significa ativo cadastrado cujo objeto não foi encontrado no provedor. Duplicidade é uma indicação por fingerprint disponível, não autorização automática para excluir. Somente leitura.</p>
   </section>
   <section class="st-tab-panel" data-panel="integrity">
