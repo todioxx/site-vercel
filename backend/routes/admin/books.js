@@ -263,8 +263,8 @@ export default async function handler(req, res) {
         const refs = await sql`SELECT count(*)::int AS count FROM books
           WHERE id <> ${id} AND (
             pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id}
-            OR (${book.download_url || null} IS NOT NULL AND download_url=${book.download_url || null})
-            OR (${book.cover_url || null} IS NOT NULL AND cover_url=${book.cover_url || null})
+            OR (${book.download_url || null}::text IS NOT NULL AND download_url=${book.download_url || null})
+            OR (${book.cover_url || null}::text IS NOT NULL AND cover_url=${book.cover_url || null})
           )`;
         if (Number(refs[0]?.count || 0) > 0) {
           cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'shared_preserved', remainingReferences: Number(refs[0].count) });
