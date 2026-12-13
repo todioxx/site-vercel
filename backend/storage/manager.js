@@ -20,10 +20,10 @@ export async function preparePdf(provider, sha256, token, finalize=false,sql=nul
   if(!/^[a-f0-9-]{36}$/.test(token))throw Error('Invalid reservation');
   const staging='staging/'+token+'/'+sha256+'.pdf';
   async function verified(objectKey){
-    const r=await fetch(storage.sign('GET',objectKey,300),{redirect:'error',signal:AbortSignal.timeout(20000)});
+    const r=await fetch(storage.sign('GET',objectKey,300),{redirect:'error',signal:AbortSignal.timeout(120000)});
     if(!r.ok||!r.body)throw Error('PDF unavailable');
     const reader=r.body.getReader(),chunks=[];let size=0;
-    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>45*1024*1024)throw Error('PDF too large');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
+    try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>120*1024*1024)throw Error('PDF too large');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}
     const bytes=Buffer.concat(chunks);
     if(bytes.subarray(0,5).toString()!=='%PDF-'||createHash('sha256').update(bytes).digest('hex')!==sha256)throw Error('PDF integrity mismatch');
     return bytes;
