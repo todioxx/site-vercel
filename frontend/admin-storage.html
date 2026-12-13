@@ -86,6 +86,35 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
 @keyframes st-in{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:700px){.st-tabs{margin-inline:-2px}.st-tab{padding:10px 12px!important}.st-tab span{font-size:12px}#cleanup-queue,#operations-list,#integrity-actions{grid-template-columns:1fr}}
 
+
+/* Inventário editorial refinado */
+#inventory-head th{position:sticky;top:0;z-index:1}
+#assets tr{transition:background .15s}
+#assets td{padding:14px 13px}
+#assets td:first-child{min-width:230px}
+#assets td:nth-child(2){min-width:210px;max-width:420px;white-space:normal;overflow-wrap:anywhere}
+#assets td:nth-child(3){min-width:115px}
+#assets td:nth-child(4){min-width:120px}
+#assets td:nth-child(5){min-width:80px}
+#assets td:nth-child(6){min-width:130px}
+#assets code{max-width:420px}
+.inventory-book{display:flex;align-items:center;gap:12px;min-width:190px}
+.inventory-book img{width:42px;height:60px;object-fit:cover;border-radius:6px;background:#ffffff10;flex:none}
+.inventory-book .book-meta{min-width:0}
+.inventory-book .book-meta strong{white-space:normal;overflow-wrap:anywhere}
+.inventory-secondary{display:block;color:var(--st-muted);font-size:11px;font-weight:400;margin-top:4px}
+.inventory-path{display:block;color:#b9c4d8;font-size:12px;line-height:1.5;overflow-wrap:anywhere;font-weight:500}
+.inventory-size{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.inventory-size-head{border:0!important;background:transparent!important;padding:4px 7px!important;color:#c4b5fd!important}
+#file-kind,#file-sort{display:none}
+body:has([data-inventory="files"].active) #file-kind,body:has([data-inventory="files"].active) #file-sort{display:block}
+#book-detail{scroll-margin-top:20px}
+@media(max-width:700px){#assets td:first-child{min-width:190px}#assets td:nth-child(2){min-width:180px}.filters{grid-template-columns:1fr 1fr}}
+
+.replica-deleted-control{display:none;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--st-line);border-radius:11px;color:var(--st-muted);font-size:12px}
+body:has([data-inventory="replicas"].active) #deleted-replicas-control{display:flex}
+.replica-deleted-control input{accent-color:#a78bfa}
+.replica-history{display:block;color:var(--st-muted);font-size:11px;margin-top:5px}
 </style>
 </head>
 <body>
@@ -106,6 +135,7 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
     <button type="button" class="st-tab active" data-tab="overview">◈ <span>Visão geral</span></button>
     <button type="button" class="st-tab" data-tab="providers">☁ <span>Provedores</span></button>
     <button type="button" class="st-tab" data-tab="inventory">▤ <span>Inventário</span></button>
+    <button type="button" class="st-tab" data-tab="radar">⌕ <span>Radar físico</span></button>
     <button type="button" class="st-tab" data-tab="integrity">◇ <span>Integridade</span></button>
     <button type="button" class="st-tab" data-tab="cleanup">⌫ <span>Limpeza</span></button>
     <button type="button" class="st-tab" data-tab="operations">↗ <span>Operações</span></button>
@@ -132,11 +162,30 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
         <input id="search" placeholder="⌕  Buscar livro, caminho ou SHA-256" aria-label="Buscar no inventário">
         <select id="provider" aria-label="Provedor"><option value="">Todos os provedores</option><option value="github">GitHub</option><option value="backblaze">Backblaze B2</option><option value="coritan">Coritan</option></select>
         <select id="state" aria-label="Estado"><option value="">Todos os estados</option><option value="verified">Verificados</option><option value="unverified">Não verificados</option><option value="unlinked">Sem vínculo</option><option value="queued">Fila de exclusão</option><option value="deleting">Exclusão iniciada</option><option value="retired">Aposentadas</option></select>
+        <select id="file-kind" aria-label="Tipo de arquivo"><option value="">PDFs e capas</option><option value="pdf">Somente PDFs</option><option value="cover">Somente capas</option></select>
+        <select id="file-sort" aria-label="Ordenação"><option value="size-desc">Maiores primeiro</option><option value="size-asc">Menores primeiro</option><option value="name-asc">Nome A–Z</option><option value="name-desc">Nome Z–A</option></select>
+        <label id="deleted-replicas-control" class="replica-deleted-control" hidden><input type="checkbox" id="show-deleted-replicas"> Mostrar excluídas</label>
       </div>
       <p id="count"></p>
       <div class="table-wrap"><table><thead id="inventory-head"></thead><tbody id="assets"></tbody></table></div>
       <section id="book-detail" class="storage-panel" hidden aria-live="polite"><div class="st-section-title"><div><h2 id="book-detail-title">Detalhes do livro</h2><p>Localização da cópia ativa e da capa indexada.</p></div><button id="book-detail-close" type="button">Fechar</button></div><div id="book-detail-content"></div></section>
     </section>
+  </section>
+  <section class="st-tab-panel" data-panel="radar">
+    <div class="st-section-title"><div><h2>Radar físico — servidores</h2><p>Comparação direta do bucket com o inventário do Neon. Somente leitura nesta versão.</p></div><div><select id="radar-provider" aria-label="Provedor do radar"><option value="coritan">Coritan</option><option value="github">GitHub (PDFs e capas)</option></select> <button id="radar-refresh" type="button">↻ Consultar servidor</button></div></div>
+    <div id="radar-summary" class="storage-grid"></div>
+    <p id="radar-status" role="status">Aguardando consulta física.</p>
+    <div id="radar-github-tabs" class="st-subtabs" role="tablist" aria-label="Tipo de arquivo no GitHub" hidden>
+      <button type="button" class="st-subtab active" data-radar-kind="covers">Capas <span id="radar-covers-count">0</span></button>
+      <button type="button" class="st-subtab" data-radar-kind="pdfs">PDFs <span id="radar-pdfs-count">0</span></button>
+    </div>
+    <div class="table-wrap"><table><thead><tr><th>Objeto físico</th><th>Tamanho</th><th>Última modificação</th><th>Classificação</th><th>Endereço no Neon</th><th>Ação</th></tr></thead><tbody id="radar-objects"></tbody></table></div>
+    <section class="storage-panel" style="margin-top:18px">
+      <div class="st-section-title"><div><h2>Grupos de duplicidade</h2><p>Arquivos agrupados por fingerprint comparável. Somente leitura.</p></div></div>
+      <div id="radar-duplicate-summary"></div>
+      <div id="radar-duplicate-groups"></div>
+    </section>
+    <p class="st-provider-note">Contagens separadas de PDFs e capas. “Órfão” significa objeto físico sem endereço correspondente no Neon; “ausente” significa ativo cadastrado cujo objeto não foi encontrado no provedor. Duplicidade é uma indicação por fingerprint disponível, não autorização automática para excluir. Somente leitura.</p>
   </section>
   <section class="st-tab-panel" data-panel="integrity">
     <div class="st-section-title"><div><h2>Central de integridade</h2><p>Estado cadastral, vínculos e auditorias físicas.</p></div></div>

@@ -38,11 +38,11 @@ function reservationToken(hash){
   return reservationTokens.get(hash);
 }
 async function githubUploadBody(file,kind,id){const sha256=await digestHex('SHA-256',await file.arrayBuffer());return {assetType:kind,sha256,bookId:id||'',reservationToken:reservationToken(sha256)};}
-const MAX_PDF_BYTES=45*1024*1024;
+const MAX_GITHUB_PDF_BYTES=50*1000*1000,MAX_PRIVATE_PDF_BYTES=120*1024*1024;
 const validationStatus=document.createElement('p');
 validationStatus.setAttribute('role','status');
 pdfPageStatus.after(validationStatus);
-function checkPdfSize(file){if(file.size>MAX_PDF_BYTES)throw new Error('PDF acima do limite preventivo de 45 MiB. Comprima o arquivo antes de enviar.');}
+function checkPdfSize(file,destination=storage.value){const limit=destination==='github'?MAX_GITHUB_PDF_BYTES:MAX_PRIVATE_PDF_BYTES;const label=destination==='github'?'50 MB':'120 MiB';if(file.size>limit)throw new Error('PDF acima do limite preventivo de '+label+'. Comprima o arquivo antes de enviar.');}
 async function blobHash(bytes){const prefix=new TextEncoder().encode('blob '+bytes.length+'\\0'.replace('\\0','\0'));const joined=new Uint8Array(prefix.length+bytes.length);joined.set(prefix);joined.set(bytes,prefix.length);return digestHex('SHA-1',joined);}
 async function findAsset(file,kind,books,id){
   const repo=kind==='pdf'?'todioxx/livros':'todioxx/assets-site';
@@ -122,8 +122,7 @@ async function uploadCoverDirect(file,title,id){
   const sha256=await digestHex('SHA-256',bytes);
   const slug=coverTitleSlug(title);
   const key=slug+'-'+sha256+'.'+extension;
-  const cached=uploadedCoverCache.get(key);
-  if(cached?.state==='uploaded')return cached;
+  uploadedCoverCache.delete(key);
   say('Preparando autorização segura para o GitHub…');
   const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:await githubUploadBody(file,'cover',id)});
   if(!authorization?.token||authorization.repository!=='todioxx/assets-site')throw new Error('A autorização temporária não corresponde ao repositório de capas esperado.');
@@ -171,7 +170,7 @@ async function uploadCoverDirect(file,title,id){
 
 async function countPdfPages(file){
   if(!file)return null;
-  checkPdfSize(file);
+  checkPdfSize(file,storage.value);
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
   const signature=new Uint8Array(await file.slice(0,5).arrayBuffer());
   if(String.fromCharCode(...signature)!=='%PDF-')throw new Error('O arquivo selecionado não parece ser um PDF válido.');
@@ -250,7 +249,7 @@ function pdfPut(url,headers,body,provider='GitHub'){
     xhr.send(body);
   });
 }
-async function uploadPrivatePdf(file,books,id,destination){
+async function uploadPrivatePdf(file,books,id,destination,title){
   const provider=destination==='b2'?'backblaze':'coritan';
   const name=storageNames[destination];
   const sha256=await digestHex('SHA-256',await file.arrayBuffer());
@@ -259,14 +258,14 @@ async function uploadPrivatePdf(file,books,id,destination){
   let finalKey=key;
   if(books.some(b=>String(b.id)!==String(id)&&isB2(b.downloadUrl)&&new URL(b.downloadUrl).searchParams.get('key')===key))throw new Error('PDF já vinculado a outro livro.');
   say('Preparando envio ao '+name+'…');
-  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:token}});
+  const auth=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:token,title}});
   if(auth.key!==key||auth.provider!==provider)throw new Error('Autorização de armazenamento inválida.');
   if(pdfUploadCancelled)throw new Error('Envio cancelado.');
   if(!auth.exists){
     const response=await pdfPut(auth.uploadUrl,{'Content-Type':'application/pdf'},file,name);
     if(!response.ok)throw new Error(name+' recusou o envio: HTTP '+response.status);
-    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:token,finalize:true}});
-    if(!verified.exists||!(verified.key===key||provider==='backblaze'&&new RegExp('^PDFs/'+sha256+'-[a-f0-9]{32}[.]pdf$').test(verified.key))||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
+    const verified=await api('/api/pdf-file',{method:'POST',body:{sha256,provider,bookId:id||'',reservationToken:token,title,finalize:true}});
+    if(!verified.exists||!new RegExp('^PDFs/[a-z0-9]+(?:-[a-z0-9]+)*--'+sha256+'--[a-f0-9]{32}[.]pdf$').test(verified.key)||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
     finalKey=verified.key;
   }
   const url='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(finalKey)+(provider==='coritan'?'&provider=coritan':'');
@@ -478,7 +477,7 @@ form.onsubmit=async e=>{
     if(!String(data.title||'').trim()||!String(data.author||'').trim())throw new Error('Informe título e autor.');
     if(!coverFile&&!String(data.coverUrl||'').trim())throw new Error('Informe uma capa.');
     if(!pdfFile&&!String(data.downloadUrl||'').trim())throw new Error('Informe um PDF.');
-    if(pdfFile){checkPdfSize(pdfFile);data.pages=String(await countPdfPages(pdfFile));pagesInput.value=data.pages;}
+    if(pdfFile){checkPdfSize(pdfFile,destination);data.pages=String(await countPdfPages(pdfFile));pagesInput.value=data.pages;}
     const dimensions=coverFile?await validateImage(coverFile):'';
     const {books}=await api('/api/admin/books');
     if(!Array.isArray(books))throw new Error('Não foi possível verificar o catálogo.');
@@ -488,7 +487,7 @@ form.onsubmit=async e=>{
     validationStatus.textContent='Validação aprovada. '+(dimensions?'Capa '+dimensions+'. ':'')+(pdfFile?data.pages+' páginas. ':'')+'Enviando PDF antes da capa.';
     if(pdfFile){
       pdfProgress.hidden=false;pdfMeter.value=0;pdfCancel.disabled=false;pdfDetail.textContent='Preparando PDF…';
-      uploadedPdf=destination!=='github'?await uploadPrivatePdf(pdfFile,books,data.id,destination):existingPdf||await uploadPdfDirect(pdfFile,data.id);
+      uploadedPdf=destination!=='github'?await uploadPrivatePdf(pdfFile,books,data.id,destination,data.title):existingPdf||await uploadPdfDirect(pdfFile,data.id);
       pdfCancel.disabled=true;pdfDetail.textContent='PDF confirmado no '+storageNames[destination]+'.';
       data.downloadUrl=uploadedPdf.url;
       form.elements.downloadUrl.value=uploadedPdf.url;
@@ -499,6 +498,10 @@ form.onsubmit=async e=>{
     }
     say('Salvando livro…');
     await api('/api/admin/books',{method:isEditing?'PATCH':'POST',body:data});
+    if(uploadedPdf&&pdfReservation){
+      try{await api('/api/pdf-file',{method:'POST',body:{cancel:true,sha256:pdfReservation.sha256,reservationToken:pdfReservation.token}});}
+      catch(error){console.warn('PDF reservation release deferred to expiry:',error);}
+    }
     if(uploadedPdf){pdfReservation=null;
       for(let i=sessionStorage.length-1;i>=0;i--){
         const key=sessionStorage.key(i);

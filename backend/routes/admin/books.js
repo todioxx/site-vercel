@@ -1,5 +1,5 @@
 import { verifyAsset } from '../../storage/verify.js';
-import { deletePhysical } from '../../storage/physical.js';
+import { deletePhysical, physicalExists } from '../../storage/physical.js';
 import { cleanupStagingForHash } from '../../storage/staging-cleanup.js';
 import { createPrivateKey, createSign, randomUUID } from 'node:crypto';
 import { currentUser } from '../../lib/auth.js';
@@ -247,35 +247,120 @@ export default async function handler(req, res) {
     if (req.method === 'DELETE') {
       const id = String(body.id || '').trim();
       if (!id) return json(res, 400, { message: 'ID do livro não informado.' });
-      const linked = await sql`SELECT a.* FROM books b JOIN storage_assets a ON a.id IN (b.pdf_asset_id,b.cover_asset_id) WHERE b.id=${id} FOR UPDATE OF a`;
-      const result = await sql`DELETE FROM books WHERE id=${id} RETURNING id`;
-      if (!result.length) return json(res, 404, { message: 'Livro não encontrado.' });
 
+      const books = await sql`SELECT * FROM books WHERE id=${id} FOR UPDATE`;
+      const book = books[0];
+      if (!book) return json(res, 404, { message: 'Livro não encontrado.' });
+
+      const linked = await sql`SELECT a.* FROM storage_assets a
+        WHERE a.id IN (${book.pdf_asset_id || null}, ${book.cover_asset_id || null})
+        ORDER BY a.id`;
       const cleanup = [];
+      const purge = [];
+      let failed = false;
+
       for (const asset of linked) {
-        const refs = await sql`SELECT count(*)::int AS count FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id}`;
+        const refs = await sql`SELECT count(*)::int AS count FROM books
+          WHERE id <> ${id} AND (
+            pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id}
+            OR (${book.download_url || null}::text IS NOT NULL AND download_url=${book.download_url || null})
+            OR (${book.cover_url || null}::text IS NOT NULL AND cover_url=${book.cover_url || null})
+          )`;
         if (Number(refs[0]?.count || 0) > 0) {
           cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'shared_preserved', remainingReferences: Number(refs[0].count) });
           continue;
         }
-        const claimed = await sql`UPDATE storage_assets SET deletion_started_at=now() WHERE id=${asset.id} AND status='verified' AND deletion_started_at IS NULL AND NOT EXISTS (SELECT 1 FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id}) RETURNING id`;
-        if (!claimed.length) {
-          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'queued_for_review' });
+
+        const busy = await sql`SELECT
+          EXISTS(SELECT 1 FROM storage_operations WHERE asset_id=${asset.id} AND state IN ('requested','running')) AS active_operation,
+          EXISTS(SELECT 1 FROM storage_upload_reservations WHERE sha256=${asset.sha256} AND expires_at>now()) AS active_reservation`;
+        if (busy[0]?.active_operation || busy[0]?.active_reservation) {
+          failed = true;
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'blocked', reason: busy[0]?.active_operation ? 'active_operation' : 'active_upload_reservation' });
           continue;
         }
+
+        const claimed = await sql`UPDATE storage_assets SET deletion_started_at=now()
+          WHERE id=${asset.id} AND status IN ('verified','missing')
+          AND (deletion_started_at IS NULL OR deletion_started_at < now()-interval '15 minutes')
+          RETURNING id`;
+        if (!claimed.length) {
+          failed = true;
+          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'blocked', reason: 'asset_not_claimable_or_deletion_in_progress' });
+          continue;
+        }
+
         try {
-          await deletePhysical(asset);
-          const stagingCleanup=await cleanupStagingForHash(sql,asset.sha256);
-          await sql`UPDATE storage_assets SET status='missing',deletion_started_at=NULL WHERE id=${asset.id}`;
-          await sql`UPDATE storage_replicas SET state='deleted' WHERE asset_id=${asset.id} AND provider=${asset.provider} AND bucket=${asset.bucket} AND object_key=${asset.object_key}`;
-          await sql`DELETE FROM storage_cleanup_queue WHERE asset_id=${asset.id}`;
-          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'physically_deleted', stagingDeleted: stagingCleanup.completed, stagingFailed: stagingCleanup.failed });
+          const replicas = await sql`SELECT * FROM storage_replicas WHERE asset_id=${asset.id} ORDER BY id`;
+          const locations = new Map();
+          for (const replica of replicas) {
+            locations.set([replica.provider, replica.bucket, replica.object_key].join('|'), replica);
+          }
+          locations.set([asset.provider, asset.bucket, asset.object_key].join('|'), {
+            provider: asset.provider, bucket: asset.bucket, object_key: asset.object_key, active: true
+          });
+
+          for (const location of locations.values()) {
+            const target = { ...asset, provider: location.provider, bucket: location.bucket, object_key: location.object_key };
+            if (await physicalExists(target)) await deletePhysical(target);
+            if (await physicalExists(target)) throw new Error('physical_delete_not_confirmed');
+            await sql`UPDATE storage_replicas SET state='deleted'
+              WHERE asset_id=${asset.id} AND provider=${location.provider}
+                AND bucket=${location.bucket} AND object_key=${location.object_key}`;
+          }
+
+          const stagingCleanup = await cleanupStagingForHash(sql, asset.sha256);
+          if (stagingCleanup.failed > 0) throw new Error('staging_cleanup_pending');
+          await sql`UPDATE storage_assets SET status='missing' WHERE id=${asset.id}`;
+          purge.push(asset);
+          cleanup.push({
+            assetId: asset.id, provider: asset.provider, state: 'physical_deletion_verified',
+            replicasChecked: locations.size, stagingDeleted: stagingCleanup.completed
+          });
         } catch (error) {
           await sql`UPDATE storage_assets SET deletion_started_at=NULL WHERE id=${asset.id}`;
-          cleanup.push({ assetId: asset.id, provider: asset.provider, state: 'cleanup_pending', message: error.message });
+          failed = true;
+          cleanup.push({
+            assetId: asset.id, provider: asset.provider, state: 'cleanup_pending',
+            message: String(error?.message || error).replace(/[\r\n\t]+/g, ' ').slice(0, 240)
+          });
         }
       }
-      return json(res, 200, { ok: true, deletedBookId: id, cleanup });
+
+      if (failed) {
+        return json(res, 409, {
+          ok: false, bookPreserved: true, deletedBookId: null, cleanup,
+          message: 'Exclusão incompleta. O cadastro do livro foi preservado; corrija as pendências e tente novamente.'
+        });
+      }
+
+      try {
+        await sql.transaction(tx => {
+          const statements = [tx`DELETE FROM books WHERE id=${id} RETURNING id`];
+          for (const asset of purge) {
+            statements.push(
+              tx`DELETE FROM storage_replica_cleanup_operations WHERE asset_id=${asset.id} OR replica_id IN (SELECT id FROM storage_replicas WHERE asset_id=${asset.id})`,
+              tx`DELETE FROM storage_write_candidates WHERE object_key=${asset.object_key} OR operation_id IN (SELECT id FROM storage_operations WHERE asset_id=${asset.id})`,
+              tx`DELETE FROM storage_operations WHERE asset_id=${asset.id}`,
+              tx`DELETE FROM storage_cleanup_queue WHERE asset_id=${asset.id}`,
+              tx`DELETE FROM storage_replicas WHERE asset_id=${asset.id}`,
+              tx`DELETE FROM storage_staging_objects WHERE sha256=${asset.sha256} AND cleanup_finished_at IS NOT NULL`,
+              tx`DELETE FROM storage_upload_reservations WHERE sha256=${asset.sha256} AND NOT EXISTS(SELECT 1 FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=${asset.sha256} AND o.state IN ('requested','running'))`,
+              tx`DELETE FROM storage_assets WHERE id=${asset.id} AND NOT EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id})`
+            );
+          }
+          return statements;
+        });
+      } catch (error) {
+        for (const asset of purge) {
+          await sql`UPDATE storage_assets SET deletion_started_at=NULL WHERE id=${asset.id} AND status='missing'`;
+        }
+        throw error;
+      }
+      return json(res, 200, {
+        ok: true, deletedBookId: id, cleanup,
+        message: 'Livro excluído. Todas as cópias físicas não compartilhadas foram verificadas como ausentes.'
+      });
     }
 
     const b = fields(body);
