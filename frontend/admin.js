@@ -122,8 +122,7 @@ async function uploadCoverDirect(file,title,id){
   const sha256=await digestHex('SHA-256',bytes);
   const slug=coverTitleSlug(title);
   const key=slug+'-'+sha256+'.'+extension;
-  const cached=uploadedCoverCache.get(key);
-  if(cached?.state==='uploaded')return cached;
+  uploadedCoverCache.delete(key);
   say('Preparando autorização segura para o GitHub…');
   const authorization=await api('/api/admin/github-upload-token',{method:'POST',body:await githubUploadBody(file,'cover',id)});
   if(!authorization?.token||authorization.repository!=='todioxx/assets-site')throw new Error('A autorização temporária não corresponde ao repositório de capas esperado.');
