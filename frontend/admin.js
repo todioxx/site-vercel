@@ -38,11 +38,11 @@ function reservationToken(hash){
   return reservationTokens.get(hash);
 }
 async function githubUploadBody(file,kind,id){const sha256=await digestHex('SHA-256',await file.arrayBuffer());return {assetType:kind,sha256,bookId:id||'',reservationToken:reservationToken(sha256)};}
-const MAX_PDF_BYTES=120*1024*1024;
+const MAX_GITHUB_PDF_BYTES=50*1024*1024,MAX_PRIVATE_PDF_BYTES=120*1024*1024;
 const validationStatus=document.createElement('p');
 validationStatus.setAttribute('role','status');
 pdfPageStatus.after(validationStatus);
-function checkPdfSize(file){if(file.size>MAX_PDF_BYTES)throw new Error('PDF acima do limite preventivo de 120 MiB. Comprima o arquivo antes de enviar.');}
+function checkPdfSize(file,destination=storage.value){const limit=destination==='github'?MAX_GITHUB_PDF_BYTES:MAX_PRIVATE_PDF_BYTES;const label=destination==='github'?'50 MB':'120 MiB';if(file.size>limit)throw new Error('PDF acima do limite preventivo de '+label+'. Comprima o arquivo antes de enviar.');}
 async function blobHash(bytes){const prefix=new TextEncoder().encode('blob '+bytes.length+'\\0'.replace('\\0','\0'));const joined=new Uint8Array(prefix.length+bytes.length);joined.set(prefix);joined.set(bytes,prefix.length);return digestHex('SHA-1',joined);}
 async function findAsset(file,kind,books,id){
   const repo=kind==='pdf'?'todioxx/livros':'todioxx/assets-site';
@@ -171,7 +171,7 @@ async function uploadCoverDirect(file,title,id){
 
 async function countPdfPages(file){
   if(!file)return null;
-  checkPdfSize(file);
+  checkPdfSize(file,storage.value);
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
   const signature=new Uint8Array(await file.slice(0,5).arrayBuffer());
   if(String.fromCharCode(...signature)!=='%PDF-')throw new Error('O arquivo selecionado não parece ser um PDF válido.');
@@ -478,7 +478,7 @@ form.onsubmit=async e=>{
     if(!String(data.title||'').trim()||!String(data.author||'').trim())throw new Error('Informe título e autor.');
     if(!coverFile&&!String(data.coverUrl||'').trim())throw new Error('Informe uma capa.');
     if(!pdfFile&&!String(data.downloadUrl||'').trim())throw new Error('Informe um PDF.');
-    if(pdfFile){checkPdfSize(pdfFile);data.pages=String(await countPdfPages(pdfFile));pagesInput.value=data.pages;}
+    if(pdfFile){checkPdfSize(pdfFile,destination);data.pages=String(await countPdfPages(pdfFile));pagesInput.value=data.pages;}
     const dimensions=coverFile?await validateImage(coverFile):'';
     const {books}=await api('/api/admin/books');
     if(!Array.isArray(books))throw new Error('Não foi possível verificar o catálogo.');
