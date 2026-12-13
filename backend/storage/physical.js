@@ -40,3 +40,14 @@ export async function deletePhysical(a){
  else if(a.provider==='backblaze'){await deleteAllBackblazeVersions(a.object_key);}
  else{const p=getProvider(a.provider);const r=await fetch(p.sign('DELETE',a.object_key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok||await p.stat(a.object_key))throw Error('S3 deletion not confirmed');}
 }
+
+export async function listGitHubObjects(bucket){
+ if(!Object.hasOwn(repos,bucket))throw Error('Unknown GitHub repository');
+ const g=await github({bucket,object_key:bucket==='todioxx/livros'?'PDFs/index.pdf':'book-covers/index.jpg'});
+ const url=g.url.replace(/\/contents\/.*$/,'/git/trees/main?recursive=1');
+ const response=await fetch(url,{headers:{...g.headers,Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(30000)});
+ if(!response.ok)throw Error('GitHub tree listing failed: '+response.status);
+ const tree=await response.json();
+ if(!Array.isArray(tree.tree))throw Error('GitHub returned an invalid tree listing');
+ return {objects:tree.tree.filter(x=>x.type==='blob').map(x=>({key:x.path,size:x.size??null,sha:x.sha??null,lastModified:null,etag:null})),truncated:!!tree.truncated,bucket};
+}
