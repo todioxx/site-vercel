@@ -70,12 +70,13 @@ export async function copyPhysical(a,destination,sql,operationId){
  const meter=new Transform({transform(chunk,encoding,callback){transferred+=chunk.length;if(transferred>expected||transferred>max){callback(Error('SOURCE_SIZE: origem excedeu o tamanho esperado.'));return;}digest.update(chunk);callback(null,chunk);}});
  const input=Readable.fromWeb(source.body);input.on('error',error=>meter.destroy(error));input.pipe(meter);
  let response;
- try{response=await fetch(provider.sign('PUT',target.object_key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','Content-Length':String(expected),'If-None-Match':'*'},body:meter,duplex:'half',redirect:'error',signal:AbortSignal.timeout(240000)});}catch(e){throw Error('DESTINATION_WRITE: '+safeStorageError(e));}
- if(!response.ok)throw Error('DESTINATION_WRITE: Coritan respondeu HTTP '+response.status);
+ const cleanupPartial=async()=>{try{if(await provider.stat(target.object_key)){const removed=await fetch(provider.sign('DELETE',target.object_key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(15000)});if(!removed.ok)console.error('Migration partial cleanup failed',{operationId,provider:destination,status:removed.status});}}catch(e){console.error('Migration partial cleanup requires review',{operationId,provider:destination,reason:safeStorageError(e)});}};
+ try{response=await fetch(provider.sign('PUT',target.object_key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','Content-Length':String(expected),'If-None-Match':'*'},body:meter,duplex:'half',redirect:'error',signal:AbortSignal.timeout(240000)});}catch(e){await cleanupPartial();throw Error('DESTINATION_WRITE: '+safeStorageError(e));}
+ if(!response.ok){if(response.status!==412)await cleanupPartial();throw Error('DESTINATION_WRITE: Coritan respondeu HTTP '+response.status);}
  const actualHash=digest.digest('hex');
- if(transferred!==expected)throw Error('SOURCE_SIZE: tamanho recebido '+transferred+' difere do cadastrado '+expected+'.');
- if(actualHash!==a.sha256)throw Error('SOURCE_HASH: SHA-256 da origem diverge do Neon.');
- try{await readPhysical(target);}catch(e){throw Error('DESTINATION_VERIFY: '+safeStorageError(e));}
+ if(transferred!==expected){await cleanupPartial();throw Error('SOURCE_SIZE: tamanho recebido '+transferred+' difere do cadastrado '+expected+'.');}
+ if(actualHash!==a.sha256){await cleanupPartial();throw Error('SOURCE_HASH: SHA-256 da origem diverge do Neon.');}
+ try{await readPhysical(target);}catch(e){await cleanupPartial();throw Error('DESTINATION_VERIFY: '+safeStorageError(e));}
  try{await sql\`UPDATE storage_write_candidates SET verified_at=now() WHERE provider=\${destination} AND object_key=\${target.object_key} AND operation_id=\${operationId}\`;}catch(e){throw Error('JOURNAL_VERIFY: '+safeStorageError(e));}
  return target;
 }
