@@ -110,6 +110,11 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
 body:has([data-inventory="files"].active) #file-kind,body:has([data-inventory="files"].active) #file-sort{display:block}
 #book-detail{scroll-margin-top:20px}
 @media(max-width:700px){#assets td:first-child{min-width:190px}#assets td:nth-child(2){min-width:180px}.filters{grid-template-columns:1fr 1fr}}
+
+.replica-deleted-control{display:none;align-items:center;gap:8px;padding:8px 12px;border:1px solid var(--st-line);border-radius:11px;color:var(--st-muted);font-size:12px}
+body:has([data-inventory="replicas"].active) #deleted-replicas-control{display:flex}
+.replica-deleted-control input{accent-color:#a78bfa}
+.replica-history{display:block;color:var(--st-muted);font-size:11px;margin-top:5px}
 </style>
 </head>
 <body>
@@ -159,6 +164,7 @@ body:has([data-inventory="files"].active) #file-kind,body:has([data-inventory="f
         <select id="state" aria-label="Estado"><option value="">Todos os estados</option><option value="verified">Verificados</option><option value="unverified">Não verificados</option><option value="unlinked">Sem vínculo</option><option value="queued">Fila de exclusão</option><option value="deleting">Exclusão iniciada</option><option value="retired">Aposentadas</option></select>
         <select id="file-kind" aria-label="Tipo de arquivo"><option value="">PDFs e capas</option><option value="pdf">Somente PDFs</option><option value="cover">Somente capas</option></select>
         <select id="file-sort" aria-label="Ordenação"><option value="size-desc">Maiores primeiro</option><option value="size-asc">Menores primeiro</option><option value="name-asc">Nome A–Z</option><option value="name-desc">Nome Z–A</option></select>
+        <label id="deleted-replicas-control" class="replica-deleted-control" hidden><input type="checkbox" id="show-deleted-replicas"> Mostrar excluídas</label>
       </div>
       <p id="count"></p>
       <div class="table-wrap"><table><thead id="inventory-head"></thead><tbody id="assets"></tbody></table></div>
