@@ -86,6 +86,30 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
 @keyframes st-in{from{opacity:.5;transform:translateY(4px)}to{opacity:1;transform:none}}
 @media(max-width:700px){.st-tabs{margin-inline:-2px}.st-tab{padding:10px 12px!important}.st-tab span{font-size:12px}#cleanup-queue,#operations-list,#integrity-actions{grid-template-columns:1fr}}
 
+
+/* Inventário editorial refinado */
+#inventory-head th{position:sticky;top:0;z-index:1}
+#assets tr{transition:background .15s}
+#assets td{padding:14px 13px}
+#assets td:first-child{min-width:230px}
+#assets td:nth-child(2){min-width:210px;max-width:420px;white-space:normal;overflow-wrap:anywhere}
+#assets td:nth-child(3){min-width:115px}
+#assets td:nth-child(4){min-width:120px}
+#assets td:nth-child(5){min-width:80px}
+#assets td:nth-child(6){min-width:130px}
+#assets code{max-width:420px}
+.inventory-book{display:flex;align-items:center;gap:12px;min-width:190px}
+.inventory-book img{width:42px;height:60px;object-fit:cover;border-radius:6px;background:#ffffff10;flex:none}
+.inventory-book .book-meta{min-width:0}
+.inventory-book .book-meta strong{white-space:normal;overflow-wrap:anywhere}
+.inventory-secondary{display:block;color:var(--st-muted);font-size:11px;font-weight:400;margin-top:4px}
+.inventory-path{display:block;color:#b9c4d8;font-size:12px;line-height:1.5;overflow-wrap:anywhere;font-weight:500}
+.inventory-size{font-variant-numeric:tabular-nums;font-weight:700;white-space:nowrap}
+.inventory-size-head{border:0!important;background:transparent!important;padding:4px 7px!important;color:#c4b5fd!important}
+#file-kind,#file-sort{display:none}
+body:has([data-inventory="files"].active) #file-kind,body:has([data-inventory="files"].active) #file-sort{display:block}
+#book-detail{scroll-margin-top:20px}
+@media(max-width:700px){#assets td:first-child{min-width:190px}#assets td:nth-child(2){min-width:180px}.filters{grid-template-columns:1fr 1fr}}
 </style>
 </head>
 <body>
@@ -133,6 +157,8 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
         <input id="search" placeholder="⌕  Buscar livro, caminho ou SHA-256" aria-label="Buscar no inventário">
         <select id="provider" aria-label="Provedor"><option value="">Todos os provedores</option><option value="github">GitHub</option><option value="backblaze">Backblaze B2</option><option value="coritan">Coritan</option></select>
         <select id="state" aria-label="Estado"><option value="">Todos os estados</option><option value="verified">Verificados</option><option value="unverified">Não verificados</option><option value="unlinked">Sem vínculo</option><option value="queued">Fila de exclusão</option><option value="deleting">Exclusão iniciada</option><option value="retired">Aposentadas</option></select>
+        <select id="file-kind" aria-label="Tipo de arquivo"><option value="">PDFs e capas</option><option value="pdf">Somente PDFs</option><option value="cover">Somente capas</option></select>
+        <select id="file-sort" aria-label="Ordenação"><option value="size-desc">Maiores primeiro</option><option value="size-asc">Menores primeiro</option><option value="name-asc">Nome A–Z</option><option value="name-desc">Nome Z–A</option></select>
       </div>
       <p id="count"></p>
       <div class="table-wrap"><table><thead id="inventory-head"></thead><tbody id="assets"></tbody></table></div>
