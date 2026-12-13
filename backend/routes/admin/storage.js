@@ -267,7 +267,7 @@ export default async function handler(req,res){
         const id=String(body.operationId||'');
         if(!/^\d{1,18}$/.test(id)||body.confirm!==true)return json(res,400,{message:'Confirmação inválida.'});
         let localMigrationEnabled=false;
-        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true'&&process.env.VERCEL_ENV==='development'&&process.env.STORAGE_MIGRATION_EXECUTOR_ENABLED==='true'){
+        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true'&&process.env.STORAGE_MIGRATION_EXECUTOR_ENABLED==='true'&&process.env.NODE_ENV==='development'&&process.env.VERCEL_ENV!=='production'&&process.env.VERCEL_ENV!=='preview'){
           const pending=await sql`SELECT action FROM storage_operations WHERE id=${id}::bigint AND state='requested'`;
           localMigrationEnabled=pending[0]?.action==='migrate';
         }
