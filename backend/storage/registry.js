@@ -1,4 +1,4 @@
-import { signS3, validKey } from './providers/s3.js';
+import { signS3, validKey, listS3Objects } from './providers/s3.js';
 
 const definitions = Object.freeze({
   backblaze: () => ({
@@ -18,7 +18,7 @@ export function getProvider(name) {
   if (!Object.hasOwn(definitions, name)) throw new Error('Unknown storage provider');
   const config = definitions[name]();
   return Object.freeze({
-    name,
+    name,\n    listObjects: async (token,limit) => { if(name!=='coritan')throw Error('Physical listing is currently enabled for Coritan only'); return listS3Objects(config,token,limit); },
     sign: (method,key,seconds,now,attachmentName,createOnly) => signS3(config,method,key,seconds,now,attachmentName,createOnly),
     async stat(key) {
       const response = await fetch(signS3(config,'HEAD',key),{method:'HEAD',redirect:'error',signal:AbortSignal.timeout(10000)});
