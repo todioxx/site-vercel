@@ -37,7 +37,7 @@ export async function preparePdf(provider, sha256, token, finalize=false,sql=nul
     if(await storage.stat(key))throw Error('Unexpected B2 key collision');
     await sql`INSERT INTO storage_write_candidates(provider,object_key,sha256,reservation_token) VALUES(${provider},${key},${sha256},${token})`;
   }
-  const r=await fetch(storage.sign('PUT',key,300,new Date(),null,provider!=='backblaze'),{method:'PUT',headers:{'Content-Type':'application/pdf',...(provider==='backblaze'?{}:{'If-None-Match':'*'})},body:bytes,redirect:'error',signal:AbortSignal.timeout(20000)});
+  const r=await fetch(storage.sign('PUT',key,300,new Date(),null,provider!=='backblaze'),{method:'PUT',headers:{'Content-Type':'application/pdf',...(provider==='backblaze'?{}:{'If-None-Match':'*'})},body:bytes,redirect:'error',signal:AbortSignal.timeout(120000)});
   if(!r.ok&&(provider==='backblaze'||r.status!==412))throw Error('Conditional promotion failed');
   await verified(key);
   if(provider==='backblaze')await sql`UPDATE storage_write_candidates SET verified_at=now() WHERE provider=${provider} AND object_key=${key}`;
