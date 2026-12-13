@@ -151,14 +151,8 @@ function filter(){
     const header=el('tr',null,head);
     for(const title of ['Livro / arquivo / SHA-256','Provedor'])el('th',title,header);
     const sizeHead=el('th',null,header);
-    const sizeButton=el('button','Tamanho '+(fileSizeSort==='desc'?'↓':'↑'),sizeHead);sizeButton.type='button';sizeButton.title='Ordenar todos os arquivos por tamanho; primeiro clique mostra os maiores';
-    sizeButton.onclick=()=>{fileSizeSort=fileSizeSort==='desc'?'asc':'desc';filter();};
+    const sizeButton=el('button','Tamanho ↕',sizeHead);sizeButton.type='button';sizeButton.title='Ordenar pelo controle de ordenação acima';sizeButton.onclick=()=>{$('file-sort').value=$('file-sort').value==='size-desc'?'size-asc':'size-desc';filter();};
     for(const title of ['Integridade','Vínculos','Limpeza'])el('th',title,header);
-    assets.sort((a,b)=>{
-      const av=a.size_bytes==null?-1:Number(a.size_bytes),bv=b.size_bytes==null?-1:Number(b.size_bytes);
-      if(av<0&&bv>=0)return 1;if(bv<0&&av>=0)return -1;
-      return fileSizeSort==='desc'?bv-av:av-bv;
-    });
     for(const a of assets){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('span',a.object_key,cell).className='inventory-path';el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);const sizeCell=el('td',null,tr);el('span',fmt(a.size_bytes),sizeCell).className='inventory-size';const status=el('td',null,tr);const pill=el('span',labels[a.status]||a.status,status);pill.className='status-pill status-'+a.status;el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);if(a.status==='verified'&&!a.deletion_started_at&&a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Migrar',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}}
   }else{
     const reps=(data.allReplicas||[]).filter(r=>(!p||r.provider===p)&&(!s||r.state===s)&&(!q||[r.book_titles,r.object_key,r.sha256].some(v=>String(v||'').toLowerCase().includes(q))));
