@@ -19,7 +19,11 @@ export async function verifyAsset(url,kind){
   }
   const max=kind==='pdf'?(ref?120*1024*1024:50*1000*1000):2.5*1024*1024;
   const response=await fetch(source,{redirect:'error',cache:'no-store',signal:AbortSignal.timeout(120000)});
-  if(!response.ok||!response.body)throw new Error('Arquivo indisponível para verificação.');
+  if(!response.ok||!response.body){
+    const detail=(await response.text().catch(()=>'' )).slice(0,1200).replace(/[\\r\\n]+/g,' ');
+    console.error('[asset-verification] Provider read rejected:',{provider,status:response.status,detail});
+    throw new Error('Arquivo indisponível para verificação.');
+  }
   const hash=createHash('sha256');let size=0;let prefix=Buffer.alloc(0);
   const reader=response.body.getReader();
   try{
