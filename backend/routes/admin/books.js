@@ -334,22 +334,29 @@ export default async function handler(req, res) {
         });
       }
 
-      await sql.transaction(tx => {
-        const statements = [tx`DELETE FROM books WHERE id=${id} RETURNING id`];
+      try {
+        await sql.transaction(tx => {
+          const statements = [tx`DELETE FROM books WHERE id=${id} RETURNING id`];
+          for (const asset of purge) {
+            statements.push(
+              tx`DELETE FROM storage_replica_cleanup_operations WHERE asset_id=${asset.id} OR replica_id IN (SELECT id FROM storage_replicas WHERE asset_id=${asset.id})`,
+              tx`DELETE FROM storage_write_candidates WHERE object_key=${asset.object_key} OR operation_id IN (SELECT id FROM storage_operations WHERE asset_id=${asset.id})`,
+              tx`DELETE FROM storage_operations WHERE asset_id=${asset.id}`,
+              tx`DELETE FROM storage_cleanup_queue WHERE asset_id=${asset.id}`,
+              tx`DELETE FROM storage_replicas WHERE asset_id=${asset.id}`,
+              tx`DELETE FROM storage_staging_objects WHERE sha256=${asset.sha256} AND cleanup_finished_at IS NOT NULL`,
+              tx`DELETE FROM storage_upload_reservations WHERE sha256=${asset.sha256} AND NOT EXISTS(SELECT 1 FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=${asset.sha256} AND o.state IN ('requested','running'))`,
+              tx`DELETE FROM storage_assets WHERE id=${asset.id} AND NOT EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id})`
+            );
+          }
+          return statements;
+        });
+      } catch (error) {
         for (const asset of purge) {
-          statements.push(
-            tx`DELETE FROM storage_replica_cleanup_operations WHERE asset_id=${asset.id} OR replica_id IN (SELECT id FROM storage_replicas WHERE asset_id=${asset.id})`,
-            tx`DELETE FROM storage_write_candidates WHERE object_key=${asset.object_key} OR operation_id IN (SELECT id FROM storage_operations WHERE asset_id=${asset.id})`,
-            tx`DELETE FROM storage_operations WHERE asset_id=${asset.id}`,
-            tx`DELETE FROM storage_cleanup_queue WHERE asset_id=${asset.id}`,
-            tx`DELETE FROM storage_replicas WHERE asset_id=${asset.id}`,
-            tx`DELETE FROM storage_staging_objects WHERE sha256=${asset.sha256} AND cleanup_finished_at IS NOT NULL`,
-            tx`DELETE FROM storage_upload_reservations WHERE sha256=${asset.sha256} AND NOT EXISTS(SELECT 1 FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id WHERE a.sha256=${asset.sha256} AND o.state IN ('requested','running'))`,
-            tx`DELETE FROM storage_assets WHERE id=${asset.id} AND NOT EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=${asset.id} OR cover_asset_id=${asset.id})`
-          );
+          await sql`UPDATE storage_assets SET deletion_started_at=NULL WHERE id=${asset.id} AND status='missing'`;
         }
-        return statements;
-      });
+        throw error;
+      }
       return json(res, 200, {
         ok: true, deletedBookId: id, cleanup,
         message: 'Livro excluído. Todas as cópias físicas não compartilhadas foram verificadas como ausentes.'
