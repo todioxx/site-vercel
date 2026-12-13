@@ -7,13 +7,13 @@ export function pdfReference(value) {
     if (url.origin !== 'https://site-vercel-vert.vercel.app' || url.username || url.password || url.hash || url.pathname !== '/api/pdf-file') return null;
     const key = url.searchParams.get('key');
     const provider = url.searchParams.get('provider') ?? 'backblaze';
-    if (provider==='coritan'&&key?.includes('-') || !validKey(key || '') || !['backblaze','coritan'].includes(provider)) return null;
-    const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key=PDFs%2F'+key.slice(5)+(provider==='coritan'?'&provider=coritan':'');
+    if (!validKey(key || '') || !['backblaze','coritan'].includes(provider)) return null;
+    const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(key)+(provider==='coritan'?'&provider=coritan':'');
     if(value!==canonical)return null;
     return { provider, key };
   } catch { return null; }
 }
-export async function preparePdf(provider, sha256, token, finalize=false,sql=null) {
+export async function preparePdf(provider, sha256, token, finalize=false,sql=null,title='livro') {
   let key = 'PDFs/' + String(sha256 || '') + '.pdf';
   if (!validKey(key)) throw new Error('Invalid PDF hash');
   const storage = getProvider(provider);
@@ -28,9 +28,10 @@ export async function preparePdf(provider, sha256, token, finalize=false,sql=nul
     if(bytes.subarray(0,5).toString()!=='%PDF-'||createHash('sha256').update(bytes).digest('hex')!==sha256)throw Error('PDF integrity mismatch');
     return bytes;
   }
-  if(await storage.stat(key)){await verified(key);return {provider,key,exists:true,uploadUrl:null};}
   if(!finalize)return {provider,key,exists:false,uploadUrl:storage.sign('PUT',staging,1800)};
   const bytes=await verified(staging);
+  const slug=String(title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'')||'livro';
+  key='PDFs/'+slug+'--'+sha256+'--'+randomUUID().replaceAll('-','')+'.pdf';
   if(provider==='backblaze'){
     key='PDFs/'+sha256+'-'+randomUUID().replaceAll('-','')+'.pdf';
     if(!sql)throw Error('Missing write journal');
