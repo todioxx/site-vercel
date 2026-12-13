@@ -15,7 +15,7 @@ function render(){
   card($('integrity-summary'),'Ativos cadastrados',data.totals.files);card($('integrity-summary'),'Hashes registrados',data.totals.hashed);card($('integrity-summary'),'Réplicas aposentadas',(data.allReplicas||[]).filter(r=>r.state==='retired').length);card($('integrity-summary'),'Operações em revisão',(data.recovery||[]).length);
   for(const [id,name] of Object.entries(names)){
     const p=data.providers.find(x=>x.provider===id)||{files:0,bytes:0,verified:0,unknown_size:0,unlinked:0};
-    const c=card($('providers'),name,fmt(p.bytes),p.files+' arquivos · '+p.verified+' verificados · '+p.unlinked+' sem vínculo');
+    const c=card($('providers'),name,fmt(p.bytes),p.files+' registros · '+p.verified+' verificados · '+(p.missing||0)+' ausentes · '+p.unlinked+' sem vínculo');
     if(p.unknown_size)el('p',p.unknown_size+' tamanhos desconhecidos',c);
     if(id!=='github'){const bar=el('progress',null,c);bar.max=9e9;bar.value=Math.min(Number(p.bytes),bar.max);bar.setAttribute('aria-label','Consumo catalogado em relação à referência de 9 GB');el('small','Referência preventiva: 9 GB',c);}
   }
