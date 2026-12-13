@@ -123,14 +123,15 @@ function showBookDetails(book){
   const root=$('book-detail-content');root.replaceChildren();
   const grid=el('div',null,root);grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px';
   const pdf=el('article',null,grid);pdf.className='storage-card';
-  el('small','CÓPIA ATIVA DO PDF',pdf);el('strong',book.pdf_provider?names[book.pdf_provider]||book.pdf_provider:'Não indexada',pdf);
-  el('div','Bucket: '+(book.pdf_bucket||'—'),pdf);el('div','Caminho: '+(book.pdf_key||'—'),pdf);
-  el('code',book.pdf_sha256||'SHA-256 não cadastrado',pdf);
+  el('small','CÓPIA ATIVA DO PDF',pdf);
+  el('span','PROVEDOR',pdf).className='inventory-secondary';el('strong',book.pdf_provider?names[book.pdf_provider]||book.pdf_provider:'Não indexada',pdf);
+  el('span','BUCKET',pdf).className='inventory-secondary';el('code',book.pdf_bucket||'—',pdf);
+  el('span','CAMINHO FÍSICO',pdf).className='inventory-secondary';el('code',book.pdf_key||'PDF não indexado',pdf);
+  el('span','SHA-256',pdf).className='inventory-secondary';el('code',book.pdf_sha256||'SHA-256 não cadastrado',pdf);
   const cover=el('article',null,grid);cover.className='storage-card';
-  el('small','CAPA INDEXADA',cover);el('strong',book.cover_provider?names[book.cover_provider]||book.cover_provider:'Não indexada',cover);
+  el('small','CAPA INDEXADA',cover);el('span','PROVEDOR',cover).className='inventory-secondary';el('strong',book.cover_provider?names[book.cover_provider]||book.cover_provider:'Não indexada',cover);
   if(book.cover_url){const img=el('img',null,cover);img.src=book.cover_url;img.alt='Capa de '+(book.title||'livro');img.loading='lazy';img.style.cssText='width:100%;max-width:150px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;margin:10px 0'}
-  el('div','Bucket: '+(book.cover_bucket||'—'),cover);el('div','Caminho: '+(book.cover_key||'—'),cover);
-  el('code',book.cover_sha256||'SHA-256 não cadastrado',cover);
+  el('span','BUCKET',cover).className='inventory-secondary';el('code',book.cover_bucket||'—',cover);el('span','CAMINHO FÍSICO',cover).className='inventory-secondary';el('code',book.cover_key||'Capa não indexada',cover);el('span','SHA-256',cover).className='inventory-secondary';el('code',book.cover_sha256||'SHA-256 não cadastrado',cover);
   el('p','ID do livro: '+book.id,root);
   $('book-detail').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
