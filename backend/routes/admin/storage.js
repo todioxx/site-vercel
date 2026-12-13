@@ -1,4 +1,4 @@
-import { readPhysical, deletePhysical, listGitHubObjects, deleteUnlinkedPhysical } from '../../storage/physical.js';
+import { readPhysical, deletePhysical, listGitHubObjects, deleteUnlinkedPhysical, hashPhysicalObject } from '../../storage/physical.js';
 import { recoverMigration } from '../../storage/recovery.js';
 import { executeOperation } from '../../storage/executor.js';
 import { cleanupStaging } from '../../storage/staging-cleanup.js';
@@ -29,6 +29,24 @@ export default async function handler(req,res){
     }
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='physical-hash'){
+        if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
+        const provider=String(body.provider||''),key=String(body.key||'');
+        if(!['coritan','github'].includes(provider)||!key)return json(res,400,{message:'Provedor ou caminho inválido.'});
+        let exists=false;
+        if(provider==='coritan'){
+          const p=(await import('../../storage/registry.js')).getProvider('coritan');
+          exists=!!(await p.stat(key));
+        }else{
+          const bucket=key.startsWith('assets-site/')?'todioxx/assets-site':'todioxx/livros';
+          const path=key.startsWith('assets-site/')?key.slice('assets-site/'.length):key;
+          const result=await listGitHubObjects(bucket);
+          exists=result.objects.some(o=>o.key===path);
+        }
+        if(!exists)return json(res,404,{message:'Objeto não encontrado fisicamente. Atualize o radar.'});
+        const result=await hashPhysicalObject(provider,key);
+        return json(res,200,{...result,message:'SHA-256 calculado lendo o conteúdo físico; nenhum arquivo foi alterado.'});
+      }
       if(body.action==='physical-delete-unlinked'){
         if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
         const provider=String(body.provider||''),key=String(body.key||''),expected=String(body.expectedKey||'');
