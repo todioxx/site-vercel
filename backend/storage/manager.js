@@ -33,7 +33,6 @@ export async function preparePdf(provider, sha256, token, finalize=false,sql=nul
   const slug=String(title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'')||'livro';
   key='PDFs/'+slug+'--'+sha256+'--'+randomUUID().replaceAll('-','')+'.pdf';
   if(provider==='backblaze'){
-    key='PDFs/'+sha256+'-'+randomUUID().replaceAll('-','')+'.pdf';
     if(!sql)throw Error('Missing write journal');
     if(await storage.stat(key))throw Error('Unexpected B2 key collision');
     await sql`INSERT INTO storage_write_candidates(provider,object_key,sha256,reservation_token) VALUES(${provider},${key},${sha256},${token})`;
