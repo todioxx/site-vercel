@@ -106,6 +106,7 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
     <button type="button" class="st-tab active" data-tab="overview">◈ <span>Visão geral</span></button>
     <button type="button" class="st-tab" data-tab="providers">☁ <span>Provedores</span></button>
     <button type="button" class="st-tab" data-tab="inventory">▤ <span>Inventário</span></button>
+    <button type="button" class="st-tab" data-tab="radar">⌕ <span>Radar físico</span></button>
     <button type="button" class="st-tab" data-tab="integrity">◇ <span>Integridade</span></button>
     <button type="button" class="st-tab" data-tab="cleanup">⌫ <span>Limpeza</span></button>
     <button type="button" class="st-tab" data-tab="operations">↗ <span>Operações</span></button>
@@ -137,6 +138,13 @@ body{background:var(--st-bg);color:var(--st-text);font-family:"DM Sans",Manrope,
       <div class="table-wrap"><table><thead id="inventory-head"></thead><tbody id="assets"></tbody></table></div>
       <section id="book-detail" class="storage-panel" hidden aria-live="polite"><div class="st-section-title"><div><h2 id="book-detail-title">Detalhes do livro</h2><p>Localização da cópia ativa e da capa indexada.</p></div><button id="book-detail-close" type="button">Fechar</button></div><div id="book-detail-content"></div></section>
     </section>
+  </section>
+  <section class="st-tab-panel" data-panel="radar">
+    <div class="st-section-title"><div><h2>Radar físico — Coritan</h2><p>Comparação direta do bucket com o inventário do Neon. Somente leitura nesta versão.</p></div><button id="radar-refresh" type="button">↻ Consultar Coritan</button></div>
+    <div id="radar-summary" class="storage-grid"></div>
+    <p id="radar-status" role="status">Aguardando consulta física.</p>
+    <div class="table-wrap"><table><thead><tr><th>Objeto físico</th><th>Tamanho</th><th>Última modificação</th><th>Classificação</th><th>Endereço no Neon</th></tr></thead><tbody id="radar-objects"></tbody></table></div>
+    <p class="st-provider-note">A listagem física é obtida diretamente do Coritan. A classificação cruza o caminho exato com os ativos cadastrados. Nenhum arquivo é alterado ou excluído.</p>
   </section>
   <section class="st-tab-panel" data-panel="integrity">
     <div class="st-section-title"><div><h2>Central de integridade</h2><p>Estado cadastral, vínculos e auditorias físicas.</p></div></div>
