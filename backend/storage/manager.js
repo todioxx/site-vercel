@@ -44,10 +44,13 @@ export async function preparePdf(provider, sha256, token, finalize=false,sql=nul
     const hybridPattern=new RegExp('^PDFs/[a-z0-9]+(?:-[a-z0-9]+)*--'+sha256+'--[a-f0-9]{32}\\.pdf$');
     for(const candidate of candidates){
       if(!hybridPattern.test(candidate.object_key))continue;
-      const exists=await storage.stat(candidate.object_key);
-      if(!exists)continue;
-      await verified(candidate.object_key);
-      return {provider,key:candidate.object_key,exists:true,uploadUrl:null,reused:true};
+      try{
+        await verified(candidate.object_key);
+        return {provider,key:candidate.object_key,exists:true,uploadUrl:null,reused:true};
+      }catch(error){
+        if(String(error.message||error).includes('PDF unavailable: 404'))continue;
+        throw error;
+      }
     }
   }
   const bytes=await verified(staging);
