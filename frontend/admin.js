@@ -38,7 +38,7 @@ function reservationToken(hash){
   return reservationTokens.get(hash);
 }
 async function githubUploadBody(file,kind,id){const sha256=await digestHex('SHA-256',await file.arrayBuffer());return {assetType:kind,sha256,bookId:id||'',reservationToken:reservationToken(sha256)};}
-const MAX_GITHUB_PDF_BYTES=50*1024*1024,MAX_PRIVATE_PDF_BYTES=120*1024*1024;
+const MAX_GITHUB_PDF_BYTES=50*1000*1000,MAX_PRIVATE_PDF_BYTES=120*1024*1024;
 const validationStatus=document.createElement('p');
 validationStatus.setAttribute('role','status');
 pdfPageStatus.after(validationStatus);
