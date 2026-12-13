@@ -161,5 +161,39 @@ async function requestOperation(a,action,destination){
   if(!window.confirm(message))return;
   try{const result=await api('/api/admin/storage',{method:'POST',body:{assetId:a.id,action,destination,confirmHash:a.sha256}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}
 }
+
+async function loadRadar(){
+ const button=$('radar-refresh'),body=$('radar-objects'),summary=$('radar-summary'),status=$('radar-status');
+ button.disabled=true;status.textContent='Consultando objetos físicos diretamente no Coritan…';body.replaceChildren();summary.replaceChildren();
+ try{
+  const physical=await api('/api/admin/storage?action=physical-list&provider=coritan');
+  const catalog=(data?.assets||[]).filter(a=>a.provider==='coritan');
+  const byKey=new Map(catalog.map(a=>[a.object_key,a]));
+  const seen=new Set(),rows=physical.objects.map(o=>{
+   const asset=byKey.get(o.key);if(asset)seen.add(asset.object_key);
+   const sha=(o.key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/)||o.key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\\.pdf$/))?.[1]||null;
+   const dup=sha&&physical.objects.filter(x=>x.key!==o.key&&((x.key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/)||x.key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\\.pdf$/))||[])[1]===sha).length>0;
+   return {...o,asset,sha,classification:!asset?'Órfão físico':dup?'Possível duplicado':'Endereçado'};
+  });
+  const missing=catalog.filter(a=>!seen.has(a.object_key));
+  const duplicates=rows.filter(r=>r.classification==='Possível duplicado');
+  card(summary,'Objetos físicos',physical.total);
+  card(summary,'Endereçados',rows.filter(r=>r.asset).length);
+  card(summary,'Órfãos físicos',rows.filter(r=>!r.asset).length);
+  card(summary,'Possíveis duplicados',duplicates.length);
+  card(summary,'Registrados mas ausentes',missing.length);
+  const fmtDate=v=>v?new Date(v).toLocaleString('pt-BR'):'—';
+  for(const r of rows){
+   const tr=el('tr',null,body),first=el('td',null,tr);el('strong',r.asset?.book_titles||'Sem livro vinculado',first);el('code',r.key,first);
+   el('td',fmt(r.size),tr);el('td',fmtDate(r.lastModified),tr);
+   const state=el('td',r.classification,tr);state.style.color=r.classification==='Endereçado'?'#6ee7b7':'#fbbf24';
+   el('td',r.asset?'Ativo #'+r.asset.id+' · '+r.asset.status:'Nenhum endereço cadastrado',tr);
+  }
+  for(const a of missing){const tr=el('tr',null,body);el('td',a.book_titles||'Ativo sem livro',tr);el('td','—',tr);el('td','—',tr);el('td','Registrado, mas não encontrado',tr);el('td',a.object_key,tr);}
+  if(!rows.length&&!missing.length){const tr=el('tr',null,body);const td=el('td','Nenhum objeto físico ou ativo Coritan encontrado.',tr);td.colSpan=5;}
+  status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+missing.length+' registros ausentes. Bucket: '+physical.bucket+'.';
+ }catch(e){status.textContent='Falha na consulta física: '+e.message;}
+ finally{button.disabled=false;}
+}
 async function load(){ $('refresh').disabled=true;$('notice').textContent='Atualizando inventário…';try{data=await api('/api/admin/storage');render();$('content').hidden=false;$('notice').textContent='Atualizado em '+new Date(data.generatedAt).toLocaleString('pt-BR');}catch(e){$('content').hidden=true;$('notice').textContent=e.message;}finally{$('refresh').disabled=false;}}
-document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('[data-panel]').forEach(x=>x.classList.toggle('active',x.dataset.panel===btn.dataset.tab));}));document.querySelectorAll('[data-inventory]').forEach(btn=>btn.addEventListener('click',()=>{inventoryMode=btn.dataset.inventory;document.querySelectorAll('[data-inventory]').forEach(x=>x.classList.toggle('active',x===btn));filter();}));$('refresh').addEventListener('click',load);$('book-detail-close').addEventListener('click',()=>{$('book-detail').hidden=true;});$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
+document.querySelectorAll('[data-tab]').forEach(btn=>btn.addEventListener('click',()=>{document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===btn));document.querySelectorAll('[data-panel]').forEach(x=>x.classList.toggle('active',x.dataset.panel===btn.dataset.tab));}));document.querySelectorAll('[data-inventory]').forEach(btn=>btn.addEventListener('click',()=>{inventoryMode=btn.dataset.inventory;document.querySelectorAll('[data-inventory]').forEach(x=>x.classList.toggle('active',x===btn));filter();}));$('refresh').addEventListener('click',load);$('radar-refresh').addEventListener('click',loadRadar);$('book-detail-close').addEventListener('click',()=>{$('book-detail').hidden=true;});$('search').addEventListener('input',filter);$('provider').addEventListener('change',filter);$('state').addEventListener('change',filter);load();
