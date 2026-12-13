@@ -63,7 +63,7 @@ export async function copyPhysical(a,destination,sql,operationId){
  const target={...a,provider:destination,bucket:'configured-pdf-bucket',object_key:'PDFs/'+slug+'--'+a.sha256+'--'+randomUUID().replace(/-/g,'')+'.pdf'};
  validate(target);
  if(!sql||!operationId)throw Error('JOURNAL_CREATE: diário de gravação indisponível.');
- try{await sql\`INSERT INTO storage_write_candidates(provider,object_key,sha256,operation_id) VALUES(\${destination},\${target.object_key},\${a.sha256},\${operationId})\`;}catch(e){throw Error('JOURNAL_CREATE: '+safeStorageError(e));}
+ try{await sql`INSERT INTO storage_write_candidates(provider,object_key,sha256,operation_id) VALUES(${destination},${target.object_key},${a.sha256},${operationId})`;}catch(e){throw Error('JOURNAL_CREATE: '+safeStorageError(e));}
  const provider=getProvider(destination);
  try{if(await provider.stat(target.object_key))throw Error('DESTINATION_COLLISION: caminho já existente.');}catch(e){throw Error('DESTINATION_CHECK: '+safeStorageError(e));}
  const digest=createHash('sha256');let transferred=0;
@@ -77,7 +77,7 @@ export async function copyPhysical(a,destination,sql,operationId){
  if(transferred!==expected){await cleanupPartial();throw Error('SOURCE_SIZE: tamanho recebido '+transferred+' difere do cadastrado '+expected+'.');}
  if(actualHash!==a.sha256){await cleanupPartial();throw Error('SOURCE_HASH: SHA-256 da origem diverge do Neon.');}
  try{await readPhysical(target);}catch(e){await cleanupPartial();throw Error('DESTINATION_VERIFY: '+safeStorageError(e));}
- try{await sql\`UPDATE storage_write_candidates SET verified_at=now() WHERE provider=\${destination} AND object_key=\${target.object_key} AND operation_id=\${operationId}\`;}catch(e){throw Error('JOURNAL_VERIFY: '+safeStorageError(e));}
+ try{await sql`UPDATE storage_write_candidates SET verified_at=now() WHERE provider=${destination} AND object_key=${target.object_key} AND operation_id=${operationId}`;}catch(e){throw Error('JOURNAL_VERIFY: '+safeStorageError(e));}
  return target;
 }
 function safeStorageError(error){
