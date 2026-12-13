@@ -1,3 +1,4 @@
+import {sign} from 'node:crypto';
 import {currentUser} from '../lib/auth.js';
 import {db} from '../lib/db.js';
 import {json,method} from '../lib/http.js';
@@ -18,6 +19,10 @@ export default async function handler(req,res){
       AND a.status='verified' AND a.deletion_started_at IS NULL`;
     const a=rows[0];
     if(!a)return json(res,404,{message:'PDF indisponível.'});
+    if(req.query?.proxy==='teste'){
+      if(id!=='c0f62aee-5219-49d9-9603-fb557c0dbd4b')return json(res,404,{message:'Teste indisponível.'});
+      return await checkProxy(res,a);
+    }
     let url;
     if(a.provider==='github'&&a.bucket==='todioxx/livros'&&/^PDFs\/[a-zA-Z0-9._-]+\.pdf$/.test(a.object_key)){
       url='https://raw.githubusercontent.com/todioxx/livros/main/'+a.object_key;
@@ -40,4 +45,27 @@ export default async function handler(req,res){
     console.error('[book-download] Failed:',error);
     return json(res,503,{message:'Armazenamento indisponível.'});
   }
+}
+
+// Isolated production diagnostic. Never issue an object URL or send PDF data here.
+async function checkProxy(res,asset){
+  const key=process.env.PDF_PROXY_TEST_PRIVATE_KEY;
+  if(!key || asset.provider!=='coritan')return json(res,503,{message:'Teste indisponível.'});
+  const stamp=String(Date.now());
+  const signature=sign('sha256',Buffer.from('biblioteca-proxy:test:v1:'+stamp+':'+asset.object_key),{
+    key:Buffer.from(key,'base64'),format:'der',type:'pkcs8',dsaEncoding:'ieee-p1363'
+  }).toString('base64');
+  const endpoint='https://biblioteca-proxy.todiox0811.workers.dev/teste';
+  const probe=headers=>fetch(endpoint,{headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
+  const [anonymous,authorized]=await Promise.all([
+    probe({}),probe({Authorization:'Bearer '+stamp+'.'+signature})
+  ]);
+  const result=await authorized.json();
+  const ok=anonymous.status===401 && authorized.ok && result.status===206 && result.result==='pdf_range_ok';
+  return json(res,ok?200:502,{
+    teste:ok?'Aprovado':'Falhou',
+    acessoSemAssinatura:anonymous.status,
+    workerAutorizado:authorized.status,
+    leituraParcial:result.status===206 && result.result==='pdf_range_ok' ? '206 - PDF confirmado' : 'Não confirmada'
+  });
 }
