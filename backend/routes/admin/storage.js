@@ -266,12 +266,16 @@ export default async function handler(req,res){
       if(body.action==='execute'){
         const id=String(body.operationId||'');
         if(!/^\d{1,18}$/.test(id)||body.confirm!==true)return json(res,400,{message:'Confirmação inválida.'});
-        let localMigrationEnabled=false;
-        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true'&&process.env.STORAGE_MIGRATION_EXECUTOR_ENABLED==='true'&&process.env.NODE_ENV==='development'&&process.env.VERCEL_ENV!=='production'&&process.env.VERCEL_ENV!=='preview'){
-          const pending=await sql`SELECT action FROM storage_operations WHERE id=${id}::bigint AND state='requested'`;
-          localMigrationEnabled=pending[0]?.action==='migrate';
+        let migrationOnlyEnabled=false;
+        if(process.env.STORAGE_MIGRATION_EXECUTOR_ENABLED==='true'){
+          const pending=await sql`SELECT o.action,o.destination,a.provider AS source_provider
+            FROM storage_operations o JOIN storage_assets a ON a.id=o.asset_id
+            WHERE o.id=${id}::bigint AND o.state='requested'`;
+          migrationOnlyEnabled=pending[0]?.action==='migrate'
+            &&pending[0]?.source_provider==='github'
+            &&pending[0]?.destination==='coritan';
         }
-        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true'&&!localMigrationEnabled)return json(res,503,{message:'Executor desativado. No localhost, habilite STORAGE_MIGRATION_EXECUTOR_ENABLED=true para permitir somente migrações; exclusões continuam bloqueadas.'});
+        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true'&&!migrationOnlyEnabled)return json(res,503,{message:'Executor desativado. Para permitir somente migrações GitHub → Coritan, habilite STORAGE_MIGRATION_EXECUTOR_ENABLED=true no ambiente desejado. Exclusões continuam bloqueadas.'});
         try{return json(res,200,await executeOperation(sql,id));}catch(e){return json(res,409,{message:e.message});}
       }
       const id=String(body.assetId||''),action=body.action,destination=body.destination||null,hash=String(body.confirmHash||'');
@@ -284,7 +288,7 @@ export default async function handler(req,res){
       OR (${action}='delete' AND EXISTS(SELECT 1 FROM storage_cleanup_queue q WHERE q.asset_id=a.id AND q.eligible_at<=now()) AND NOT EXISTS(SELECT 1 FROM books WHERE pdf_asset_id=a.id OR cover_asset_id=a.id)))
       ON CONFLICT DO NOTHING RETURNING id`;
       if(!rows.length)return json(res,409,{message:'Operação não elegível ou já solicitada.'});
-      return json(res,202,{id:rows[0].id,state:'requested',message:process.env.STORAGE_EXECUTOR_ENABLED==='true'?'Solicitação registrada. Execute a operação na fila.':'Solicitação registrada. Executor físico ainda não habilitado.'});
+      return json(res,202,{id:rows[0].id,state:'requested',message:(process.env.STORAGE_EXECUTOR_ENABLED==='true'||process.env.STORAGE_MIGRATION_EXECUTOR_ENABLED==='true'&&action==='migrate'&&destination==='coritan')?'Solicitação registrada. Execute a operação na fila.':'Solicitação registrada. Executor físico ainda não habilitado.'});
     }
     const recovery=await sql`SELECT * FROM storage_recovery_audit LIMIT 200`;
     const retired=await sql`SELECT r.*,b.titles AS book_titles FROM storage_retired_replica_audit r LEFT JOIN LATERAL (SELECT string_agg(title, ', ' ORDER BY title) AS titles FROM books WHERE pdf_asset_id=r.asset_id OR cover_asset_id=r.asset_id) b ON true LIMIT 200`;
