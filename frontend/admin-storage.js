@@ -213,7 +213,7 @@ function renderRadarTable(){
    const hashButton=el('button','Calcular SHA-256',action);hashButton.type='button';
    hashButton.onclick=async()=>{hashButton.disabled=true;hashButton.textContent='Calculando…';try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'physical-hash',provider:$('radar-provider').value,key:r.key,confirm:true}});radarHashes.set(hashKey,result.sha256);renderDuplicateGroups();hashButton.textContent='SHA-256 calculado';el('code',result.sha256,action);$('radar-status').textContent='Hash calculado para '+r.key+' ('+result.sizeBytes+' bytes). Nenhum arquivo foi alterado.';}catch(e){hashButton.disabled=false;hashButton.textContent='Tentar SHA-256 novamente';$('radar-status').textContent='Falha ao calcular hash: '+e.message;}}; 
   }
-  if(!r.asset&&['coritan','github'].includes($('radar-provider').value)){
+  if(!r.asset&&!r.retiredReplica&&['coritan','github'].includes($('radar-provider').value)){
    const del=el('button','Excluir agora',action);del.type='button';del.style.borderColor='#fb7185';del.style.color='#fda4af';
    del.onclick=async()=>{
     const typed=window.prompt('EXCLUSÃO FÍSICA IMEDIATA\\nDigite exatamente o caminho para confirmar:\\n\\n'+r.key);
@@ -226,7 +226,7 @@ function renderRadarTable(){
     }catch(e){$('radar-status').textContent='Exclusão bloqueada/falhou: '+e.message;}
     finally{del.disabled=false;}
    };
-  }else el('span',r.asset?'Protegido':'—',action);
+  }else el('span',r.asset?'Protegido':r.retiredReplica?'Preservado no histórico':'—',action);
  }
  for(const a of missing){
   const tr=el('tr',null,body),first=el('td',null,tr);el('strong',a.book_titles||'Ativo sem livro identificado',first);el('code',a.object_key,first);
@@ -243,14 +243,17 @@ async function loadRadar(){
   const catalog=(data?.assets||[]).filter(a=>a.provider===provider);
   const normalizeKey=a=>provider==='github'&&a.bucket==='todioxx/assets-site'?'assets-site/'+a.object_key:a.object_key;
   const byKey=new Map(catalog.map(a=>[normalizeKey(a),a]));
+  const replicaRows=(data?.allReplicas||[]).filter(r=>r.provider===provider);
+  const retiredByKey=new Map(replicaRows.filter(r=>r.state==='retired'||r.state==='deleted').map(r=>[provider==='github'&&r.bucket==='todioxx/assets-site'?'assets-site/'+r.object_key:r.object_key,r]));
   const seen=new Set();
-  const hashOf=key=>{const m=key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\.pdf$/)||key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\.pdf$/);return m?.[1]||null;};
+  const hashOf=key=>{const m=key.match(/--([a-f0-9]{64})--[a-f0-9]{32}[.]pdf$/)||key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?[.]pdf$/);return m?.[1]||null;};
   const physicalSha=o=>o.sha||hashOf(o.key)||o.etag?.replaceAll('"','')||null;
   radarRows=physical.objects.map(o=>{
-   const asset=byKey.get(o.key);if(asset)seen.add(o.key);
+   const asset=byKey.get(o.key),retiredReplica=retiredByKey.get(o.key);if(asset)seen.add(o.key);
    const sha=hashOf(o.key),fingerprint=physicalSha(o);
    const dup=fingerprint&&physical.objects.some(x=>x.key!==o.key&&physicalSha(x)===fingerprint);
-   return {...o,asset,sha,fingerprint,classification:!asset?'Órfão físico':dup?'Endereçado · possível duplicado':'Endereçado'};
+   const classification=asset?(dup?'Endereçado · possível duplicado':'Endereçado'):retiredReplica?(retiredReplica.state==='deleted'?'Histórico · excluído':'Réplica aposentada'):'Órfão físico';
+   return {...o,asset,retiredReplica,sha,fingerprint,classification};
   });
   radarMissing=catalog.filter(a=>!seen.has(normalizeKey(a))).map(a=>({...a,kind:a.bucket==='todioxx/assets-site'?'covers':'pdfs'}));
   const kinds=['pdfs','covers'];
