@@ -72,5 +72,7 @@ export async function preparePdf(provider, sha256, token, finalize=false,sql=nul
   return {provider,key,exists:true,uploadUrl:null};
 }
 export function downloadPdf(provider,key,filename=null) {
-  return getProvider(provider).sign('GET',key,3600,new Date(),filename);
+  // Both PDF routes pass a filename only for explicit downloads (download=1).
+  const expiresInSeconds = provider === 'coritan' && filename ? 5 : 3600;
+  return getProvider(provider).sign('GET',key,expiresInSeconds,new Date(),filename);
 }
