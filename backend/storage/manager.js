@@ -21,7 +21,11 @@ export async function preparePdf(provider, sha256, token, finalize=false,sql=nul
   const staging='staging/'+token+'/'+sha256+'.pdf';
   async function verified(objectKey){
     const r=await fetch(storage.sign('GET',objectKey,300),{redirect:'error',signal:AbortSignal.timeout(120000)});
-    if(!r.ok||!r.body)throw Error('PDF unavailable: '+r.status);
+    if(!r.ok||!r.body){
+      const detail=(await r.text().catch(()=>'' )).slice(0,1200).replace(/[\\r\\n]+/g,' ');
+      console.error('[storage-read] Provider GET rejected:',{provider,status:r.status,detail});
+      throw Error('PDF unavailable: '+r.status);
+    }
     const reader=r.body.getReader(),chunks=[];let size=0;
     try{
       while(true){
