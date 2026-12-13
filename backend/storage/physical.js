@@ -19,6 +19,31 @@ async function github(a){
  return {url:'https://api.github.com/repos/'+a.bucket+'/contents/'+a.object_key.split('/').map(encodeURIComponent).join('/'),headers:{Authorization:'Bearer '+d.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}};
 }
 async function readResponse(r,max){if(!r.ok||!r.body)throw Error('Read failed: '+r.status);const chunks=[];let size=0;const reader=r.body.getReader();try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)throw Error('Size limit');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}return Buffer.concat(chunks);}
+
+export async function hashPhysicalObject(provider,key){
+ if(typeof key!=='string'||!key||key.length>1024||key.startsWith('/')||key.includes('..')||key.includes(String.fromCharCode(92)))throw Error('Invalid physical object key');
+ let response,max;
+ if(provider==='github'){
+  let bucket,path;
+  if(key.startsWith('assets-site/')){bucket='todioxx/assets-site';path=key.slice('assets-site/'.length);}
+  else{bucket='todioxx/livros';path=key;}
+  const allowed=bucket==='todioxx/livros'?/^PDFs[/].+[.]pdf$/i:/^book-covers[/].+[.](?:jpe?g|png|gif|webp|avif)$/i;
+  if(!allowed.test(path))throw Error('GitHub key outside approved book asset folders');
+  const g=await github({bucket,object_key:path});
+  response=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(120000)});
+  max=path.startsWith('PDFs/')?50*1000*1000:2.5*1024*1024;
+ }else if(provider==='coritan'){
+  if(!/^PDFs[/][a-z0-9-]+--[a-f0-9]{64}--[a-f0-9]{32}[.]pdf$/i.test(key))throw Error('Coritan key outside approved PDF namespace');
+  response=await fetch(getProvider('coritan').sign('GET',key,300),{redirect:'error',signal:AbortSignal.timeout(120000)});
+  max=120*1024*1024;
+ }else throw Error('Provider not supported for on-demand hashing');
+ if(!response.ok||!response.body)throw Error('Physical read failed: '+response.status);
+ const digest=createHash('sha256');let size=0;
+ const reader=response.body.getReader();
+ try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.byteLength;if(size>max)throw Error('File exceeds on-demand hash size limit');digest.update(value);}}
+ catch(e){await reader.cancel().catch(()=>{});throw e;}
+ return {provider,key,sha256:digest.digest('hex'),sizeBytes:size,verified:true};
+}
 export async function readPhysical(a){
  validate(a);const max=a.object_key.startsWith('PDFs/')?(a.provider==='github'?50*1000*1000:120*1024*1024):2.5*1024*1024;
  let r;if(a.provider==='github'){const g=await github(a);r=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(120000)});}else r=await fetch(getProvider(a.provider).sign('GET',a.object_key,300),{redirect:'error',signal:AbortSignal.timeout(120000)});
