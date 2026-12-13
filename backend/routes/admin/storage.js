@@ -1,4 +1,4 @@
-import { readPhysical, deletePhysical } from '../../storage/physical.js';
+import { readPhysical, deletePhysical, listGitHubObjects } from '../../storage/physical.js';
 import { recoverMigration } from '../../storage/recovery.js';
 import { executeOperation } from '../../storage/executor.js';
 import { cleanupStaging } from '../../storage/staging-cleanup.js';
@@ -14,17 +14,18 @@ export default async function handler(req,res){
     const sql=db();
     if(req.method==='GET'&&req.query?.action==='physical-list'){
       const provider=String(req.query?.provider||'');
-      if(provider!=='coritan')return json(res,400,{message:'Esta conexão direta está habilitada somente para Coritan.'});
-      const storage=(await import('../../storage/registry.js')).getProvider(provider);
-      const objects=[];let token=null,pages=0;
-      do{
-        const page=await storage.listObjects(token,1000);
-        objects.push(...page.objects);pages++;
-        token=page.isTruncated?page.nextContinuationToken:null;
-        if(pages>=100)throw Error('Listagem excedeu o limite de segurança de 100 páginas.');
-        if(page.isTruncated&&!token)throw Error('Coritan informou mais páginas sem continuation token.');
-      }while(token);
-      return json(res,200,{provider,bucket:process.env.CORITAN_BUCKET_NAME,objects,pages,total:objects.length,readOnly:true,generatedAt:new Date().toISOString()});
+      let objects=[],bucket,pages=1,truncated=false;
+      if(provider==='coritan'){
+        const storage=(await import('../../storage/registry.js')).getProvider(provider);
+        let token=null;pages=0;
+        do{const page=await storage.listObjects(token,1000);objects.push(...page.objects);pages++;token=page.isTruncated?page.nextContinuationToken:null;if(pages>=100)throw Error('Listagem excedeu o limite de segurança de 100 páginas.');if(page.isTruncated&&!token)throw Error('Coritan informou mais páginas sem continuation token.');}while(token);
+        bucket=process.env.CORITAN_BUCKET_NAME;
+      }else if(provider==='github'){
+        const result=await listGitHubObjects('todioxx/livros');objects.push(...result.objects);truncated=result.truncated;
+        const covers=await listGitHubObjects('todioxx/assets-site');objects.push(...covers.objects.map(o=>({...o,key:'assets-site/'+o.key})));truncated=truncated||covers.truncated;
+        bucket='todioxx/livros + todioxx/assets-site';
+      }else return json(res,400,{message:'Provedor físico inválido.'});
+      return json(res,200,{provider,bucket,objects,pages,total:objects.length,truncated,readOnly:true,generatedAt:new Date().toISOString()});
     }
     if(req.method==='POST'){
       const body=await readBody(req);
