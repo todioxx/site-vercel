@@ -88,6 +88,20 @@ function safeStorageError(error){
  return code?message+' (código '+code+')':message;
 }
 
+export async function physicalExists(a){
+ validate(a);
+ if(a.provider==='github'){
+  const g=await github(a);
+  const response=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(15000)});
+  if(response.status===404)return false;
+  const item=await response.json().catch(()=>({}));
+  if(!response.ok||item.path!==a.object_key||!item.sha)throw Error('GitHub physical existence check failed');
+  return true;
+ }
+ const provider=getProvider(a.provider);
+ return !!(await provider.stat(a.object_key));
+}
+
 export async function deletePhysical(a){
  validate(a);await readPhysical(a);
  if(a.provider==='github'){const g=await github(a);const r=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});const d=await r.json();if(!r.ok||d.path!==a.object_key||!d.sha)throw Error('GitHub identity check failed');const bytes=await readPhysical(a);const blob=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');if(blob!==d.sha)throw Error('GitHub blob changed');const del=await fetch(g.url,{method:'DELETE',headers:g.headers,body:JSON.stringify({message:'Remove verified retired asset',sha:d.sha,branch:'main'}),signal:AbortSignal.timeout(10000)});if(!del.ok)throw Error('GitHub delete failed');const check=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});if(check.status!==404)throw Error('GitHub deletion not confirmed');}
