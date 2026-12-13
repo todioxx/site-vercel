@@ -163,6 +163,38 @@ async function requestOperation(a,action,destination){
 }
 
 function radarProviderKind(row){return row.key.startsWith('assets-site/book-covers/')?'covers':row.key.startsWith('book-covers/')?'covers':'pdfs';}
+function renderDuplicateGroups(){
+ const target=$('radar-duplicate-groups'),summary=$('radar-duplicate-summary');
+ target.replaceChildren();summary.replaceChildren();
+ const groups=new Map();
+ for(const r of radarRows){
+  const kind=radarProviderKind(r);
+  let fingerprint=null,method=null;
+  if(r.asset?.sha256){fingerprint=r.asset.sha256;method='SHA-256 cadastrado no Neon';}
+  else if(r.sha){fingerprint=r.sha;method='SHA-256 extraído do nome físico';}
+  else if($('radar-provider').value==='github'&&r.sha){fingerprint=r.sha;method='SHA-256';}
+  if(!fingerprint)continue;
+  const id=kind+':'+fingerprint;
+  if(!groups.has(id))groups.set(id,{kind,fingerprint,method,items:[]});
+  groups.get(id).items.push(r);
+ }
+ const duplicates=[...groups.values()].filter(g=>g.items.length>1);
+ const confirmed=duplicates.filter(g=>g.method!=='GitHub blob SHA (SHA-1)');
+ card(summary,'Grupos repetidos',duplicates.length);
+ card(summary,'Grupos com SHA-256',confirmed.length);
+ if(!duplicates.length){el('p','Nenhum grupo duplicado confirmado pelos fingerprints disponíveis nesta consulta.',target);return;}
+ for(const group of duplicates){
+  const box=el('article',null,target);box.className='storage-card';box.style.marginBottom='12px';
+  el('strong',(group.kind==='covers'?'Capas':'PDFs')+' · '+group.items.length+' cópias',box);
+  el('code','Fingerprint: '+group.fingerprint,box);
+  el('small',group.method,box);
+  for(const item of group.items){
+   const line=el('p',null,box);el('strong',item.asset?.book_titles||'Sem livro vinculado',line);el('code',item.key,line);
+   el('small',(item.asset?'Ativo #'+item.asset.id+' · ':'Sem ativo no Neon · ')+(item.size==null?'tamanho desconhecido':fmt(item.size)),line);
+  }
+  el('small','Nenhuma cópia foi selecionada para exclusão. Confirme os vínculos e a integridade antes de qualquer remoção.',box);
+ }
+}
 function renderRadarTable(){
  const body=$('radar-objects');body.replaceChildren();
  const visible=radarRows.filter(r=>radarProviderKind(r)===radarKind);
@@ -235,7 +267,7 @@ async function loadRadar(){
    card(summary,'Capas ausentes',counts.covers.missing);
   }
   card(summary,'Possíveis duplicados',counts.pdfs.duplicates+counts.covers.duplicates);
-  renderRadarTable();
+  renderRadarTable();\n  renderDuplicateGroups();
   const totalMissing=radarMissing.length,totalOrphans=radarRows.filter(r=>!r.asset).length;
   status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+totalOrphans+' órfãos físicos · '+totalMissing+' registros ausentes. Origem: '+physical.bucket+(physical.truncated?' · ATENÇÃO: listagem incompleta.':'')+'.';
  }catch(e){status.textContent='Falha na consulta física: '+e.message;}
