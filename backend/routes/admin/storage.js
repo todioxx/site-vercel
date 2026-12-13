@@ -13,6 +13,29 @@ export default async function handler(req,res){
     const user=await currentUser(req);
     if(!user||user.role!=='admin')return json(res,403,{message:'Acesso restrito ao administrador.'});
     const sql=db();
+    if(req.method==='GET'&&req.query?.action==='cover-download'){
+      const bookId=String(req.query?.bookId||'');
+      const assetId=String(req.query?.assetId||'');
+      if(!bookId||bookId.length>128||!/^\\d{1,18}$/.test(assetId))return json(res,400,{message:'Livro ou ativo inválido.'});
+      const rows=await sql`SELECT a.*,b.title FROM books b
+        JOIN storage_assets a ON a.id=b.cover_asset_id
+        WHERE b.id=${bookId} AND a.id=${assetId}::bigint
+          AND a.provider='github' AND a.bucket='todioxx/assets-site'
+          AND a.object_key LIKE 'book-covers/%'
+          AND a.status='verified' AND a.deletion_started_at IS NULL`;
+      const asset=rows[0];
+      if(!asset)return json(res,404,{message:'Capa ativa não encontrada ou não verificada.'});
+      const extension=String(asset.object_key.split('.').pop()||'jpg').toLowerCase();
+      const mime=({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'})[extension];
+      if(!mime)return json(res,415,{message:'Formato de capa não suportado para download.'});
+      const bytes=await readPhysical(asset);
+      const safeTitle=String(asset.title||'capa').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'capa';
+      res.setHeader('Content-Type',mime);
+      res.setHeader('Content-Length',String(bytes.length));
+      res.setHeader('Content-Disposition','attachment; filename="'+safeTitle+'.'+extension+'"');
+      res.setHeader('Cache-Control','private, no-store');
+      return res.end(bytes);
+    }
     if(req.method==='GET'&&req.query?.action==='physical-list'){
       const provider=String(req.query?.provider||'');
       let objects=[],bucket,pages=1,truncated=false;
