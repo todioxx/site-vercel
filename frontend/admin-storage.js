@@ -2,7 +2,7 @@ import {api} from '/api-client.js';
 const $=id=>document.getElementById(id);
 const names={github:'GitHub',backblaze:'Backblaze B2',coritan:'Coritan'};
 const labels={verified:'Verificado',unverified:'Não verificado',pending:'Pendente',missing:'Ausente',quarantined:'Em quarentena'};
-let data;let inventoryMode='books';let radarRows=[];let radarMissing=[];let radarKind='covers';const radarHashes=new Map();
+let data;let inventoryMode='books';let radarRows=[];let radarMissing=[];let radarKind='covers';const radarHashes=new Map();let fileSizeSort='desc';
 const fmt=n=>n==null?'Desconhecido':new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1e6)+' MB';
 function el(tag,text,parent){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(parent)parent.append(node);return node;}
 function card(parent,label,value,note){const c=el('article',null,parent);c.className='storage-card '+(parent.id==='providers'?'provider-card':'metric-card');if(parent.id==='providers')c.dataset.provider=Object.keys(names).find(k=>names[k]===label)||'';el('small',label,c);el('strong',value,c);if(note)el('small',note,c);return c;}
@@ -147,7 +147,17 @@ function filter(){
     for(const b of books.values()){const tr=el('tr',null,$('assets'));el('td',b.title,tr);el('td',(names[b.pdf_provider]||b.pdf_provider||'Não indexado')+' · '+(b.pdf_key||'—'),tr);el('td',(names[b.cover_provider]||b.cover_provider||'Não indexada')+' · '+(b.cover_key||'—'),tr);const td=el('td',null,tr);const btn=el('button','Visualizar livro',td);btn.type='button';btn.onclick=()=>showBookDetails(b);}
   }else if(inventoryMode==='files'){
     $('count').textContent=assets.length+' arquivos de '+data.totals.files;
-    row(['Livro / arquivo / SHA-256','Provedor','Tamanho','Integridade','Vínculos','Limpeza'],head,'th');
+    const header=el('tr',null,head);
+    for(const title of ['Livro / arquivo / SHA-256','Provedor'])el('th',title,header);
+    const sizeHead=el('th',null,header);
+    const sizeButton=el('button','Tamanho '+(fileSizeSort==='desc'?'↓':'↑'),sizeHead);sizeButton.type='button';sizeButton.title='Ordenar todos os arquivos por tamanho; primeiro clique mostra os maiores';
+    sizeButton.onclick=()=>{fileSizeSort=fileSizeSort==='desc'?'asc':'desc';filter();};
+    for(const title of ['Integridade','Vínculos','Limpeza'])el('th',title,header);
+    assets.sort((a,b)=>{
+      const av=a.size_bytes==null?-1:Number(a.size_bytes),bv=b.size_bytes==null?-1:Number(b.size_bytes);
+      if(av<0&&bv>=0)return 1;if(bv<0&&av>=0)return -1;
+      return fileSizeSort==='desc'?bv-av:av-bv;
+    });
     for(const a of assets){const tr=el('tr',null,$('assets'));const cell=el('td',null,tr);el('strong',a.book_titles||'Sem livro vinculado',cell);el('div',a.object_key,cell);el('code',a.sha256||'Sem hash',cell);el('td',names[a.provider]||a.provider,tr);el('td',fmt(a.size_bytes),tr);const status=el('td',null,tr);const pill=el('span',labels[a.status]||a.status,status);pill.className='status-pill status-'+a.status;el('td',a.reference_count,tr);const actions=el('td',a.deletion_started_at?'Iniciada':a.eligible_at?'Na fila':'—',tr);if(a.status==='verified'&&!a.deletion_started_at&&a.object_key.startsWith('PDFs/')&&Number(a.reference_count)>0){const select=el('select',null,actions);for(const [id,name] of Object.entries(names))if(id!==a.provider){const opt=el('option',name,select);opt.value=id;}const b=el('button','Migrar',actions);b.type='button';b.onclick=()=>requestOperation(a,'migrate',select.value);}}
   }else{
     const reps=(data.allReplicas||[]).filter(r=>(!p||r.provider===p)&&(!s||r.state===s)&&(!q||[r.book_titles,r.object_key,r.sha256].some(v=>String(v||'').toLowerCase().includes(q))));
