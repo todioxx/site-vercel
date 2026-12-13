@@ -1,3 +1,4 @@
+import {createHash,randomUUID} from 'node:crypto';
 import { readPhysical, deletePhysical, listGitHubObjects, deleteUnlinkedPhysical, hashPhysicalObject } from '../../storage/physical.js';
 import { recoverMigration } from '../../storage/recovery.js';
 import { executeOperation } from '../../storage/executor.js';
@@ -29,6 +30,48 @@ export default async function handler(req,res){
     }
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='coritan-connectivity-test'){
+        if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
+        const provider=(await import('../../storage/registry.js')).getProvider('coritan');
+        const knownKey='PDFs/fogo-e-sangue--0d62300346ca29c0f3f548091bafc201938714551579028a675169cbfcc758df--99f608d2cf3c45c6bdd21784ca80f63d.pdf';
+        const result={provider:'coritan',checks:[],temporaryObject:null};
+        try{
+          const existing=await provider.stat(knownKey);
+          result.checks.push({stage:'HEAD arquivo conhecido',ok:!!existing,status:existing?'200':'404',size:existing?.size||null});
+          if(!existing)return json(res,409,{...result,message:'O PDF conhecido não foi encontrado no Coritan; teste de escrita cancelado.'});
+        }catch(e){result.checks.push({stage:'HEAD arquivo conhecido',ok:false,error:String(e?.message||e).slice(0,220)});return json(res,502,{...result,message:'Falha no HEAD autenticado do Coritan.'});}
+        const bytes=Buffer.from('%PDF-1.4\\n% Todiox Coritan connectivity test\\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\\ntrailer<</Root 1 0 R>>\\n%%EOF\\n','utf8');
+        const sha=createHash('sha256').update(bytes).digest('hex');
+        const key='PDFs/diagnostico-coritan--'+sha+'--'+randomUUID().replace(/-/g,'')+'.pdf';
+        result.temporaryObject=key;
+        let created=false;
+        try{
+          const put=await fetch(provider.sign('PUT',key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','If-None-Match':'*','Content-Length':String(bytes.length)},body:bytes,redirect:'error',signal:AbortSignal.timeout(30000)});
+          result.checks.push({stage:'PUT temporário assinado',ok:put.ok,status:put.status});
+          if(!put.ok)throw Error('PUT HTTP '+put.status);
+          created=true;
+          const get=await fetch(provider.sign('GET',key,300),{redirect:'error',signal:AbortSignal.timeout(30000)});
+          if(!get.ok)throw Error('GET HTTP '+get.status);
+          const received=Buffer.from(await get.arrayBuffer());
+          const getSha=createHash('sha256').update(received).digest('hex');
+          result.checks.push({stage:'GET e SHA-256',ok:getSha===sha&&received.length===bytes.length,status:get.status,size:received.length,shaMatches:getSha===sha});
+          if(getSha!==sha||received.length!==bytes.length)throw Error('Conteúdo recebido diverge do enviado.');
+        }catch(e){
+          result.checks.push({stage:'PUT/GET temporário',ok:false,error:String(e?.message||e).slice(0,240)});
+        }finally{
+          try{
+            const head=await provider.stat(key);
+            if(head){
+              const del=await fetch(provider.sign('DELETE',key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(30000)});
+              const gone=del.ok&&!await provider.stat(key);
+              result.checks.push({stage:'DELETE e confirmação',ok:gone,status:del.status});
+              if(!gone)result.checks.push({stage:'Limpeza',ok:false,error:'Objeto temporário pode continuar no bucket; caminho: '+key});
+            }else result.checks.push({stage:'DELETE e confirmação',ok:true,status:'já ausente'});
+          }catch(e){result.checks.push({stage:'DELETE e confirmação',ok:false,error:String(e?.message||e).slice(0,220),key});}
+        }
+        const ok=result.checks.every(x=>x.ok);
+        return json(res,ok?200:502,{...result,success:ok,message:ok?'Conexão S3 autenticada, PUT, GET, SHA-256 e exclusão temporária confirmados.':'Teste não concluído. Confira cada etapa; o PDF original não foi alterado.'});
+      }
       if(body.action==='physical-hash'){
         if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
         const provider=String(body.provider||''),key=String(body.key||'');
