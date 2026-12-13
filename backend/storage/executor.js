@@ -21,8 +21,8 @@ export async function executeOperation(sql,id){
   }
   return {state:'completed'};
  }catch(error){
-  const known=['GitHub credentials missing','GitHub authorization failed','Backblaze migration disabled until validated','Invalid GitHub location','Invalid S3 location','Content integrity mismatch','Missing write journal','Unique key collision','S3 copy failed','GitHub copy failed','GitHub destination check failed'];
-  const reason=known.includes(error?.message)?error.message:'Falha não classificada';
+  const raw=String(error?.message||error||'Erro desconhecido');
+  const reason=raw.replace(/https?:\\/\\/\\S+/gi,'[url]').replace(/[\\r\\n\\t]+/g,' ').slice(0,300);
   const detail=stage+': '+reason;
   console.error('Storage operation failed',{id:op.id,stage,reason,code:/^[A-Z0-9_]{1,40}$/.test(error?.code||'')?error.code:undefined});
   await sql`UPDATE storage_operations SET state='failed',finished_at=now(),error_message=${detail} WHERE id=${op.id} AND state='running'`;
