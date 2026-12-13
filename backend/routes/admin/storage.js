@@ -1,4 +1,4 @@
-import { readPhysical, deletePhysical, listGitHubObjects } from '../../storage/physical.js';
+import { readPhysical, deletePhysical, listGitHubObjects, deleteUnlinkedPhysical } from '../../storage/physical.js';
 import { recoverMigration } from '../../storage/recovery.js';
 import { executeOperation } from '../../storage/executor.js';
 import { cleanupStaging } from '../../storage/staging-cleanup.js';
@@ -29,6 +29,33 @@ export default async function handler(req,res){
     }
     if(req.method==='POST'){
       const body=await readBody(req);
+      if(body.action==='physical-delete-unlinked'){
+        if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
+        const provider=String(body.provider||''),key=String(body.key||''),expected=String(body.expectedKey||'');
+        if(!['coritan','github'].includes(provider)||!key||key!==expected)return json(res,400,{message:'Confirmação do caminho físico inválida.'});
+        const bucket=provider==='coritan'?'configured-pdf-bucket':(key.startsWith('assets-site/')?'todioxx/assets-site':'todioxx/livros');
+        const normalizedKey=provider==='github'&&bucket==='todioxx/assets-site'?key.slice('assets-site/'.length):key;
+        const refs=await sql`SELECT id FROM storage_assets WHERE provider=${provider} AND bucket=${bucket} AND object_key=${normalizedKey} LIMIT 1`;
+        if(refs.length)return json(res,409,{message:'Exclusão bloqueada: existe um ativo cadastrado no Neon para este endereço.'});
+        const urlRefs=await sql`SELECT id,title FROM books WHERE (COALESCE(download_url,'') LIKE ${'%'+normalizedKey+'%'} OR COALESCE(cover_url,'') LIKE ${'%'+normalizedKey+'%'}) LIMIT 1`;
+        if(urlRefs.length)return json(res,409,{message:'Exclusão bloqueada: o endereço ainda aparece no catálogo ('+urlRefs[0].title+').' });
+        if(provider==='coritan'){
+          const sha=(key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/i)||[])[1];
+          if(sha){
+            const active=await sql`SELECT id FROM storage_operations WHERE expected_sha256=${sha} AND state IN ('requested','running') LIMIT 1`;
+            if(active.length)return json(res,409,{message:'Exclusão bloqueada: existe operação ativa para este SHA-256.'});
+            const reservation=await sql`SELECT sha256 FROM storage_upload_reservations WHERE sha256=${sha} AND expires_at>now() LIMIT 1`;
+            if(reservation.length)return json(res,409,{message:'Exclusão bloqueada: existe reserva de upload ativa para este SHA-256.'});
+          }
+        }
+        const listed=provider==='coritan'
+          ? await (async()=>{const p=(await import('../../storage/registry.js')).getProvider('coritan');return p.stat(key);})()
+          : await (async()=>{const bucketName=bucket;const result=await listGitHubObjects(bucketName);return result.objects.find(o=>o.key===normalizedKey)||null;})();
+        if(!listed)return json(res,404,{message:'Objeto não encontrado no servidor; atualize o radar.'});
+        const result=await deleteUnlinkedPhysical(provider,key);
+        console.warn('[storage-physical-delete]',{admin:user.id||user.username||'admin',provider,bucket,key,deleted:true,at:new Date().toISOString()});
+        return json(res,200,{...result,message:'Objeto físico excluído e ausência confirmada. O Neon não possuía vínculo para este endereço.'});
+      }
       if(body.action==='reservation-cancel'){
         if(body.confirm!==true)return json(res,400,{message:'Confirmação explícita necessária.'});
         const sha=String(body.sha256||''),token=String(body.ownerToken||'');
