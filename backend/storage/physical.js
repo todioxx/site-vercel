@@ -58,7 +58,13 @@ export async function copyPhysical(a,destination,sql,operationId){
  let bytes;
  try{bytes=await readPhysical(a);}catch(e){throw Error('SOURCE_READ: '+safeStorageError(e));}
  if(bytes.length!==Number(a.size_bytes)||hash(bytes)!==a.sha256)throw Error('SOURCE_HASH: SHA-256 ou tamanho da origem diverge do Neon.');
- const slug=String(a.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'')||'livro';
+ let bookTitle=a.title||'';
+ try{
+  const linked=await sql`SELECT title FROM books WHERE pdf_asset_id=${a.id} ORDER BY id LIMIT 1`;
+  if(linked[0]?.title)bookTitle=linked[0].title;
+ }catch(e){throw Error('BOOK_TITLE_LOOKUP: '+safeStorageError(e));}
+ if(!bookTitle)throw Error('BOOK_TITLE_LOOKUP: nenhum título encontrado para o PDF vinculado.');
+ const slug=String(bookTitle).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'')||'livro';
  const target={...a,provider:destination,bucket:'configured-pdf-bucket',object_key:'PDFs/'+slug+'--'+a.sha256+'--'+randomUUID().replace(/-/g,'')+'.pdf'};
  validate(target);
  if(!sql||!operationId)throw Error('JOURNAL_CREATE: diário de gravação indisponível.');
