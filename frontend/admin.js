@@ -529,12 +529,6 @@ form.onsubmit=async e=>{
 };
 document.querySelector('#clear').onclick=reset;
 load();
-).test(verified.key)||verified.provider!==provider)throw new Error('PDF não confirmado no '+name+'.');
-    finalKey=verified.key;
-  }
-  const url='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(finalKey)+(provider==='coritan'?'&provider=coritan':'');
-  return {url,filename:finalKey.split('/').pop(),reused:auth.exists};
-}
 async function uploadPdfDirect(file,id){
   checkPdfSize(file);
   if(file.size<5)throw new Error('O arquivo PDF está vazio ou inválido.');
