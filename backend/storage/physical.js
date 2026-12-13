@@ -41,6 +41,35 @@ export async function deletePhysical(a){
  else{const p=getProvider(a.provider);const r=await fetch(p.sign('DELETE',a.object_key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(10000)});if(!r.ok||await p.stat(a.object_key))throw Error('S3 deletion not confirmed');}
 }
 
+
+export async function deleteUnlinkedPhysical(provider,key){
+ if(typeof key!=='string'||!key||key.length>1024||key.startsWith('/')||key.includes('..')||key.includes('\\\\'))throw Error('Invalid physical object key');
+ if(provider==='coritan'){
+  if(!/^PDFs\\/[a-z0-9-]+--[a-f0-9]{64}--[a-f0-9]{32}\\.pdf$/i.test(key))throw Error('Coritan key is outside the approved PDF namespace');
+  const p=getProvider('coritan');
+  const before=await p.stat(key);if(!before)throw Error('Object no longer exists');
+  const response=await fetch(p.sign('DELETE',key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('Coritan delete failed: '+response.status);
+  if(await p.stat(key))throw Error('Coritan deletion could not be confirmed');
+  return {provider,bucket:process.env.CORITAN_BUCKET_NAME,key,deleted:true};
+ }
+ if(provider==='github'){
+  let bucket,path;
+  if(key.startsWith('assets-site/')){bucket='todioxx/assets-site';path=key.slice('assets-site/'.length);}
+  else{bucket='todioxx/livros';path=key;}
+  const allowed=bucket==='todioxx/livros'?/^PDFs\\/[A-Za-z0-9._-]+\\.pdf$/:/^book-covers\\/[A-Za-z0-9._-]+\\.(?:jpe?g|png|gif|webp|avif)$/i;
+  if(!allowed.test(path))throw Error('GitHub key is outside approved book asset folders');
+  const g=await github({bucket,object_key:path});
+  const check=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(15000)});
+  const item=await check.json();if(!check.ok||item.path!==path||!item.sha)throw Error('GitHub object identity check failed');
+  const response=await fetch(g.url,{method:'DELETE',headers:g.headers,body:JSON.stringify({message:'Remove unlinked physical asset via Todiox admin radar',sha:item.sha,branch:'main'}),signal:AbortSignal.timeout(15000)});
+  if(!response.ok)throw Error('GitHub delete failed: '+response.status);
+  const after=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(15000)});
+  if(after.status!==404)throw Error('GitHub deletion could not be confirmed');
+  return {provider,bucket,key:path,deleted:true};
+ }
+ throw Error('Direct orphan deletion is not enabled for this provider');
+}
 export async function listGitHubObjects(bucket){
  if(!Object.hasOwn(repos,bucket))throw Error('Unknown GitHub repository');
  const g=await github({bucket,object_key:bucket==='todioxx/livros'?'PDFs/index.pdf':'book-covers/index.jpg'});
