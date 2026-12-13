@@ -1,5 +1,4 @@
 import {createHash,createSign,createPrivateKey,randomUUID} from 'node:crypto';
-import {Readable,Transform} from 'node:stream';
 import {getProvider} from './registry.js';
 import {deleteAllBackblazeVersions} from './providers/backblaze-versions.js';
 const repos={'todioxx/livros':1482793226,'todioxx/assets-site':1485307705};
@@ -54,11 +53,11 @@ export async function copyPhysical(a,destination,sql,operationId){
  if(!['github','backblaze','coritan'].includes(destination))throw Error('Destino de migração inválido.');
  if(destination==='backblaze'&&process.env.STORAGE_B2_MIGRATION_ENABLED!=='true')throw Error('Migração para Backblaze desativada até validação.');
  if(destination==='github')throw Error('Migração de destino GitHub requer fluxo de upload próprio.');
- let source;
- try{validate(a);if(a.provider==='github'){const g=await github(a);source=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(180000)});}else source=await fetch(getProvider(a.provider).sign('GET',a.object_key,300),{redirect:'error',signal:AbortSignal.timeout(180000)});}catch(e){throw Error('SOURCE_READ: '+safeStorageError(e));}
- if(!source.ok||!source.body)throw Error('SOURCE_READ: origem respondeu HTTP '+source.status);
- const expected=Number(a.size_bytes),max=120*1024*1024;
- if(!Number.isSafeInteger(expected)||expected<=0||expected>max)throw Error('SOURCE_SIZE: tamanho cadastrado inválido ou acima do limite.');
+ const max=120*1024*1024;
+ if(!Number.isSafeInteger(Number(a.size_bytes))||Number(a.size_bytes)<=0||Number(a.size_bytes)>max)throw Error('SOURCE_SIZE: tamanho cadastrado inválido ou acima do limite.');
+ let bytes;
+ try{bytes=await readPhysical(a);}catch(e){throw Error('SOURCE_READ: '+safeStorageError(e));}
+ if(bytes.length!==Number(a.size_bytes)||hash(bytes)!==a.sha256)throw Error('SOURCE_HASH: SHA-256 ou tamanho da origem diverge do Neon.');
  const slug=String(a.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'')||'livro';
  const target={...a,provider:destination,bucket:'configured-pdf-bucket',object_key:'PDFs/'+slug+'--'+a.sha256+'--'+randomUUID().replace(/-/g,'')+'.pdf'};
  validate(target);
@@ -66,20 +65,15 @@ export async function copyPhysical(a,destination,sql,operationId){
  try{await sql`INSERT INTO storage_write_candidates(provider,object_key,sha256,operation_id) VALUES(${destination},${target.object_key},${a.sha256},${operationId})`;}catch(e){throw Error('JOURNAL_CREATE: '+safeStorageError(e));}
  const provider=getProvider(destination);
  try{if(await provider.stat(target.object_key))throw Error('DESTINATION_COLLISION: caminho já existente.');}catch(e){throw Error('DESTINATION_CHECK: '+safeStorageError(e));}
- const digest=createHash('sha256');let transferred=0;
- const meter=new Transform({transform(chunk,encoding,callback){transferred+=chunk.length;if(transferred>expected||transferred>max){callback(Error('SOURCE_SIZE: origem excedeu o tamanho esperado.'));return;}digest.update(chunk);callback(null,chunk);}});
- const input=Readable.fromWeb(source.body);input.on('error',error=>meter.destroy(error));input.pipe(meter);
- let response;
  const cleanupPartial=async()=>{try{if(await provider.stat(target.object_key)){const removed=await fetch(provider.sign('DELETE',target.object_key,300),{method:'DELETE',redirect:'error',signal:AbortSignal.timeout(15000)});if(!removed.ok)console.error('Migration partial cleanup failed',{operationId,provider:destination,status:removed.status});}}catch(e){console.error('Migration partial cleanup requires review',{operationId,provider:destination,reason:safeStorageError(e)});}};
- try{response=await fetch(provider.sign('PUT',target.object_key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','Content-Length':String(expected),'If-None-Match':'*'},body:meter,duplex:'half',redirect:'error',signal:AbortSignal.timeout(240000)});}catch(e){await cleanupPartial();throw Error('DESTINATION_WRITE: '+safeStorageError(e));}
+ let response;
+ try{response=await fetch(provider.sign('PUT',target.object_key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','Content-Length':String(bytes.length),'If-None-Match':'*'},body:bytes,redirect:'error',signal:AbortSignal.timeout(180000)});}catch(e){await cleanupPartial();throw Error('DESTINATION_WRITE: '+safeStorageError(e));}
  if(!response.ok){if(response.status!==412)await cleanupPartial();throw Error('DESTINATION_WRITE: Coritan respondeu HTTP '+response.status);}
- const actualHash=digest.digest('hex');
- if(transferred!==expected){await cleanupPartial();throw Error('SOURCE_SIZE: tamanho recebido '+transferred+' difere do cadastrado '+expected+'.');}
- if(actualHash!==a.sha256){await cleanupPartial();throw Error('SOURCE_HASH: SHA-256 da origem diverge do Neon.');}
  try{await readPhysical(target);}catch(e){await cleanupPartial();throw Error('DESTINATION_VERIFY: '+safeStorageError(e));}
  try{await sql`UPDATE storage_write_candidates SET verified_at=now() WHERE provider=${destination} AND object_key=${target.object_key} AND operation_id=${operationId}`;}catch(e){throw Error('JOURNAL_VERIFY: '+safeStorageError(e));}
  return target;
 }
+
 function safeStorageError(error){
  const cause=error?.cause;
  const raw=[error?.message,cause?.message,cause?.code].filter(Boolean).join(' | ');
