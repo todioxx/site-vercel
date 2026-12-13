@@ -5,7 +5,7 @@ const repos={'todioxx/livros':1482793226,'todioxx/assets-site':1485307705};
 const hash=b=>createHash('sha256').update(b).digest('hex');
 function validate(a){
  if(a.provider==='github'){if(!Object.hasOwn(repos,a.bucket)||!(a.bucket==='todioxx/livros'?/^PDFs\/[a-zA-Z0-9._-]+\.pdf$/:/^book-covers\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|gif|webp)$/i).test(a.object_key))throw Error('Invalid GitHub location');}
- else if(!['backblaze','coritan'].includes(a.provider)||a.bucket!=='configured-pdf-bucket'||!(a.object_key==='PDFs/'+a.sha256+'.pdf'||new RegExp('^PDFs/[a-z0-9]+(?:-[a-z0-9]+)*--'+a.sha256+'--[a-f0-9]{32}[.]pdfthrow Error('Invalid S3 location');
+ else if(!['backblaze','coritan'].includes(a.provider)||a.bucket!=='configured-pdf-bucket'||!(a.object_key==='PDFs/'+a.sha256+'.pdf'||new RegExp('^PDFs/[a-z0-9]+(?:-[a-z0-9]+)*--'+a.sha256+'--[a-f0-9]{32}[.]pdf$').test(a.object_key)||a.provider==='backblaze'&&new RegExp('^PDFs/'+a.sha256+'-[a-f0-9]{32}[.]pdf$').test(a.object_key)))throw Error('Invalid S3 location');
 }
 async function github(a){
  const now=Math.floor(Date.now()/1000),enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
