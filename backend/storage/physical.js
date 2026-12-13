@@ -81,8 +81,10 @@ export async function copyPhysical(a,destination,sql,operationId){
  return target;
 }
 function safeStorageError(error){
- const message=String(error?.message||error||'Erro desconhecido').replace(/https?:\/\/\S+/gi,'[url]').replace(/[\r\n\t]+/g,' ').slice(0,240);
- const code=/^[A-Z0-9_]{1,40}$/.test(error?.code||'')?error.code:null;
+ const cause=error?.cause;
+ const raw=[error?.message,cause?.message,cause?.code].filter(Boolean).join(' | ');
+ const message=String(raw||error||'Erro desconhecido').replace(/https?:\/\/\S+/gi,'[url]').replace(/[\r\n\t]+/g,' ').slice(0,320);
+ const code=/^[A-Z0-9_]{1,40}$/.test(cause?.code||error?.code||'')?(cause?.code||error?.code):null;
  return code?message+' (código '+code+')':message;
 }
 
