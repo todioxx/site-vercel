@@ -2,7 +2,7 @@ import {api} from '/api-client.js';
 const $=id=>document.getElementById(id);
 const names={github:'GitHub',backblaze:'Backblaze B2',coritan:'Coritan'};
 const labels={verified:'Verificado',unverified:'Não verificado',pending:'Pendente',missing:'Ausente',quarantined:'Em quarentena'};
-let data;let inventoryMode='books';let radarRows=[];let radarKind='covers';
+let data;let inventoryMode='books';let radarRows=[];let radarMissing=[];let radarKind='covers';
 const fmt=n=>n==null?'Desconhecido':new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1e6)+' MB';
 function el(tag,text,parent){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(parent)parent.append(node);return node;}
 function card(parent,label,value,note){const c=el('article',null,parent);c.className='storage-card '+(parent.id==='providers'?'provider-card':'metric-card');if(parent.id==='providers')c.dataset.provider=Object.keys(names).find(k=>names[k]===label)||'';el('small',label,c);el('strong',value,c);if(note)el('small',note,c);return c;}
@@ -162,19 +162,24 @@ async function requestOperation(a,action,destination){
   try{const result=await api('/api/admin/storage',{method:'POST',body:{assetId:a.id,action,destination,confirmHash:a.sha256}});await load();$('notice').textContent=result.message;}catch(e){$('notice').textContent=e.message;}
 }
 
+function radarProviderKind(row){return row.key.startsWith('assets-site/book-covers/')?'covers':row.key.startsWith('book-covers/')?'covers':'pdfs';}
 function renderRadarTable(){
  const body=$('radar-objects');body.replaceChildren();
  const visible=radarRows.filter(r=>radarProviderKind(r)===radarKind);
+ const missing=radarMissing.filter(a=>a.kind===radarKind);
  for(const r of visible){
   const tr=el('tr',null,body),first=el('td',null,tr);
-  el('strong',r.asset?.book_titles||(radarProviderKind(r)==='covers'?'Capa sem livro vinculado':'PDF sem livro vinculado'),first);el('code',r.key,first);
+  el('strong',r.asset?.book_titles||(radarKind==='covers'?'Capa sem livro vinculado':'PDF sem livro vinculado'),first);el('code',r.key,first);
   el('td',r.size==null?'—':fmt(r.size),tr);el('td',r.lastModified?new Date(r.lastModified).toLocaleString('pt-BR'):'—',tr);
   const state=el('td',r.classification,tr);state.style.color=r.classification==='Endereçado'?'#6ee7b7':'#fbbf24';
   el('td',r.asset?'Ativo #'+r.asset.id+' · '+r.asset.status:'Nenhum endereço cadastrado',tr);
  }
- if(!visible.length){const tr=el('tr',null,body),td=el('td',radarRows.length?'Nenhum arquivo nesta categoria.':'Nenhum objeto físico encontrado.',tr);td.colSpan=5;}
+ for(const a of missing){
+  const tr=el('tr',null,body),first=el('td',null,tr);el('strong',a.book_titles||'Ativo sem livro identificado',first);el('code',a.object_key,first);
+  el('td','—',tr);el('td','—',tr);const state=el('td','Registrado, mas ausente fisicamente',tr);state.style.color='#fda4af';el('td','Ativo #'+a.id+' · '+a.status,tr);
+ }
+ if(!visible.length&&!missing.length){const tr=el('tr',null,body),td=el('td','Nenhum arquivo nesta categoria.',tr);td.colSpan=5;}
 }
-function radarProviderKind(row){return row.key.startsWith('assets-site/book-covers/')?'covers':row.key.startsWith('book-covers/')?'covers':'pdfs';}
 async function loadRadar(){
  const button=$('radar-refresh'),body=$('radar-objects'),summary=$('radar-summary'),status=$('radar-status');
  const provider=$('radar-provider').value;
@@ -185,29 +190,39 @@ async function loadRadar(){
   const normalizeKey=a=>provider==='github'&&a.bucket==='todioxx/assets-site'?'assets-site/'+a.object_key:a.object_key;
   const byKey=new Map(catalog.map(a=>[normalizeKey(a),a]));
   const seen=new Set();
-  const hashOf=key=>{const m=key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\\.pdf$/)||key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\\.pdf$/);return m?.[1]||null;};
+  const hashOf=key=>{const m=key.match(/--([a-f0-9]{64})--[a-f0-9]{32}\.pdf$/)||key.match(/([a-f0-9]{64})(?:-[a-f0-9]{32})?\.pdf$/);return m?.[1]||null;};
+  const physicalSha=o=>o.sha||hashOf(o.key)||o.etag?.replaceAll('"','')||null;
   radarRows=physical.objects.map(o=>{
    const asset=byKey.get(o.key);if(asset)seen.add(o.key);
-   const sha=hashOf(o.key),dup=sha&&physical.objects.some(x=>x.key!==o.key&&hashOf(x.key)===sha);
-   return {...o,asset,sha,classification:!asset?'Órfão físico':dup?'Possível duplicado':'Endereçado'};
+   const sha=hashOf(o.key),fingerprint=physicalSha(o);
+   const dup=fingerprint&&physical.objects.some(x=>x.key!==o.key&&physicalSha(x)===fingerprint);
+   return {...o,asset,sha,fingerprint,classification:!asset?'Órfão físico':dup?'Endereçado · possível duplicado':'Endereçado'};
   });
-  const missing=catalog.filter(a=>!seen.has(normalizeKey(a)));
-  const duplicates=radarRows.filter(r=>r.classification==='Possível duplicado');
-  const covers=radarRows.filter(r=>radarProviderKind(r)==='covers').length;
-  const pdfs=radarRows.filter(r=>radarProviderKind(r)==='pdfs').length;
+  radarMissing=catalog.filter(a=>!seen.has(normalizeKey(a))).map(a=>({...a,kind:a.bucket==='todioxx/assets-site'?'covers':'pdfs'}));
+  const kinds=['pdfs','covers'];
+  const counts=Object.fromEntries(kinds.map(kind=>{
+   const rows=radarRows.filter(r=>radarProviderKind(r)===kind),miss=radarMissing.filter(a=>a.kind===kind);
+   return [kind,{physical:rows.length,addressed:rows.filter(r=>r.asset).length,orphans:rows.filter(r=>!r.asset).length,duplicates:rows.filter(r=>r.classification.includes('duplicado')).length,missing:miss.length}];
+  }));
+  const covers=counts.covers.physical,pdfs=counts.pdfs.physical;
   $('radar-github-tabs').hidden=provider!=='github';
   $('radar-covers-count').textContent='('+covers+')';$('radar-pdfs-count').textContent='('+pdfs+')';
   if(provider==='coritan')radarKind='pdfs';
   document.querySelectorAll('[data-radar-kind]').forEach(b=>b.classList.toggle('active',b.dataset.radarKind===radarKind));
-  card(summary,'Objetos físicos',physical.total);
-  card(summary,'PDFs',pdfs);
-  if(provider==='github')card(summary,'Capas',covers);
-  card(summary,'Endereçados',radarRows.filter(r=>r.asset).length);
-  card(summary,'Órfãos físicos',radarRows.filter(r=>!r.asset).length);
-  card(summary,'Possíveis duplicados',duplicates.length);
-  card(summary,'Registrados mas ausentes',missing.length);
+  card(summary,'PDFs físicos',pdfs);
+  if(provider==='github')card(summary,'Capas físicas',covers);
+  card(summary,'PDFs endereçados',counts.pdfs.addressed);
+  card(summary,'PDFs órfãos',counts.pdfs.orphans);
+  card(summary,'PDFs ausentes',counts.pdfs.missing);
+  if(provider==='github'){
+   card(summary,'Capas endereçadas',counts.covers.addressed);
+   card(summary,'Capas órfãs',counts.covers.orphans);
+   card(summary,'Capas ausentes',counts.covers.missing);
+  }
+  card(summary,'Possíveis duplicados',counts.pdfs.duplicates+counts.covers.duplicates);
   renderRadarTable();
-  status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+missing.length+' registros ausentes. Origem: '+physical.bucket+(physical.truncated?' · ATENÇÃO: listagem incompleta.':'')+'.';
+  const totalMissing=radarMissing.length,totalOrphans=radarRows.filter(r=>!r.asset).length;
+  status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+totalOrphans+' órfãos físicos · '+totalMissing+' registros ausentes. Origem: '+physical.bucket+(physical.truncated?' · ATENÇÃO: listagem incompleta.':'')+'.';
  }catch(e){status.textContent='Falha na consulta física: '+e.message;}
  finally{button.disabled=false;}
 }
