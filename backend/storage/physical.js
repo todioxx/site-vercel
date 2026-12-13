@@ -20,8 +20,8 @@ async function github(a){
 }
 async function readResponse(r,max){if(!r.ok||!r.body)throw Error('Read failed: '+r.status);const chunks=[];let size=0;const reader=r.body.getReader();try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)throw Error('Size limit');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}return Buffer.concat(chunks);}
 export async function readPhysical(a){
- validate(a);const max=a.object_key.startsWith('PDFs/')?45*1024*1024:2.5*1024*1024;
- let r;if(a.provider==='github'){const g=await github(a);r=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(20000)});}else r=await fetch(getProvider(a.provider).sign('GET',a.object_key,300),{redirect:'error',signal:AbortSignal.timeout(20000)});
+ validate(a);const max=a.object_key.startsWith('PDFs/')?(a.provider==='github'?50*1000*1000:120*1024*1024):2.5*1024*1024;
+ let r;if(a.provider==='github'){const g=await github(a);r=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(120000)});}else r=await fetch(getProvider(a.provider).sign('GET',a.object_key,300),{redirect:'error',signal:AbortSignal.timeout(20000)});
  const b=await readResponse(r,max);if(hash(b)!==a.sha256||b.length!==Number(a.size_bytes))throw Error('Content integrity mismatch');return b;
 }
 export async function copyPhysical(a,destination,sql,operationId){
