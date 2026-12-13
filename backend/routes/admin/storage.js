@@ -16,7 +16,7 @@ export default async function handler(req,res){
     if(req.method==='GET'&&req.query?.action==='cover-download'){
       const bookId=String(req.query?.bookId||'');
       const assetId=String(req.query?.assetId||'');
-      if(!bookId||bookId.length>128||!/^\\d{1,18}$/.test(assetId))return json(res,400,{message:'Livro ou ativo inválido.'});
+      if(!bookId||bookId.length>128||!/^\d{1,18}$/.test(assetId))return json(res,400,{message:'Livro ou ativo inválido.'});
       const rows=await sql`SELECT a.*,b.title FROM books b
         JOIN storage_assets a ON a.id=b.cover_asset_id
         WHERE b.id=${bookId} AND a.id=${assetId}::bigint
@@ -29,7 +29,7 @@ export default async function handler(req,res){
       const mime=({jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',webp:'image/webp',gif:'image/gif'})[extension];
       if(!mime)return json(res,415,{message:'Formato de capa não suportado para download.'});
       const bytes=await readPhysical(asset);
-      const safeTitle=String(asset.title||'capa').normalize('NFD').replace(/[\\u0300-\\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'capa';
+      const safeTitle=String(asset.title||'capa').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,100)||'capa';
       res.setHeader('Content-Type',mime);
       res.setHeader('Content-Length',String(bytes.length));
       res.setHeader('Content-Disposition','attachment; filename="'+safeTitle+'.'+extension+'"');
@@ -203,7 +203,7 @@ export default async function handler(req,res){
       if(body.action==='cleanup-physical-audit-preview'){
         if(process.env.VERCEL_ENV!=='preview'||body.confirm!==true)return json(res,403,{message:'Auditoria física disponível somente no Preview.'});
         const assetId=String(body.assetId||'');
-        if(!/^\\d{1,18}$/.test(assetId))return json(res,400,{message:'Selecione um arquivo verificado para auditar.'});
+        if(!/^\d{1,18}$/.test(assetId))return json(res,400,{message:'Selecione um arquivo verificado para auditar.'});
         const assets=await sql`SELECT * FROM storage_assets WHERE id=${assetId}::bigint AND status='verified' AND deletion_started_at IS NULL`;
         const a=assets[0];if(!a)return json(res,409,{message:'Ativo principal indisponível ou não verificado.'});
         const refs=await sql`SELECT count(*)::int AS count FROM books WHERE pdf_asset_id=${a.id} OR cover_asset_id=${a.id}`;
