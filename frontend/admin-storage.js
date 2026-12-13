@@ -173,12 +173,27 @@ function renderRadarTable(){
   el('td',r.size==null?'—':fmt(r.size),tr);el('td',r.lastModified?new Date(r.lastModified).toLocaleString('pt-BR'):'—',tr);
   const state=el('td',r.classification,tr);state.style.color=r.classification==='Endereçado'?'#6ee7b7':'#fbbf24';
   el('td',r.asset?'Ativo #'+r.asset.id+' · '+r.asset.status:'Nenhum endereço cadastrado',tr);
+  const action=el('td',null,tr);
+  if(!r.asset&&['coritan','github'].includes($('radar-provider').value)){
+   const del=el('button','Excluir agora',action);del.type='button';del.style.borderColor='#fb7185';del.style.color='#fda4af';
+   del.onclick=async()=>{
+    const typed=window.prompt('EXCLUSÃO FÍSICA IMEDIATA\\nDigite exatamente o caminho para confirmar:\\n\\n'+r.key);
+    if(typed!==r.key)return;
+    del.disabled=true;
+    try{
+     const result=await api('/api/admin/storage',{method:'POST',body:{action:'physical-delete-unlinked',provider:$('radar-provider').value,key:r.key,expectedKey:r.key,confirm:true}});
+     $('radar-status').textContent=result.message||'Objeto excluído e ausência confirmada.';
+     await load();await loadRadar();
+    }catch(e){$('radar-status').textContent='Exclusão bloqueada/falhou: '+e.message;}
+    finally{del.disabled=false;}
+   };
+  }else el('span',r.asset?'Protegido':'—',action);
  }
  for(const a of missing){
   const tr=el('tr',null,body),first=el('td',null,tr);el('strong',a.book_titles||'Ativo sem livro identificado',first);el('code',a.object_key,first);
-  el('td','—',tr);el('td','—',tr);const state=el('td','Registrado, mas ausente fisicamente',tr);state.style.color='#fda4af';el('td','Ativo #'+a.id+' · '+a.status,tr);
+  el('td','—',tr);el('td','—',tr);const state=el('td','Registrado, mas ausente fisicamente',tr);state.style.color='#fda4af';el('td','Ativo #'+a.id+' · '+a.status,tr);el('td','Não aplicável',tr);
  }
- if(!visible.length&&!missing.length){const tr=el('tr',null,body),td=el('td','Nenhum arquivo nesta categoria.',tr);td.colSpan=5;}
+ if(!visible.length&&!missing.length){const tr=el('tr',null,body),td=el('td','Nenhum arquivo nesta categoria.',tr);td.colSpan=6;}
 }
 async function loadRadar(){
  const button=$('radar-refresh'),body=$('radar-objects'),summary=$('radar-summary'),status=$('radar-status');
