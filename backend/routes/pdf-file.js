@@ -64,5 +64,5 @@ export default async function handler(req,res){
     const filename=req.query?.download==='1' ? (String(book.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf' : null;
     res.setHeader('Location',downloadPdf(provider,key,filename));
     res.statusCode=302;return res.end();
-  }catch{ return json(res,503,{message:'Não foi possível acessar o armazenamento. Confira a configuração.'}); }
+  }catch(error){ console.error('[pdf-file] Storage/API failure:',error); return json(res,503,{message:'Não foi possível acessar o armazenamento. Confira a configuração.'}); }
 }
