@@ -267,7 +267,8 @@ async function loadRadar(){
    card(summary,'Capas ausentes',counts.covers.missing);
   }
   card(summary,'Possíveis duplicados',counts.pdfs.duplicates+counts.covers.duplicates);
-  renderRadarTable();\n  renderDuplicateGroups();
+  renderRadarTable();
+  renderDuplicateGroups();
   const totalMissing=radarMissing.length,totalOrphans=radarRows.filter(r=>!r.asset).length;
   status.textContent='Auditoria concluída em '+new Date(physical.generatedAt).toLocaleString('pt-BR')+' · '+physical.total+' objetos físicos · '+totalOrphans+' órfãos físicos · '+totalMissing+' registros ausentes. Origem: '+physical.bucket+(physical.truncated?' · ATENÇÃO: listagem incompleta.':'')+'.';
  }catch(e){status.textContent='Falha na consulta física: '+e.message;}
