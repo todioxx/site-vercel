@@ -611,6 +611,7 @@ O arquivo `.env.example` documenta somente as variáveis utilizadas pelo fluxo a
 | `GITHUB_APP_ID` | Identificador do GitHub App | Necessário para upload de capas e PDFs |
 | `GITHUB_APP_INSTALLATION_ID` | Instalação do App com acesso a `todioxx/livros` e `todioxx/assets-site` | Necessário para upload |
 | `GITHUB_APP_PRIVATE_KEY` | Chave privada PEM do App | Segredo; nunca expor ao navegador |
+| `STORAGE_MIGRATION_EXECUTOR_ENABLED` | Libera somente migrações no localhost (`VERCEL_ENV=development`) | Defina `true` apenas no `.env` local após validar as credenciais e a conectividade; não habilita exclusões |
 
 Não são mais necessárias as antigas variáveis `APP_URL`, `RESEND_API_KEY` e `EMAIL_FROM`, pois o fluxo de confirmação por e-mail foi removido. Mantenha valores reais somente nas variáveis de ambiente da Vercel ou em arquivo local ignorado pelo Git.
 
