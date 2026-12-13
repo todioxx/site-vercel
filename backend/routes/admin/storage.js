@@ -266,7 +266,12 @@ export default async function handler(req,res){
       if(body.action==='execute'){
         const id=String(body.operationId||'');
         if(!/^\d{1,18}$/.test(id)||body.confirm!==true)return json(res,400,{message:'Confirmação inválida.'});
-        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true')return json(res,503,{message:'Executor desativado até validação operacional.'});
+        let localMigrationEnabled=false;
+        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true'&&process.env.VERCEL_ENV==='development'&&process.env.STORAGE_MIGRATION_EXECUTOR_ENABLED==='true'){
+          const pending=await sql`SELECT action FROM storage_operations WHERE id=${id}::bigint AND state='requested'`;
+          localMigrationEnabled=pending[0]?.action==='migrate';
+        }
+        if(process.env.STORAGE_EXECUTOR_ENABLED!=='true'&&!localMigrationEnabled)return json(res,503,{message:'Executor desativado. No localhost, habilite STORAGE_MIGRATION_EXECUTOR_ENABLED=true para permitir somente migrações; exclusões continuam bloqueadas.'});
         try{return json(res,200,await executeOperation(sql,id));}catch(e){return json(res,409,{message:e.message});}
       }
       const id=String(body.assetId||''),action=body.action,destination=body.destination||null,hash=String(body.confirmHash||'');
