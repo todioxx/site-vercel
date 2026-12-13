@@ -128,10 +128,12 @@ function showBookDetails(book){
   el('span','BUCKET',pdf).className='inventory-secondary';el('code',book.pdf_bucket||'—',pdf);
   el('span','CAMINHO FÍSICO',pdf).className='inventory-secondary';el('code',book.pdf_key||'PDF não indexado',pdf);
   el('span','SHA-256',pdf).className='inventory-secondary';el('code',book.pdf_sha256||'SHA-256 não cadastrado',pdf);
+  const pdfDownload=el('button','↓ Baixar PDF',pdf);pdfDownload.type='button';pdfDownload.disabled=!book.pdf_asset_id||!book.pdf_provider||!book.pdf_key;pdfDownload.title=pdfDownload.disabled?'PDF ativo não disponível para download':'Baixar a cópia ativa do PDF';pdfDownload.style.marginTop='14px';pdfDownload.onclick=()=>{window.location.href='/api/book-download?id='+encodeURIComponent(book.id)+'&download=1';};
   const cover=el('article',null,grid);cover.className='storage-card';
   el('small','CAPA INDEXADA',cover);el('span','PROVEDOR',cover).className='inventory-secondary';el('strong',book.cover_provider?names[book.cover_provider]||book.cover_provider:'Não indexada',cover);
   if(book.cover_url){const img=el('img',null,cover);img.src=book.cover_url;img.alt='Capa de '+(book.title||'livro');img.loading='lazy';img.style.cssText='width:100%;max-width:150px;aspect-ratio:2/3;object-fit:cover;border-radius:10px;margin:10px 0'}
   el('span','BUCKET',cover).className='inventory-secondary';el('code',book.cover_bucket||'—',cover);el('span','CAMINHO FÍSICO',cover).className='inventory-secondary';el('code',book.cover_key||'Capa não indexada',cover);el('span','SHA-256',cover).className='inventory-secondary';el('code',book.cover_sha256||'SHA-256 não cadastrado',cover);
+  const coverDownload=el('button','↓ Baixar capa',cover);coverDownload.type='button';coverDownload.disabled=!book.cover_asset_id||book.cover_provider!=='github'||!book.cover_key;coverDownload.title=coverDownload.disabled?'Capa ativa não disponível para download':'Baixar a cópia ativa da capa';coverDownload.style.marginTop='14px';coverDownload.onclick=()=>{window.location.href='/api/admin/storage?action=cover-download&bookId='+encodeURIComponent(book.id)+'&assetId='+encodeURIComponent(book.cover_asset_id);};
   el('p','ID do livro: '+book.id,root);
   $('book-detail').scrollIntoView({behavior:'smooth',block:'nearest'});
 }
