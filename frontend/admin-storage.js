@@ -2,7 +2,7 @@ import {api} from '/api-client.js';
 const $=id=>document.getElementById(id);
 const names={github:'GitHub',backblaze:'Backblaze B2',coritan:'Coritan'};
 const labels={verified:'Verificado',unverified:'Não verificado',pending:'Pendente',missing:'Ausente',quarantined:'Em quarentena'};
-let data;let inventoryMode='books';let radarRows=[];let radarMissing=[];let radarKind='covers';
+let data;let inventoryMode='books';let radarRows=[];let radarMissing=[];let radarKind='covers';const radarHashes=new Map();
 const fmt=n=>n==null?'Desconhecido':new Intl.NumberFormat('pt-BR',{maximumFractionDigits:2}).format(Number(n)/1e6)+' MB';
 function el(tag,text,parent){const node=document.createElement(tag);if(text!=null)node.textContent=text;if(parent)parent.append(node);return node;}
 function card(parent,label,value,note){const c=el('article',null,parent);c.className='storage-card '+(parent.id==='providers'?'provider-card':'metric-card');if(parent.id==='providers')c.dataset.provider=Object.keys(names).find(k=>names[k]===label)||'';el('small',label,c);el('strong',value,c);if(note)el('small',note,c);return c;}
@@ -166,33 +166,25 @@ function radarProviderKind(row){return row.key.startsWith('assets-site/book-cove
 function renderDuplicateGroups(){
  const target=$('radar-duplicate-groups'),summary=$('radar-duplicate-summary');
  target.replaceChildren();summary.replaceChildren();
- const groups=new Map();
+ const groups=new Map(),provider=$('radar-provider').value;
  for(const r of radarRows){
-  const kind=radarProviderKind(r);
-  let fingerprint=null,method=null;
-  if(r.asset?.sha256){fingerprint=r.asset.sha256;method='SHA-256 cadastrado no Neon';}
-  else if(r.sha){fingerprint=r.sha;method='SHA-256 extraído do nome físico';}
-  else if($('radar-provider').value==='github'&&r.sha){fingerprint=r.sha;method='SHA-256';}
+  const kind=radarProviderKind(r),key=provider+':'+r.key;
+  const fingerprint=radarHashes.get(key)||r.asset?.sha256||r.sha||null;
   if(!fingerprint)continue;
   const id=kind+':'+fingerprint;
-  if(!groups.has(id))groups.set(id,{kind,fingerprint,method,items:[]});
+  if(!groups.has(id))groups.set(id,{kind,fingerprint,items:[],method:radarHashes.has(key)?'SHA-256 calculado do conteúdo físico':r.asset?.sha256?'SHA-256 cadastrado no Neon':'SHA-256 do nome físico'});
   groups.get(id).items.push(r);
  }
  const duplicates=[...groups.values()].filter(g=>g.items.length>1);
- const confirmed=duplicates.filter(g=>g.method!=='GitHub blob SHA (SHA-1)');
- card(summary,'Grupos repetidos',duplicates.length);
- card(summary,'Grupos com SHA-256',confirmed.length);
- if(!duplicates.length){el('p','Nenhum grupo duplicado confirmado pelos fingerprints disponíveis nesta consulta.',target);return;}
+ card(summary,'Grupos com SHA-256 coincidente',duplicates.length);
+ card(summary,'Arquivos nos grupos',duplicates.reduce((n,g)=>n+g.items.length,0));
+ if(!duplicates.length){el('p','Nenhuma duplicidade confirmada pelos SHA-256 disponíveis. Calcule o SHA-256 dos arquivos ainda não verificados para ampliar a comparação.',target);return;}
  for(const group of duplicates){
   const box=el('article',null,target);box.className='storage-card';box.style.marginBottom='12px';
   el('strong',(group.kind==='covers'?'Capas':'PDFs')+' · '+group.items.length+' cópias',box);
-  el('code','Fingerprint: '+group.fingerprint,box);
-  el('small',group.method,box);
-  for(const item of group.items){
-   const line=el('p',null,box);el('strong',item.asset?.book_titles||'Sem livro vinculado',line);el('code',item.key,line);
-   el('small',(item.asset?'Ativo #'+item.asset.id+' · ':'Sem ativo no Neon · ')+(item.size==null?'tamanho desconhecido':fmt(item.size)),line);
-  }
-  el('small','Nenhuma cópia foi selecionada para exclusão. Confirme os vínculos e a integridade antes de qualquer remoção.',box);
+  el('code','SHA-256: '+group.fingerprint,box);el('small',group.method,box);
+  for(const item of group.items){const line=el('p',null,box);el('strong',item.asset?.book_titles||'Sem livro vinculado',line);el('code',item.key,line);el('small',(item.asset?'Ativo #'+item.asset.id+' · ':'Sem ativo no Neon · ')+(item.size==null?'tamanho desconhecido':fmt(item.size)),line);}
+  el('small','Grupo identificado para revisão. Nenhuma cópia foi excluída.',box);
  }
 }
 function renderRadarTable(){
@@ -206,6 +198,13 @@ function renderRadarTable(){
   const state=el('td',r.classification,tr);state.style.color=r.classification==='Endereçado'?'#6ee7b7':'#fbbf24';
   el('td',r.asset?'Ativo #'+r.asset.id+' · '+r.asset.status:'Nenhum endereço cadastrado',tr);
   const action=el('td',null,tr);
+  const hashKey=$('radar-provider').value+':'+r.key;
+  const currentHash=radarHashes.get(hashKey)||r.asset?.sha256||r.sha;
+  if(currentHash){el('small','SHA-256 disponível',action);el('code',currentHash,action);}
+  else{
+   const hashButton=el('button','Calcular SHA-256',action);hashButton.type='button';
+   hashButton.onclick=async()=>{hashButton.disabled=true;hashButton.textContent='Calculando…';try{const result=await api('/api/admin/storage',{method:'POST',body:{action:'physical-hash',provider:$('radar-provider').value,key:r.key,confirm:true}});radarHashes.set(hashKey,result.sha256);renderDuplicateGroups();hashButton.textContent='SHA-256 calculado';el('code',result.sha256,action);$('radar-status').textContent='Hash calculado para '+r.key+' ('+result.sizeBytes+' bytes). Nenhum arquivo foi alterado.';}catch(e){hashButton.disabled=false;hashButton.textContent='Tentar SHA-256 novamente';$('radar-status').textContent='Falha ao calcular hash: '+e.message;}}; 
+  }
   if(!r.asset&&['coritan','github'].includes($('radar-provider').value)){
    const del=el('button','Excluir agora',action);del.type='button';del.style.borderColor='#fb7185';del.style.color='#fda4af';
    del.onclick=async()=>{
