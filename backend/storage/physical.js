@@ -1,4 +1,5 @@
 import {createHash,createSign,createPrivateKey,randomUUID} from 'node:crypto';
+import {Readable,Transform} from 'node:stream';
 import {getProvider} from './registry.js';
 import {deleteAllBackblazeVersions} from './providers/backblaze-versions.js';
 const repos={'todioxx/livros':1482793226,'todioxx/assets-site':1485307705};
@@ -50,15 +51,40 @@ export async function readPhysical(a){
  const b=await readResponse(r,max);if(hash(b)!==a.sha256||b.length!==Number(a.size_bytes))throw Error('Content integrity mismatch');return b;
 }
 export async function copyPhysical(a,destination,sql,operationId){
- if(!['github','backblaze','coritan'].includes(destination))throw Error('Invalid destination');
- if(destination==='backblaze'&&process.env.STORAGE_B2_MIGRATION_ENABLED!=='true')throw Error('Backblaze migration disabled until validated');
- const bytes=await readPhysical(a);const slug=String(a.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'')||'livro';
- const target={...a,provider:destination,bucket:destination==='github'?'todioxx/livros':'configured-pdf-bucket',object_key:destination==='github'?'PDFs/'+a.sha256+'.pdf':'PDFs/'+slug+'--'+a.sha256+'--'+randomUUID().replace(/-/g,'')+'.pdf'};validate(target);
- if(destination!=='github'){if(!sql||!operationId)throw Error('Missing write journal');await sql`INSERT INTO storage_write_candidates(provider,object_key,sha256,operation_id) VALUES(${destination},${target.object_key},${a.sha256},${operationId})`;}
- if(destination==='github'){const g=await github(target);const check=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});if(check.status===404){const r=await fetch(g.url,{method:'PUT',headers:g.headers,body:JSON.stringify({message:'Verified storage migration',content:bytes.toString('base64'),branch:'main'}),signal:AbortSignal.timeout(120000)});if(!r.ok)throw Error('GitHub copy failed');}else if(!check.ok)throw Error('GitHub destination check failed');}
- else{const p=getProvider(destination);const exists=await p.stat(target.object_key);if(destination==='backblaze'&&exists)throw Error('Unique key collision');if(!exists){const conditional=destination!=='backblaze';const r=await fetch(p.sign('PUT',target.object_key,300,new Date(),null,conditional),{method:'PUT',headers:{'Content-Type':'application/pdf',...(conditional?{'If-None-Match':'*'}:{})},body:bytes,redirect:'error',signal:AbortSignal.timeout(120000)});if(!r.ok&&!(conditional&&r.status===412))throw Error('S3 copy failed');}}
- await readPhysical(target);if(destination!=='github')await sql`UPDATE storage_write_candidates SET verified_at=now() WHERE provider=${destination} AND object_key=${target.object_key} AND operation_id=${operationId}`;return target;
+ if(!['github','backblaze','coritan'].includes(destination))throw Error('Destino de migração inválido.');
+ if(destination==='backblaze'&&process.env.STORAGE_B2_MIGRATION_ENABLED!=='true')throw Error('Migração para Backblaze desativada até validação.');
+ if(destination==='github')throw Error('Migração de destino GitHub requer fluxo de upload próprio.');
+ let source;
+ try{validate(a);if(a.provider==='github'){const g=await github(a);source=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(180000)});}else source=await fetch(getProvider(a.provider).sign('GET',a.object_key,300),{redirect:'error',signal:AbortSignal.timeout(180000)});}catch(e){throw Error('SOURCE_READ: '+safeStorageError(e));}
+ if(!source.ok||!source.body)throw Error('SOURCE_READ: origem respondeu HTTP '+source.status);
+ const expected=Number(a.size_bytes),max=120*1024*1024;
+ if(!Number.isSafeInteger(expected)||expected<=0||expected>max)throw Error('SOURCE_SIZE: tamanho cadastrado inválido ou acima do limite.');
+ const slug=String(a.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,80).replace(/-+$/,'')||'livro';
+ const target={...a,provider:destination,bucket:'configured-pdf-bucket',object_key:'PDFs/'+slug+'--'+a.sha256+'--'+randomUUID().replace(/-/g,'')+'.pdf'};
+ validate(target);
+ if(!sql||!operationId)throw Error('JOURNAL_CREATE: diário de gravação indisponível.');
+ try{await sql\`INSERT INTO storage_write_candidates(provider,object_key,sha256,operation_id) VALUES(\${destination},\${target.object_key},\${a.sha256},\${operationId})\`;}catch(e){throw Error('JOURNAL_CREATE: '+safeStorageError(e));}
+ const provider=getProvider(destination);
+ try{if(await provider.stat(target.object_key))throw Error('DESTINATION_COLLISION: caminho já existente.');}catch(e){throw Error('DESTINATION_CHECK: '+safeStorageError(e));}
+ const digest=createHash('sha256');let transferred=0;
+ const meter=new Transform({transform(chunk,encoding,callback){transferred+=chunk.length;if(transferred>expected||transferred>max){callback(Error('SOURCE_SIZE: origem excedeu o tamanho esperado.'));return;}digest.update(chunk);callback(null,chunk);}});
+ const input=Readable.fromWeb(source.body);input.on('error',error=>meter.destroy(error));input.pipe(meter);
+ let response;
+ try{response=await fetch(provider.sign('PUT',target.object_key,300,new Date(),null,true),{method:'PUT',headers:{'Content-Type':'application/pdf','Content-Length':String(expected),'If-None-Match':'*'},body:meter,duplex:'half',redirect:'error',signal:AbortSignal.timeout(240000)});}catch(e){throw Error('DESTINATION_WRITE: '+safeStorageError(e));}
+ if(!response.ok)throw Error('DESTINATION_WRITE: Coritan respondeu HTTP '+response.status);
+ const actualHash=digest.digest('hex');
+ if(transferred!==expected)throw Error('SOURCE_SIZE: tamanho recebido '+transferred+' difere do cadastrado '+expected+'.');
+ if(actualHash!==a.sha256)throw Error('SOURCE_HASH: SHA-256 da origem diverge do Neon.');
+ try{await readPhysical(target);}catch(e){throw Error('DESTINATION_VERIFY: '+safeStorageError(e));}
+ try{await sql\`UPDATE storage_write_candidates SET verified_at=now() WHERE provider=\${destination} AND object_key=\${target.object_key} AND operation_id=\${operationId}\`;}catch(e){throw Error('JOURNAL_VERIFY: '+safeStorageError(e));}
+ return target;
 }
+function safeStorageError(error){
+ const message=String(error?.message||error||'Erro desconhecido').replace(/https?:\/\/\S+/gi,'[url]').replace(/[\r\n\t]+/g,' ').slice(0,240);
+ const code=/^[A-Z0-9_]{1,40}$/.test(error?.code||'')?error.code:null;
+ return code?message+' (código '+code+')':message;
+}
+
 export async function deletePhysical(a){
  validate(a);await readPhysical(a);
  if(a.provider==='github'){const g=await github(a);const r=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});const d=await r.json();if(!r.ok||d.path!==a.object_key||!d.sha)throw Error('GitHub identity check failed');const bytes=await readPhysical(a);const blob=createHash('sha1').update('blob '+bytes.length+'\0').update(bytes).digest('hex');if(blob!==d.sha)throw Error('GitHub blob changed');const del=await fetch(g.url,{method:'DELETE',headers:g.headers,body:JSON.stringify({message:'Remove verified retired asset',sha:d.sha,branch:'main'}),signal:AbortSignal.timeout(10000)});if(!del.ok)throw Error('GitHub delete failed');const check=await fetch(g.url+'?ref=main',{headers:g.headers,signal:AbortSignal.timeout(10000)});if(check.status!==404)throw Error('GitHub deletion not confirmed');}
