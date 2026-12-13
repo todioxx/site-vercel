@@ -45,7 +45,7 @@ export default async function handler(req,res){
         ON CONFLICT(provider,object_key) DO UPDATE SET eligible_at=GREATEST(storage_staging_objects.eligible_at,EXCLUDED.eligible_at)
         WHERE storage_staging_objects.cleanup_started_at IS NULL RETURNING object_key`;
       if(!staged.length)return json(res,409,{message:'Reserva antiga em limpeza. Reinicie o envio com uma nova reserva.'});
-      const prepared=await preparePdf(provider,body.sha256,token,body.finalize===true,sql);
+      const prepared=await preparePdf(provider,body.sha256,token,body.finalize===true,sql,body.title||'livro');
       if(body.finalize===true&&prepared.exists){
         const stagingCleanup=await cleanupStagingForHash(sql,String(body.sha256));
         return json(res,200,{...prepared,stagingCleanup});
@@ -57,7 +57,7 @@ export default async function handler(req,res){
     if(!['backblaze','coritan'].includes(provider))return json(res,400,{message:'Provedor inválido.'});
     if(!validKey(key))return json(res,400,{message:'PDF inválido.'});
     const sql=db();
-    const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key=PDFs%2F'+key.slice(5)+(provider==='coritan'?'&provider=coritan':'');
+    const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(key)+(provider==='coritan'?'&provider=coritan':'');
     const books=await sql`SELECT title FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url=${canonical} LIMIT 1`;
     const book=books[0];
     if(!book)return json(res,404,{message:'PDF não encontrado.'});
