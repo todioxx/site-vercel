@@ -1,3 +1,4 @@
+import {pilotKey, pilotId, openProtectedBook} from '../storage/pdf-pilot.js';
 import {sign} from 'node:crypto';
 import {currentUser} from '../lib/auth.js';
 import {db} from '../lib/db.js';
@@ -20,9 +21,18 @@ export default async function handler(req,res){
     const a=rows[0];
     if(!a)return json(res,404,{message:'PDF indisponível.'});
     if(req.query?.proxy==='teste'){
-      if(id!=='c0f62aee-5219-49d9-9603-fb557c0dbd4b')return json(res,404,{message:'Teste indisponível.'});
+      if(id!==pilotId)return json(res,404,{message:'Teste indisponível.'});
       return await checkProxy(res,a);
     }
+    const mode=req.headers['x-pdf-mode'];
+    if(a.provider==='coritan' && a.object_key===pilotKey){
+      if(id!==pilotId || a.bucket!=='configured-pdf-bucket')return json(res,404,{message:'PDF indisponível.'});
+      if(!mode)return openProtectedBook(res,req.query?.download==='1');
+      if(mode!=='read' && mode!=='download')return json(res,400,{message:'Modo inválido.'});
+      const ticket=signTicket(a,mode);
+      return json(res,200,{ticket});
+    }
+    if(mode)return json(res,409,{message:'Reabra o livro no catálogo.'});
     let url;
     if(a.provider==='github'&&a.bucket==='todioxx/livros'&&/^PDFs\/[a-zA-Z0-9._-]+\.pdf$/.test(a.object_key)){
       url='https://raw.githubusercontent.com/todioxx/livros/main/'+a.object_key;
@@ -47,18 +57,22 @@ export default async function handler(req,res){
   }
 }
 
-// Isolated production diagnostic. Never issue an object URL or send PDF data here.
-async function checkProxy(res,asset){
+function signTicket(asset,mode){
   const key=process.env.PDF_PROXY_TEST_PRIVATE_KEY;
-  if(!key || asset.provider!=='coritan')return json(res,503,{message:'Teste indisponível.'});
+  if(!key)throw new Error('Missing signing key');
   const stamp=String(Date.now());
-  const signature=sign('sha256',Buffer.from('biblioteca-proxy:test:v1:'+stamp+':'+asset.object_key),{
+  const signature=sign('sha256',Buffer.from('biblioteca-proxy:'+mode+':v1:'+stamp+':'+asset.object_key),{
     key:Buffer.from(key,'base64'),format:'der',type:'pkcs8',dsaEncoding:'ieee-p1363'
   }).toString('base64');
+  return stamp+'.'+signature;
+}
+
+async function checkProxy(res,asset){
+  if(asset.provider!=='coritan'||asset.object_key!==pilotKey)return json(res,503,{message:'Teste indisponível.'});
   const endpoint='https://biblioteca-proxy.todiox0811.workers.dev/teste';
   const probe=headers=>fetch(endpoint,{headers,redirect:'error',cache:'no-store',signal:AbortSignal.timeout(12000)});
   const [anonymous,authorized]=await Promise.all([
-    probe({}),probe({Authorization:'Bearer '+stamp+'.'+signature})
+    probe({}),probe({Authorization:'Bearer '+signTicket(asset,'test')})
   ]);
   const result=await authorized.json();
   const ok=anonymous.status===401 && authorized.ok && result.status===206 && result.result==='pdf_range_ok';

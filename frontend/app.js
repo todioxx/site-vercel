@@ -185,7 +185,7 @@ function open(book) {
     add('dd', '', v, box);
   };
   const b2Download = book.stableFile ? (b2DownloadUrl(book.file) ? book.stableFile+'&download=1' : null) : b2DownloadUrl(book.file);
-  const type = b2Download ? 'pdf' : book.file ? (book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '') : 'pdf';
+  const type = (book.protectedPdf || b2Download) ? 'pdf' : book.file ? (book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '') : 'pdf';
   item('Primeira publicação', String(book.year || 'Não informada'));
   item('Tipo de arquivo', type ? type.toUpperCase() : 'Link externo');
   item('Páginas', book.pages || 'Não informado');
@@ -231,7 +231,21 @@ function open(book) {
   pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
   link.href = b2Download || book.file || pdfUrl;
   link.download = name;
-  if (b2Download) { link.removeAttribute('download'); }
+  if (book.protectedPdf) {
+    link.removeAttribute('download');
+    link.href = '/?livro=' + encodeURIComponent(book.id);
+    link.textContent = '↓ Baixar PDF';
+    link.onclick = async event => {
+      event.preventDefault();
+      if (link.getAttribute('aria-busy') === 'true') return;
+      link.setAttribute('aria-busy', 'true');
+      try {
+        const { protectedDownload } = await import('/protected-pdf.js');
+        await protectedDownload(book.id);
+      } catch (error) { alert(error.message || 'Não foi possível baixar o PDF.'); }
+      finally { link.removeAttribute('aria-busy'); }
+    };
+  } else if (b2Download) { link.removeAttribute('download'); }
   else if (book.file) link.onclick = e => { e.preventDefault(); download(book.stableFile ? book.stableFile+'&download=1' : book.file, name); };
   else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
   paintHearts();
@@ -459,11 +473,11 @@ async function load() {
       const pages = text(d.pages);
       groups.get(genre).push({
         title: d.title, author: d.author || '', desc: d.description || '', year: d.year, genre, pages,
-        id: d.id, created: Date.parse(d.createdAt) || 0,
+        id: d.id, protectedPdf: d.protectedPdf === true, created: Date.parse(d.createdAt) || 0,
         ratingAverage: Number(d.ratingAverage || 0), ratingCount: Number(d.ratingCount || 0),
         userRating: Number(d.userRating || 0),
         hue: (base + groups.get(genre).length * 23) % 360,
-        cover: imageUrl(d.coverUrl), file: manualLink(d.downloadUrl), stableFile: d.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(d.id) : null
+        cover: imageUrl(d.coverUrl), file: d.protectedPdf ? location.origin + d.downloadUrl : manualLink(d.downloadUrl), stableFile: d.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(d.id) : null
       });
     });
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);

@@ -1,3 +1,4 @@
+import {pilotKey, pilotId} from '../storage/pdf-pilot.js';
 import { currentUser } from '../lib/auth.js';
 import { db } from '../lib/db.js';
 import { json, method } from '../lib/http.js';
@@ -14,6 +15,10 @@ export default async function handler(req, res) {
     const books = await sql`SELECT
       b.id, b.title, b.author, b.description, b.year, b.genre, b.pages,
       b.cover_url AS "coverUrl",
+      CASE WHEN b.id=${pilotId} THEN EXISTS (
+        SELECT 1 FROM storage_assets asset WHERE asset.id=b.pdf_asset_id
+        AND asset.provider='coritan' AND asset.object_key=${pilotKey}
+      ) ELSE false END AS "protectedPdf",
       b.download_url AS "downloadUrl",
       CASE WHEN EXISTS (SELECT 1 FROM storage_assets a WHERE a.id=b.pdf_asset_id AND a.status='verified' AND a.deletion_started_at IS NULL) THEN '/api/book-download?id=' || b.id END AS "stableDownloadUrl",
       b.created_at AS "createdAt",
@@ -31,6 +36,10 @@ export default async function handler(req, res) {
       WHERE b.published = true AND (${id}::text IS NULL OR b.id = ${id})
       ORDER BY b.sort_order ASC, b.created_at DESC`;
 
+    for (const book of books) {
+      if (book.protectedPdf) book.downloadUrl = '/api/book-download?id=' + pilotId;
+    }
+    res.setHeader('Cache-Control','private, no-store');
     return json(res, 200, { books });
   } catch (error) {
     console.error(error);

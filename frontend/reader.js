@@ -509,8 +509,15 @@ async function start() {
     return;
   }
   try {
-    const loading = pdfjsLib.getDocument({
-      url,
+    let loading;
+    const source = book.protectedPdf
+      ? await (await import('/protected-pdf.js')).protectedSource(bookId, pdfjsLib, () => {
+          setMessage('Leitura interrompida. Verifique sua conexão e reabra o livro.', {href: location.href, label:'Reabrir'});
+          loading?.destroy().catch(() => {});
+        })
+      : {url};
+    loading = pdfjsLib.getDocument({
+      ...source,
       standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
       wasmUrl: '/vendor/pdfjs/wasm/',
       isEvalSupported: false
@@ -524,6 +531,10 @@ async function start() {
     console.error(error);
     $('#noteOnPage').checked = false;
     $('#noteOnPage').disabled = true;
+    if (book.protectedPdf) {
+      setMessage('Não foi possível abrir o PDF protegido. Confira seu login e tente novamente.', {href: location.href, label: 'Reabrir'});
+      return;
+    }
     setMessage('Não foi possível abrir este arquivo no leitor. Ele pode não ser um PDF ou o servidor onde está hospedado não permite a leitura por outros sites.', { href: url, label: 'Abrir o arquivo original' });
     return;
   }
