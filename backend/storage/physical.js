@@ -49,5 +49,7 @@ export async function listGitHubObjects(bucket){
  if(!response.ok)throw Error('GitHub tree listing failed: '+response.status);
  const tree=await response.json();
  if(!Array.isArray(tree.tree))throw Error('GitHub returned an invalid tree listing');
- return {objects:tree.tree.filter(x=>x.type==='blob').map(x=>({key:x.path,size:x.size??null,sha:x.sha??null,lastModified:null,etag:null})),truncated:!!tree.truncated,bucket};
+ const isBookPdf= bucket==='todioxx/livros' && /^PDFs\\/.+\\.pdf$/i.test(x.path);
+ const isBookCover= bucket==='todioxx/assets-site' && /^book-covers\\/.+\\.(?:jpe?g|png|gif|webp|avif)$/i.test(x.path);
+ return {objects:tree.tree.filter(x=>x.type==='blob'&&(isBookPdf||isBookCover)).map(x=>({key:x.path,size:x.size??null,sha:x.sha??null,lastModified:null,etag:null})),truncated:!!tree.truncated,bucket};
 }
