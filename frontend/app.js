@@ -6,6 +6,7 @@ const MOSTRAR_RECENTES = true; // se mudar para falso, desabilita categoria adic
 
 const $ = s => document.querySelector(s);
 const rows = $('#rows'), modal = $('#modal'), empty = $('#empty');
+const continueReading = $('#continue-reading'), continueReadingList = $('#continue-reading-list');
 const coverViewer = $('#coverViewer'), coverViewerImage = $('#coverViewerImage');
 const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 let current, moved = false, pdfUrl, closing, drag = null;
@@ -44,6 +45,11 @@ function paintCover(el, book) {
   const url = safeCssUrl(book.cover);
   if (!url) return;
   el.style.background = 'linear-gradient(180deg,transparent 40%,#000d),url("' + url + '") center/cover';
+}
+
+function bookFileType(book) {
+  if (book.protectedPdf || !book.file) return 'pdf';
+  return book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '';
 }
 
 function select(card, book) {
@@ -185,7 +191,7 @@ function open(book) {
     add('dd', '', v, box);
   };
   const b2Download = book.stableFile ? (b2DownloadUrl(book.file) ? book.stableFile+'&download=1' : null) : b2DownloadUrl(book.file);
-  const type = (book.protectedPdf || b2Download) ? 'pdf' : book.file ? (book.file.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '') : 'pdf';
+  const type = b2Download ? 'pdf' : bookFileType(book);
   item('Primeira publicação', String(book.year || 'Não informada'));
   item('Tipo de arquivo', type ? type.toUpperCase() : 'Link externo');
   item('Páginas', book.pages || 'Não informado');
@@ -341,7 +347,7 @@ window.addEventListener('pointerup', () => {
   drag = null;
 });
 
-async function loadFavs() {
+async function loadReadingState() {
   const data = await api('/api/favorites');
   favs.clear();
   (data.favorites || []).forEach(id => favs.set(id, id));
@@ -358,6 +364,36 @@ function readingProgress(book) {
   if (!entry.currentPage || !total) return null;
   const page = Math.min(entry.currentPage, total);
   return { page, total, percent: Math.round((page / total) * 100) };
+}
+
+function renderContinueReading() {
+  const reading = allBooks
+    .filter(book => shelf.get(book.id)?.status === 'lendo' &&
+      (book.stableFile || (book.file && ['', 'pdf'].includes(bookFileType(book)))))
+    .sort((a, b) => (Date.parse(shelf.get(b.id).updatedAt) || 0) - (Date.parse(shelf.get(a.id).updatedAt) || 0));
+
+  continueReadingList.replaceChildren();
+  continueReading.hidden = reading.length === 0;
+  for (const book of reading) {
+    const entry = shelf.get(book.id);
+    const item = add('li', 'continue-reading-card', '', continueReadingList);
+    const cover = add('div', 'continue-reading-cover', '', item);
+    cover.setAttribute('aria-hidden', 'true');
+    paintCover(cover, book);
+    const details = add('div', 'continue-reading-details', '', item);
+    add('h3', '', book.title, details);
+    if (book.author) add('p', '', book.author, details);
+    if (entry.currentPage) {
+      const position = 'Página ' + entry.currentPage;
+      const total = Number(entry.pageCount);
+      add('p', '', total >= entry.currentPage ? position + ' de ' + total : position, details);
+    }
+    const label = entry.currentPage ? 'Continuar leitura' : 'Começar leitura';
+    const link = add('a', 'continue-reading-link', label, details);
+    // Sem parâmetro de página, o leitor busca o progresso mais recente ao abrir.
+    link.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
+    link.setAttribute('aria-label', label + ': ' + book.title);
+  }
 }
 
 function paintShelf() {
@@ -384,6 +420,7 @@ async function saveShelfStatus(book, status, select) {
     const entry = result.entry;
     if (entry && (entry.status || entry.currentPage)) shelf.set(book.id, entry);
     else shelf.delete(book.id);
+    renderContinueReading();
   } catch (err) {
     console.error(err);
     alert(err.message || 'Não foi possível atualizar sua estante.');
@@ -462,7 +499,7 @@ async function load() {
   try {
     const result = await api('/api/books');
     const items = result.books || [];
-    if (MOSTRAR_FAVORITOS) await loadFavs();
+    await loadReadingState();
     const groups = new Map();
     items.filter(d => d.title).forEach(d => {
       const genre = (d.genre || 'Outros').trim();
@@ -487,6 +524,7 @@ async function load() {
     }
     groups.forEach((books, genre) => buildRow(genre, books));
     allBooks = [...groups.values()].flat();
+    renderContinueReading();
     renderMyList();
     paintShelf();
     if (!groups.size) empty.hidden = false;
@@ -499,6 +537,19 @@ async function load() {
     empty.hidden = false;
   }
 }
+
+window.addEventListener('pageshow', async event => {
+  if (!event.persisted || !allBooks.length) return;
+  try {
+    await loadReadingState();
+    renderContinueReading();
+    renderMyList();
+    paintHearts();
+    paintShelf();
+  } catch (error) {
+    console.error(error);
+  }
+});
 
 document.addEventListener('keydown', e => {
   if (!e.key.startsWith('Arrow') || modal.open || e.target.id === 'search') return;
