@@ -125,7 +125,11 @@ function open(book) {
   cover.type = 'button';
   cover.setAttribute('aria-label', book.cover ? 'Ampliar capa do livro' : 'Capa indisponível');
   cover.style.setProperty('--h', book.hue);
-  paintCover(cover, book);
+  if (book.cover) {
+    const image = add('img', '', '', cover);
+    image.alt = 'Capa de ' + book.title;
+    image.src = book.cover;
+  }
   if (book.cover) {
     cover.title = 'Clique para ampliar a capa';
     cover.onclick = () => {
@@ -139,15 +143,17 @@ function open(book) {
   const bookInfo = add('div', 'm-book-info', '', bookTop);
   add('p', 'm-genre', book.genre, bookInfo);
   add('h3', 'm-title', book.title, bookInfo);
-  add('p', 'm-author', book.author, bookInfo);
+  const byline = add('div', 'm-byline', '', bookInfo);
+  add('p', 'm-author', book.author, byline);
   add('p', 'm-description', book.desc, bookInfo);
+  const tools = add('div', 'm-tools', '', bookInfo);
   const info = add('dl', 'm-info', '', bookInfo);
   const item = (k, v) => {
     const box = add('div', '', '', info);
     add('dt', '', k, box);
     add('dd', '', v, box);
   };
-  const ratingBox = add('div', 'm-rating', '', bookInfo);
+  const ratingBox = add('div', 'm-rating', '', byline);
   add('strong', 'm-rating-title', 'Sua avaliação', ratingBox);
   const stars = add('div', 'm-rating-stars', '', ratingBox);
   stars.setAttribute('role', 'group');
@@ -173,7 +179,7 @@ function open(book) {
       : 'Ainda sem avaliações';
   };
   paintRating();
-  const bookActions = add('div', 'm-book-actions', '', ratingBox);
+  const bookActions = add('div', 'm-book-actions', '', byline);
   const discussionsButton = add('button', 'm-discussions', '', bookActions);
   discussionsButton.type = 'button';
   add('span', 'm-discussions-label', 'Discussões', discussionsButton);
@@ -200,7 +206,7 @@ function open(book) {
   item('Tipo de arquivo', type ? type.toUpperCase() : 'Link externo');
   item('Páginas', book.pages || 'Não informado');
   const canRead = Boolean(book.file) && (type === 'pdf' || type === '');
-  const shelfBox = add('div', 'm-shelf', '', body);
+  const shelfBox = add('div', 'm-shelf', '', bookInfo);
   const shelfLabel = add('label', 'm-shelf-label', '', shelfBox);
   add('span', '', 'Na estante', shelfLabel);
   const statusSelect = add('select', 'm-shelf-select', '', shelfLabel);
@@ -212,7 +218,22 @@ function open(book) {
   api('/api/notes?bookId=' + encodeURIComponent(book.id) + '&countOnly=1')
     .then(result => { if (result.noteCount) notesLink.textContent = 'Minhas anotações (' + result.noteCount + ')'; })
     .catch(() => {});
-  const read = canRead ? add('a', 'm-read', '', body) : null;
+  const read = canRead ? add('a', 'm-read', '', tools) : null;
+  function icon(control, path, label) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    const shape = document.createElementNS(svg.namespaceURI, 'path');
+    shape.setAttribute('d', path);
+    svg.append(shape);
+    control.replaceChildren(svg);
+    control.setLabel = value => {
+      control.setAttribute('aria-label', value);
+      control.title = value;
+    };
+    control.setLabel(label);
+  }
+  if (read) icon(read, 'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21', 'Ler no site');
   if (read) read.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
   book._paintShelf = () => {
     const entry = shelf.get(book.id);
@@ -224,25 +245,26 @@ function open(book) {
       const track = add('i', 'm-progress-track', '', progressBox);
       add('i', '', '', track).style.width = progress.percent + '%';
     }
-    if (read) read.textContent = entry?.currentPage > 1 && entry?.status !== 'lido'
-      ? '▶ Continuar leitura · pág. ' + entry.currentPage
-      : '▶ Ler no site';
+    if (read) read.setLabel( entry?.currentPage > 1 && entry?.status !== 'lido'
+      ? 'Continuar leitura · pág. ' + entry.currentPage
+      : 'Ler no site');
   };
   book._paintShelf();
   if (MOSTRAR_FAVORITOS) {
-    const fav = add('button', 'm-fav', '', body);
+    const fav = add('button', 'm-fav', '', tools);
     fav.type = 'button';
+    icon(fav, 'M12 21L3 12C-2 5 7 0 12 6C17 0 26 5 21 12Z', 'Adicionar à minha lista');
     fav.dataset.fav = book.id;
     fav.onclick = () => toggleFav(book);
   }
-  const link = add('a', canRead ? 'm-download secondary' : 'm-download', !book.file ? '↓ Baixar PDF de exemplo' : type ? '↓ Baixar ' + type.toUpperCase() : '↓ Baixar arquivo', body);
+  const link = add('a', canRead ? 'm-download secondary' : 'm-download', !book.file ? '↓ Baixar PDF de exemplo' : type ? '↓ Baixar ' + type.toUpperCase() : '↓ Baixar arquivo', tools);
   const name = (book.file && linkName(book.file)) || slug(book.title) + (book.file ? (type ? '.' + type : '') : '-exemplo.pdf');
   if (pdfUrl) URL.revokeObjectURL(pdfUrl);
   pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
   link.href = b2Download || book.file || pdfUrl;
   link.download = name;
   if (book.protectedPdf || book.stableFile || b2Download) {
-    const notice = add('p', 'm-note', '', body);
+    const notice = add('p', 'm-note', '', tools);
     notice.setAttribute('role','status');
     notice.style.gridColumn='1/-1';
     notice.hidden=true;
@@ -275,7 +297,9 @@ function open(book) {
   }
   else if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
   else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
+  icon(link, 'M12 3V15M6 9L12 15L18 9M4 15V21H20V15', link.textContent.slice(2));
   paintHearts();
+  modal.scrollTop = 0;
   if (!modal.open) modal.showModal();
 }
 
@@ -499,9 +523,8 @@ function paintHearts() {
     const on = favs.has(el.dataset.fav);
     el.classList.toggle('on', on);
     el.setAttribute('aria-pressed', on);
-    el.textContent = el.classList.contains('m-fav')
-      ? (on ? '♥ Na minha lista' : '♡ Adicionar à minha lista')
-      : (on ? '♥' : '♡');
+    if (el.classList.contains('m-fav')) el.setLabel(on ? 'Remover da minha lista' : 'Adicionar à minha lista');
+    else el.textContent = on ? '♥' : '♡';
   });
 }
 
