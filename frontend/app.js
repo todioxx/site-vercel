@@ -136,7 +136,18 @@ function open(book) {
   } else {
     cover.disabled = true;
   }
-  const ratingBox = add('div', 'm-rating', '', bookTop);
+  const bookInfo = add('div', 'm-book-info', '', bookTop);
+  add('p', 'm-genre', book.genre, bookInfo);
+  add('h3', 'm-title', book.title, bookInfo);
+  add('p', 'm-author', book.author, bookInfo);
+  add('p', 'm-description', book.desc, bookInfo);
+  const info = add('dl', 'm-info', '', bookInfo);
+  const item = (k, v) => {
+    const box = add('div', '', '', info);
+    add('dt', '', k, box);
+    add('dd', '', v, box);
+  };
+  const ratingBox = add('div', 'm-rating', '', bookInfo);
   add('strong', 'm-rating-title', 'Sua avaliação', ratingBox);
   const stars = add('div', 'm-rating-stars', '', ratingBox);
   stars.setAttribute('role', 'group');
@@ -183,16 +194,6 @@ function open(book) {
     location.href = '/discussions.html?bookId=' + encodeURIComponent(book.id);
   };
   book._paintRating = paintRating;
-  add('p', '', book.genre, body);
-  add('h3', '', book.title, body);
-  add('p', '', book.author, body);
-  add('p', '', book.desc, body);
-  const info = add('dl', 'm-info', '', body);
-  const item = (k, v) => {
-    const box = add('div', '', '', info);
-    add('dt', '', k, box);
-    add('dd', '', v, box);
-  };
   const b2Download = book.stableFile ? (b2DownloadUrl(book.file) ? book.stableFile+'&download=1' : null) : b2DownloadUrl(book.file);
   const type = b2Download ? 'pdf' : bookFileType(book);
   item('Primeira publicação', String(book.year || 'Não informada'));

@@ -196,3 +196,25 @@ body.gated:not(.ok){visibility:hidden}
 .curiosity-next:disabled{opacity:.5;cursor:wait}
 .curiosity-status{min-height:14px;margin-top:8px;color:#898692;font-size:10px}
 @media(max-width:600px){.curiosity-panel{padding:21px 18px 16px}.curiosity-footer{align-items:flex-start;flex-direction:column}.curiosity-next{align-self:flex-start}.curiosity-body{font-size:13px}}
+
+/* Detalhes do livro: capa em destaque e informações em uma coluna legível. */
+#modal{width:min(920px,94vw);max-height:min(92dvh,900px);padding:clamp(20px,4vw,38px)}
+#modalBody{display:grid;gap:0}
+.m-book-top{display:grid;grid-template-columns:minmax(210px,.78fr) minmax(0,1.22fr);align-items:start;gap:clamp(24px,4vw,48px);margin:0 0 24px}
+.m-book-top .m-cover{width:100%;height:auto;aspect-ratio:21/30;max-height:min(66vh,620px);min-height:280px;flex:none;margin:0;border-radius:16px;box-shadow:0 22px 54px #0009,0 0 0 1px #ffffff26;position:relative}
+.m-book-info{min-width:0;padding:8px 0}
+.m-genre{margin:0!important;color:#c4b8ff!important;font-size:12px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.m-book-info .m-title{margin:8px 42px 8px 0;font-size:clamp(30px,4vw,46px);line-height:1.08;overflow-wrap:anywhere}
+.m-book-info .m-author{margin:0;color:#d0ced8;font-size:16px}
+.m-book-info .m-description{margin:22px 0 0;color:#c3c0ca;line-height:1.8;font-size:14px;white-space:pre-line}
+.m-book-info .m-info{gap:16px 28px;margin:22px 0;padding:16px 0}
+.m-book-info .m-rating{padding-top:4px}
+.m-shelf{padding-top:4px}
+@media(max-width:620px){
+  #modal{width:min(560px,94vw);padding:22px 18px;max-height:94dvh}
+  .m-book-top{grid-template-columns:minmax(0,1fr);gap:24px;margin-bottom:20px}
+  .m-book-top .m-cover{width:min(68vw,280px);min-height:0;max-height:54dvh;justify-self:center}
+  .m-book-info{padding:0}
+  .m-book-info .m-title{font-size:clamp(28px,8vw,38px);margin-right:36px}
+  .m-book-info .m-description{margin-top:17px;font-size:13px}
+}
