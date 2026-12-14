@@ -7,7 +7,7 @@
 <title>Perfil — Todiox</title>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="profile.css">
+<link rel="stylesheet" href="profile.css?v=shelf-1">
 </head>
 <body>
 <div id="ambient"></div>
@@ -61,9 +61,32 @@
   </section>
   <section id="profileStats" class="profile-stats" aria-label="Estatísticas de leitura" hidden></section>
 
-  <section id="profileShelfSection" class="profile-section" hidden>
-    <h2>Estante de leitura</h2>
-    <div id="profileShelf" class="profile-books"></div>
+  <section id="profileShelfSection" class="profile-section" aria-labelledby="profileShelfTitle" hidden>
+    <h2 id="profileShelfTitle" tabindex="-1">Estante de leitura</h2>
+    <div id="profileShelfFilters" class="profile-shelf-filters" hidden>
+      <label for="profileShelfSearch">Buscar na estante
+        <input id="profileShelfSearch" type="search" placeholder="Título ou autor">
+      </label>
+      <label for="profileShelfFilter">Status
+        <select id="profileShelfFilter">
+          <option value="all">Todos</option>
+          <option value="lendo">Lendo</option>
+          <option value="quero_ler">Quero ler</option>
+          <option value="lido">Lidos</option>
+          <option value="abandonado">Abandonados</option>
+          <option value="none">Sem status</option>
+        </select>
+      </label>
+    </div>
+    <p id="profileShelfMessage" class="profile-shelf-message" role="status"></p>
+    <div id="profileShelf" class="profile-books profile-shelf-books"></div>
+    <div id="profileShelfPagination" class="profile-shelf-pagination" role="group" aria-label="Paginação da estante" hidden>
+      <p id="profileShelfPage" role="status"></p>
+      <div>
+        <button id="profileShelfPrevious" class="pill" type="button">Anterior</button>
+        <button id="profileShelfNext" class="pill" type="button">Próxima</button>
+      </div>
+    </div>
   </section>
   <section id="profileFavoritesSection" class="profile-section" hidden>
     <h2>Favoritos</h2>
@@ -78,6 +101,6 @@
     <div id="discoverResults" class="discover-results"></div>
   </section>
 </main>
-<script type="module" src="profile.js"></script>
+<script type="module" src="profile.js?v=shelf-1"></script>
 </body>
 </html>

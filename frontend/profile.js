@@ -19,11 +19,24 @@ const discoverSection = $('#discoverSection');
 const discoverInput = $('#discoverSearch');
 const discoverMessage = $('#discoverMessage');
 const discoverResults = $('#discoverResults');
+const shelfSection = $('#profileShelfSection');
+const shelfList = $('#profileShelf');
+const shelfSearch = $('#profileShelfSearch');
+const shelfFilter = $('#profileShelfFilter');
+const shelfMessage = $('#profileShelfMessage');
+const shelfPrevious = $('#profileShelfPrevious');
+const shelfNext = $('#profileShelfNext');
+const SHELF_PAGE_SIZE = 6;
+const SHELF_LABELS = { lendo: 'Lendo', quero_ler: 'Quero ler', lido: 'Lido', abandonado: 'Abandonado' };
 const params = new URLSearchParams(location.search);
 let requestedUsername = params.get('username');
 let currentProfile = null;
 let searchTimer = null;
 let searchSequence = 0;
+let shelfBooks = [];
+let shelfPage = 1;
+let canEditShelf = false;
+let shelfSaving = false;
 
 function add(tag, className, text, parent) {
   const element = document.createElement(tag);
@@ -79,7 +92,7 @@ function renderStats(stats) {
   section.hidden = false;
 }
 
-function renderBooks(target, books, includeStatus = false) {
+function renderBooks(target, books, { includeStatus = false, editable = false } = {}) {
   target.replaceChildren();
   if (!books.length) {
     add('p', 'profile-message', 'Nenhum livro para exibir.', target);
@@ -100,16 +113,130 @@ function renderBooks(target, books, includeStatus = false) {
     const text = add('div', '', undefined, card);
     add('h3', '', book.title, text);
     add('p', '', book.author || 'Autor não informado', text);
-    if (includeStatus && book.status) {
-      const labels = { quero_ler: 'Quero ler', lendo: 'Lendo', lido: 'Lido', abandonado: 'Abandonado' };
-      add('p', 'profile-book-status', labels[book.status] || '', text);
+    if (includeStatus && !editable && SHELF_LABELS[book.status]) {
+      add('p', 'profile-book-status', SHELF_LABELS[book.status], text);
     }
     if (includeStatus && book.currentPage) {
       const total = book.pageCount ? ' de ' + Number(book.pageCount).toLocaleString('pt-BR') : '';
       add('p', 'profile-book-status', 'Página ' + Number(book.currentPage).toLocaleString('pt-BR') + total, text);
     }
+    if (editable) {
+      const actions = add('div', 'profile-shelf-actions', undefined, text);
+      if (book.status === 'lendo' && book.currentPage) {
+        const link = add('a', '', 'Continuar leitura', actions);
+        link.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
+        link.setAttribute('aria-label', 'Continuar leitura de ' + book.title);
+      }
+      const select = add('select', 'profile-shelf-select', undefined, actions);
+      select.dataset.bookId = book.id;
+      select.setAttribute('aria-label', 'Status de leitura de ' + book.title);
+      add('option', '', 'Sem status', select).value = '';
+      for (const [value, label] of Object.entries(SHELF_LABELS)) {
+        add('option', '', label, select).value = value;
+      }
+      select.value = book.status || '';
+      select.disabled = shelfSaving;
+      select.onchange = () => changeShelfStatus(book, select);
+    }
   });
 }
+
+const normalizeSearch = value => value.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase('pt-BR').trim();
+
+function renderShelf() {
+  const filter = shelfFilter.value;
+  const query = normalizeSearch(shelfSearch.value);
+  const matching = shelfBooks.filter(book =>
+    (filter === 'all' || filter === (book.status || 'none')) &&
+    normalizeSearch(book.title + ' ' + (book.author || '')).includes(query)
+  );
+  const pageCount = Math.max(1, Math.ceil(matching.length / SHELF_PAGE_SIZE));
+  shelfPage = Math.max(1, Math.min(shelfPage, pageCount));
+  const start = (shelfPage - 1) * SHELF_PAGE_SIZE;
+  const visible = matching.slice(start, start + SHELF_PAGE_SIZE);
+
+  $('#profileShelfFilters').hidden = shelfBooks.length === 0;
+  if (visible.length) {
+    renderBooks(shelfList, visible, { includeStatus: true, editable: canEditShelf });
+  } else {
+    shelfList.replaceChildren();
+    const label = shelfBooks.length ? 'Nenhum livro corresponde a esta busca ou filtro.' : 'Nenhum livro na estante.';
+    add('p', 'profile-message profile-shelf-empty', label, shelfList);
+  }
+  $('#profileShelfPagination').hidden = pageCount === 1;
+  $('#profileShelfPage').textContent = pageCount > 1
+    ? (start + 1) + '–' + (start + visible.length) + ' de ' + matching.length + ' livros'
+    : '';
+  shelfPrevious.disabled = shelfPage <= 1;
+  shelfNext.disabled = shelfPage >= pageCount;
+}
+
+async function changeShelfStatus(book, select) {
+  if (!canEditShelf || shelfSaving) return;
+  const status = select.value || null;
+  if (status === (book.status || null)) return;
+  const restoreFocus = document.activeElement === select;
+  shelfSaving = true;
+  shelfList.querySelectorAll('select').forEach(control => { control.disabled = true; });
+  shelfMessage.textContent = 'Salvando status…';
+  try {
+    const { entry } = await api('/api/favorites', { method: 'PATCH', body: { bookId: book.id, status } });
+    // Mantém a atualização visível mesmo se a consulta das estatísticas falhar.
+    const updated = { ...book, ...entry };
+    shelfBooks = shelfBooks.filter(item => item.id !== book.id);
+    if (updated.status || updated.currentPage) shelfBooks.unshift(updated);
+    shelfMessage.textContent = book.title + ' · ' + (SHELF_LABELS[updated.status] || 'Sem status');
+    try {
+      const profile = await api('/api/profile');
+      shelfBooks = profile.shelf || [];
+      renderStats(profile.stats);
+    } catch {
+      shelfMessage.textContent += ' · Estatísticas serão atualizadas ao reabrir o perfil.';
+    }
+  } catch (error) {
+    shelfMessage.textContent = error.message || 'Não foi possível alterar o status.';
+  } finally {
+    shelfSaving = false;
+    renderShelf();
+    if (restoreFocus && document.activeElement === document.body) {
+      const controls = [...shelfList.querySelectorAll('select')];
+      const next = controls.find(control => control.dataset.bookId === book.id)
+        || controls[0] || (shelfBooks.length ? shelfFilter : $('#profileShelfTitle'));
+      next.focus({ preventScroll: true });
+    }
+  }
+}
+
+function resetShelfPage() {
+  shelfPage = 1;
+  renderShelf();
+}
+
+function turnShelfPage(direction) {
+  shelfPage += direction;
+  renderShelf();
+  if (direction > 0 && shelfNext.disabled) shelfPrevious.focus();
+  if (direction < 0 && shelfPrevious.disabled) shelfNext.focus();
+}
+
+shelfSearch.addEventListener('input', resetShelfPage);
+shelfFilter.addEventListener('change', resetShelfPage);
+shelfPrevious.addEventListener('click', () => turnShelfPage(-1));
+shelfNext.addEventListener('click', () => turnShelfPage(1));
+
+window.addEventListener('pageshow', async event => {
+  if (!event.persisted || !canEditShelf || shelfSaving) return;
+  const previousShelf = shelfBooks;
+  try {
+    const profile = await api('/api/profile');
+    if (shelfSaving || shelfBooks !== previousShelf) return;
+    shelfBooks = profile.shelf || [];
+    renderStats(profile.stats);
+    renderShelf();
+  } catch (error) {
+    console.error(error);
+  }
+});
 
 function imageSource(value) {
   if (typeof value !== 'string') return '';
@@ -154,29 +281,23 @@ function renderProfile(result) {
   overview.hidden = false;
   message.hidden = true;
 
-  const privateNote = $('#profilePrivacyNote');
-  privateNote.hidden = true;
+  canEditShelf = Boolean(result.isOwn);
+  const shelfVisible = canEditShelf || Boolean(profile.shelfVisible);
+  ownerControls.hidden = !canEditShelf;
+  $('#profilePrivacyNote').hidden = shelfVisible;
   if (result.isOwn) {
-    ownerControls.hidden = false;
     fillEditor(profile);
     setEditing(false);
     setVisibility(profile.profileVisible);
-    $('#profileShelfSection').hidden = false;
-    $('#profileFavoritesSection').hidden = false;
-    renderBooks($('#profileShelf'), result.shelf || [], true);
+  }
+  const favoritesSection = $('#profileFavoritesSection');
+  shelfSection.hidden = !shelfVisible;
+  favoritesSection.hidden = !shelfVisible;
+  shelfBooks = shelfVisible ? (result.shelf || []) : [];
+  renderStats(shelfVisible ? result.stats : null);
+  if (shelfVisible) {
+    renderShelf();
     renderBooks($('#profileFavorites'), result.favorites || []);
-    renderStats(result.stats);
-  } else {
-    ownerControls.hidden = true;
-    const shelfVisible = Boolean(profile.shelfVisible);
-    privateNote.hidden = shelfVisible;
-    $('#profileShelfSection').hidden = !shelfVisible;
-    $('#profileFavoritesSection').hidden = !shelfVisible;
-    renderStats(shelfVisible ? result.stats : null);
-    if (shelfVisible) {
-      renderBooks($('#profileShelf'), result.shelf || [], true);
-      renderBooks($('#profileFavorites'), result.favorites || []);
-    }
   }
   discoverSection.hidden = !result.canDiscover;
 }

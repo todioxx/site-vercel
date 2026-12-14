@@ -39,7 +39,7 @@ async function profileContent(sql, userId) {
       FROM favorites f JOIN books b ON b.id = f.book_id
       WHERE f.user_id = ${userId} AND (f.status IS NOT NULL OR f.current_page IS NOT NULL)
         AND b.published = true
-      ORDER BY f.updated_at DESC, f.created_at DESC LIMIT 100`,
+      ORDER BY f.updated_at DESC, f.created_at DESC, b.id`,
     sql`SELECT b.id, b.title, b.author, b.cover_url AS "coverUrl"
       FROM favorites f JOIN books b ON b.id = f.book_id
       WHERE f.user_id = ${userId} AND f.is_favorite = true AND b.published = true
@@ -74,6 +74,7 @@ export function createProfileHandler({ currentUserFn = currentUser, dbFn = db } 
         ? await profileContent(sql, profile.id)
         : { shelf: [], favorites: [], stats: null };
       const { id, ...publicProfile } = profile;
+      res.setHeader('Cache-Control', 'private, no-store');
       return json(res, 200, { profile: publicProfile, isOwn, canDiscover: Boolean(viewer), ...content });
     }
 

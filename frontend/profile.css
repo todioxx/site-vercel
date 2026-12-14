@@ -53,6 +53,20 @@
 .profile-book h3{font-size:13px;line-height:1.35;overflow-wrap:anywhere}
 .profile-book p{font-size:11px;color:#aaa8b2;margin-top:5px;overflow-wrap:anywhere}
 .profile-book .profile-book-status{color:#c8b8ff}
+.profile-shelf-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr);gap:12px;margin-bottom:14px;max-width:530px}
+.profile-shelf-filters label{display:grid;gap:5px;color:#d5d3de;font-size:12px;font-weight:700;min-width:0}
+.profile-shelf-filters input,.profile-shelf-filters select,.profile-shelf-select{width:100%;min-width:0;padding:8px 10px;border:1px solid #ffffff26;border-radius:10px;background:#27252e;color:inherit;font:inherit}
+.profile-shelf-books{grid-template-columns:repeat(3,minmax(0,1fr))}
+.profile-shelf-books .profile-book{align-items:start}
+.profile-shelf-actions{display:grid;justify-items:start;gap:7px;margin-top:8px;font-size:12px}
+.profile-shelf-actions a{color:#ded3ff;text-underline-offset:3px}
+.profile-shelf-select:disabled,.profile-shelf-pagination button:disabled{opacity:.5;cursor:default}
+.profile-shelf-empty{grid-column:1/-1}
+.profile-shelf-message,.profile-shelf-pagination p{color:#c9c6d1;font-size:13px}
+.profile-shelf-message:not(:empty){margin-bottom:12px}
+.profile-shelf-pagination{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-top:14px}
+.profile-shelf-pagination div{display:flex;gap:8px}
+@media(max-width:800px){.profile-shelf-books{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .discover-section{padding:20px;background:#ffffff06;border:1px solid #ffffff18;border-radius:20px}
 .discover-section>label{margin-bottom:8px}
 .discover-section input{max-width:560px}
@@ -87,6 +101,7 @@
   .profile-book img,.profile-book-placeholder{width:46px;height:62px}
   .discover-section{padding:15px}
 }
+@media(max-width:500px){.profile-shelf-books,.profile-shelf-filters{grid-template-columns:minmax(0,1fr)}}
 
 .profile-avatar.has-character{background:radial-gradient(circle at 50% 30%,#514176,#252238 72%)}
 .profile-character{display:block;width:64px;height:96px;object-fit:contain;image-rendering:pixelated;flex:0 0 auto}
