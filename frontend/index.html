@@ -31,9 +31,17 @@
 </section>
 <main>
   <section id="continue-reading" class="continue-reading" aria-labelledby="continue-reading-title" hidden>
-    <div class="head"><h2 id="continue-reading-title">Continuar lendo</h2></div>
+    <div class="head">
+      <h2 id="continue-reading-title">Continuar lendo</h2>
+      <button id="continue-reading-toggle" class="pill" type="button" aria-expanded="false" aria-controls="continue-reading-filter continue-reading-list" hidden>Ver todas</button>
+    </div>
+    <div id="continue-reading-filter" class="continue-reading-filter" hidden>
+      <input id="continue-reading-search" type="search" placeholder="Buscar nas leituras em andamento" aria-label="Buscar nas leituras em andamento">
+    </div>
     <ul id="continue-reading-list" class="continue-reading-list"></ul>
+    <p id="continue-reading-empty" class="continue-reading-empty" role="status" hidden>Nenhuma leitura encontrada.</p>
   </section>
+  <p id="continue-reading-status" class="continue-reading-status" role="status"></p>
   <div id="rows"></div>
 </main>
 <p id="empty" hidden>Nenhum livro encontrado.</p>
@@ -45,7 +53,7 @@
   <button id="coverViewerClose" class="cover-viewer-close" type="button" aria-label="Fechar imagem">×</button>
   <img id="coverViewerImage" alt="">
 </dialog>
-<script type="module" src="app.js?v=continue-reading-1"></script>
+<script type="module" src="app.js?v=continue-reading-2"></script>
 <script type="module" src="curiosity.js"></script>
 </body>
 </html>

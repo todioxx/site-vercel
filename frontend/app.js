@@ -3,10 +3,12 @@ import { api } from '/api-client.js';
 const hues = { 'romance': 330, 'ficcao-cientifica': 150, 'fantasia': 265, 'misterio': 205, 'classicos-brasileiros': 40 };
 const MOSTRAR_FAVORITOS = true; // se mudar para false, desabilita os favoritos (coração e Minha lista)
 const MOSTRAR_RECENTES = true; // se mudar para falso, desabilita categoria adicionados recentemente
+const CONTINUE_READING_LIMIT = 4;
 
 const $ = s => document.querySelector(s);
 const rows = $('#rows'), modal = $('#modal'), empty = $('#empty');
 const continueReading = $('#continue-reading'), continueReadingList = $('#continue-reading-list');
+const continueReadingToggle = $('#continue-reading-toggle'), continueReadingSearch = $('#continue-reading-search');
 const coverViewer = $('#coverViewer'), coverViewerImage = $('#coverViewerImage');
 const slug = s => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 let current, moved = false, pdfUrl, closing, drag = null;
@@ -16,6 +18,7 @@ const SHELF_STATUSES = [['', 'Sem status'], ['quero_ler', 'Quero ler'], ['lendo'
 const SHELF_LABELS = Object.fromEntries(SHELF_STATUSES);
 const busy = new Set();
 let allBooks = [];
+let continueReadingExpanded = false;
 
 function add(tag, cls, text, parent) {
   const el = document.createElement(tag);
@@ -372,9 +375,21 @@ function renderContinueReading() {
       (book.stableFile || (book.file && ['', 'pdf'].includes(bookFileType(book)))))
     .sort((a, b) => (Date.parse(shelf.get(b.id).updatedAt) || 0) - (Date.parse(shelf.get(a.id).updatedAt) || 0));
 
-  continueReadingList.replaceChildren();
   continueReading.hidden = reading.length === 0;
-  for (const book of reading) {
+  continueReadingToggle.hidden = reading.length <= CONTINUE_READING_LIMIT;
+  if (continueReadingToggle.hidden) continueReadingExpanded = false;
+  continueReadingToggle.setAttribute('aria-expanded', String(continueReadingExpanded));
+  continueReadingToggle.textContent = continueReadingExpanded ? 'Mostrar menos' : 'Ver todas (' + reading.length + ')';
+  $('#continue-reading-filter').hidden = !continueReadingExpanded;
+  if (!continueReadingExpanded) continueReadingSearch.value = '';
+
+  const query = slug(continueReadingSearch.value.trim());
+  const visible = continueReadingExpanded
+    ? reading.filter(book => slug(book.title + ' ' + book.author).includes(query))
+    : reading.slice(0, CONTINUE_READING_LIMIT);
+  $('#continue-reading-empty').hidden = !continueReadingExpanded || visible.length > 0;
+  continueReadingList.replaceChildren();
+  for (const book of visible) {
     const entry = shelf.get(book.id);
     const item = add('li', 'continue-reading-card', '', continueReadingList);
     const cover = add('div', 'continue-reading-cover', '', item);
@@ -389,12 +404,39 @@ function renderContinueReading() {
       add('p', '', total >= entry.currentPage ? position + ' de ' + total : position, details);
     }
     const label = entry.currentPage ? 'Continuar leitura' : 'Começar leitura';
-    const link = add('a', 'continue-reading-link', label, details);
+    const actions = add('div', 'continue-reading-actions', '', details);
+    const link = add('a', 'continue-reading-link', label, actions);
     // Sem parâmetro de página, o leitor busca o progresso mais recente ao abrir.
     link.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
     link.setAttribute('aria-label', label + ': ' + book.title);
+
+    const select = add('select', 'continue-reading-select', '', actions);
+    select.setAttribute('aria-label', 'Alterar status de ' + book.title);
+    const placeholder = add('option', '', 'Alterar status', select);
+    placeholder.value = '';
+    placeholder.disabled = true;
+    add('option', '', 'Marcar como lido', select).value = 'lido';
+    add('option', '', SHELF_LABELS.quero_ler, select).value = 'quero_ler';
+    add('option', '', SHELF_LABELS.abandonado, select).value = 'abandonado';
+    select.value = '';
+    select.onchange = async () => {
+      const status = select.value;
+      select.value = '';
+      if (!status || !await saveShelfStatus(book, status, select)) return;
+      $('#continue-reading-status').textContent = book.title + ' · ' + SHELF_LABELS[status];
+      if (document.activeElement === document.body) {
+        const next = continueReadingList.querySelector('select');
+        (next || (continueReadingToggle.hidden ? $('#search') : continueReadingToggle)).focus();
+      }
+    };
   }
 }
+
+continueReadingToggle.onclick = () => {
+  continueReadingExpanded = !continueReadingExpanded;
+  renderContinueReading();
+};
+continueReadingSearch.oninput = renderContinueReading;
 
 function paintShelf() {
   document.querySelectorAll('[data-shelf-tag]').forEach(el => {
@@ -421,9 +463,11 @@ async function saveShelfStatus(book, status, select) {
     if (entry && (entry.status || entry.currentPage)) shelf.set(book.id, entry);
     else shelf.delete(book.id);
     renderContinueReading();
+    return true;
   } catch (err) {
     console.error(err);
     alert(err.message || 'Não foi possível atualizar sua estante.');
+    return false;
   } finally {
     busy.delete('shelf:' + book.id);
     select.disabled = false;
@@ -552,7 +596,7 @@ window.addEventListener('pageshow', async event => {
 });
 
 document.addEventListener('keydown', e => {
-  if (!e.key.startsWith('Arrow') || modal.open || e.target.id === 'search') return;
+  if (!e.key.startsWith('Arrow') || modal.open || e.target.id === 'search' || continueReading.contains(e.target)) return;
   const lines = [...document.querySelectorAll('.row:not([hidden])')]
     .map(r => [...r.querySelectorAll('.card:not([hidden])')]);
   if (!lines.length) return;
