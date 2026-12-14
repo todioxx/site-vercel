@@ -511,8 +511,8 @@ async function start() {
   try {
     let loading;
     const source = book.protectedPdf
-      ? await (await import('/protected-pdf.js')).protectedSource(bookId, pdfjsLib, () => {
-          setMessage('Leitura interrompida. Verifique sua conexão e reabra o livro.', {href: location.href, label:'Reabrir'});
+      ? await (await import('/protected-pdf.js')).protectedSource(bookId, pdfjsLib, (cause) => {
+          setMessage(cause?.retryAfter ? cause.message : 'Leitura interrompida. Verifique sua conexão e reabra o livro.', {href: location.href, label:'Reabrir'});
           loading?.destroy().catch(() => {});
         })
       : {url};
@@ -531,6 +531,10 @@ async function start() {
     console.error(error);
     $('#noteOnPage').checked = false;
     $('#noteOnPage').disabled = true;
+    if (error.status === 429) {
+      setMessage(error.retryAfter ? error.message : 'Muitas solicitações de leitura. Aguarde antes de reabrir o livro.');
+      return;
+    }
     if (book.protectedPdf) {
       setMessage('Não foi possível abrir o PDF protegido. Confira seu login e tente novamente.', {href: location.href, label: 'Reabrir'});
       return;

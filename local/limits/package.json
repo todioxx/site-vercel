@@ -1,0 +1,1 @@
+{"name":"todiox-limits-local","private":true,"type":"module","dependencies":{"@electric-sql/pglite":"0.3.14","bcryptjs":"3.0.3"}}

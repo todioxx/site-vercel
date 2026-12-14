@@ -1,3 +1,4 @@
+import {allowPdf} from '../lib/pdf-limits.js';
 import {pilotKey, openProtectedBook} from '../storage/pdf-pilot.js';
 import { reserveHash } from '../storage/reservations.js';
 import { currentUser } from '../lib/auth.js';
@@ -59,12 +60,16 @@ export default async function handler(req,res){
     if(!validKey(key))return json(res,400,{message:'PDF inválido.'});
     const sql=db();
     const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(key)+(provider==='coritan'?'&provider=coritan':'');
-    const books=await sql`SELECT title FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url=${canonical} LIMIT 1`;
+    const books=await sql`SELECT id,title FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url=${canonical} LIMIT 1`;
     const book=books[0];
     if(!book)return json(res,404,{message:'PDF não encontrado.'});
     if(provider==='coritan' && key===pilotKey) return openProtectedBook(res,req.query?.download==='1');
+    if(req.query?.download!==undefined && !['0','1'].includes(req.query.download))return json(res,400,{message:'Modo inválido.'});
     const filename=req.query?.download==='1' ? (String(book.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf' : null;
-    res.setHeader('Location',downloadPdf(provider,key,filename));
+    if(!await allowPdf(sql,res,user.id,book.id,filename?'download':'read'))return;
+    const url=downloadPdf(provider,key,filename);
+    if(filename && req.headers['x-pdf-response']==='json')return json(res,200,{url,attachment:true});
+    res.setHeader('Location',url);
     res.statusCode=302;return res.end();
   }catch(error){ console.error('[pdf-file] Storage/API failure:',error); return json(res,503,{message:'Não foi possível acessar o armazenamento. Confira a configuração.'}); }
 }

@@ -12,6 +12,8 @@ export default async function handler(req,res){
  if(!secret||actual.length!==expected.length||!timingSafeEqual(actual,expected))return json(res,401,{message:'Unauthorized'});
  try{
   const sql=db();
+  try { await sql`SELECT pdf_limit_cleanup()`; }
+  catch (error) { console.error("[pdf-limit-cleanup]",error.code); }
   const recovery=await sql`SELECT count(*)::int AS count FROM storage_recovery_review`;
   const candidates=await sql`SELECT count(*)::int AS count FROM storage_staging_cleanup_candidates WHERE cleanup_finished_at IS NULL`;
   const recoveryEnabled=process.env.VERCEL_ENV==='production'&&process.env.STORAGE_RECOVERY_ENABLED==='true'&&process.env.STORAGE_EXECUTOR_ENABLED==='true';

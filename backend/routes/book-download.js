@@ -1,3 +1,4 @@
+import {allowPdf} from '../lib/pdf-limits.js';
 import {pilotKey, pilotId, openProtectedBook} from '../storage/pdf-pilot.js';
 import {sign} from 'node:crypto';
 import {currentUser} from '../lib/auth.js';
@@ -22,6 +23,7 @@ export default async function handler(req,res){
     if(!a)return json(res,404,{message:'PDF indisponível.'});
     if(req.query?.proxy==='teste'){
       if(id!==pilotId)return json(res,404,{message:'Teste indisponível.'});
+      if(!await allowPdf(sql,res,user.id,id,'read'))return;
       return await checkProxy(res,a);
     }
     const mode=req.headers['x-pdf-mode'];
@@ -29,12 +31,16 @@ export default async function handler(req,res){
       if(id!==pilotId || a.bucket!=='configured-pdf-bucket')return json(res,404,{message:'PDF indisponível.'});
       if(!mode)return openProtectedBook(res,req.query?.download==='1');
       if(mode!=='read' && mode!=='download')return json(res,400,{message:'Modo inválido.'});
+      if(!await allowPdf(sql,res,user.id,id,mode))return;
       const ticket=signTicket(a,mode);
       return json(res,200,{ticket});
     }
     if(mode)return json(res,409,{message:'Reabra o livro no catálogo.'});
+    if(req.query?.download!==undefined && !['0','1'].includes(req.query.download))return json(res,400,{message:'Modo inválido.'});
+    const kind=req.query?.download==='1'?'download':'read';
     let url;
     if(a.provider==='github'&&a.bucket==='todioxx/livros'&&/^PDFs\/[a-zA-Z0-9._-]+\.pdf$/.test(a.object_key)){
+      if(!await allowPdf(sql,res,user.id,id,kind))return;
       url='https://raw.githubusercontent.com/todioxx/livros/main/'+a.object_key;
     }else if(['backblaze','coritan'].includes(a.provider)&&a.bucket==='configured-pdf-bucket'){
       const hybrid=new RegExp('^PDFs/[a-z0-9]+(?:-[a-z0-9]+)*--'+a.sha256+'--[a-f0-9]{32}\\.pdf$');
@@ -44,10 +50,12 @@ export default async function handler(req,res){
       const name=req.query?.download==='1'
         ? (String(a.title).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf'
         : null;
+      if(!await allowPdf(sql,res,user.id,id,kind))return;
       url=downloadPdf(a.provider,a.object_key,name);
     }else{
       return json(res,409,{message:'Localização inválida.'});
     }
+    if(kind==='download' && req.headers['x-pdf-response']==='json')return json(res,200,{url,attachment:a.provider!=='github'});
     res.setHeader('Location',url);
     res.statusCode=302;
     return res.end();

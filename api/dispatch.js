@@ -1,3 +1,4 @@
+import pdfLimits from '../backend/routes/admin/pdf-limits.js';
 import { json } from '../backend/lib/http.js';
 
 import githubUploadToken from '../backend/routes/admin/github-upload-token.js';
@@ -30,6 +31,7 @@ import pdfFile from '../backend/routes/pdf-file.js';
 import storageCron from '../backend/routes/storage-cron.js';
 
 const routes = new Map([
+  ['admin/pdf-limits', pdfLimits],
   ['storage-cron', storageCron],
   ['pdf-file', pdfFile],
   ['book-download', bookDownload],

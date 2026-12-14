@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Limites de acesso — Todiox</title>
+<link rel="stylesheet" href="/admin-limits.css">
+<script type="module" src="/admin-limits.js"></script>
+</head>
+<body>
+<header><a href="/admin.html">‹ &nbsp; Todiox &nbsp; / &nbsp; Administração</a><a href="/">Abrir catálogo ↗</a></header>
+<main>
+<div class="row"><h1>Limites de acesso</h1><button id="refresh">Atualizar</button></div>
+<p id="feedback" role="status">Consultando limites…</p>
+<div id="content" hidden>
+<section>
+<form id="rules">
+<div class="row"><h2>Regras por conta</h2><label class="switch"><input type="checkbox" name="enabled">Aplicar limites</label></div>
+<p>Contamos as autorizações emitidas pelo site. A leitura e o download têm contagens independentes.</p>
+<div id="fields"></div>
+<p id="explain"></p>
+<div class="actions"><button class="primary">Salvar regras</button><button type="button" id="restore">Restaurar padrões</button></div>
+</form>
+</section>
+<section><div class="row"><h2>Consumo por conta</h2><input type="search" id="search" aria-label="Buscar usuário" placeholder="Buscar usuário"></div>
+<p>Os totais consideram os últimos 60 minutos e as últimas 24 horas. Contas isentas não acumulam novas contagens.</p>
+<div class="scroll"><table><thead><tr><th>Usuário</th><th>Downloads · 1 h</th><th>Downloads · 24 h</th><th>Leitura · 1 min</th><th>Situação</th><th>Ações</th></tr></thead><tbody id="accounts"></tbody></table></div>
+</section>
+<section><h2>Ocorrências recentes</h2>
+<p>Até 50 registros dos últimos 30 dias. Repetições no mesmo minuto são agrupadas.</p>
+<div class="scroll"><table><thead><tr><th>Horário local</th><th>Conta</th><th>Tipo</th><th>Motivo</th><th>Livro</th></tr></thead><tbody id="events"></tbody></table></div>
+</section>
+</div>
+</main></body></html>

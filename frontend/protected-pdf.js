@@ -7,7 +7,7 @@ async function authorize(id, mode) {
     redirect: 'error', cache: 'no-store'
   });
   const data = await res.json();
-  if (!res.ok || !data.ticket) throw new Error(data.message || 'Reabra o livro no catálogo.');
+  if (!res.ok || !data.ticket) throw Object.assign(new Error(data.message || 'Reabra o livro no catálogo.'), {status:res.status,retryAfter:data.retryAfter});
   return data.ticket;
 }
 

@@ -749,3 +749,13 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 ---
 
 **Manutenção desta documentação:** revise o README sempre que houver mudanças relevantes na arquitetura, nas APIs, no schema, nas variáveis de ambiente ou nos fluxos de autenticação e administração.
+
+### Controle de autorizações de PDF por conta
+
+Veja [TESTE-LOCAL.md](TESTE-LOCAL.md) para o teste isolado com PGlite, sem credenciais. O script usa Node 24 ou Node 22.15+ com registerHooks. Ao usar outro banco, aplique primeiro a migração específica [022_pdf_limits.sql](backend/migrations/022_pdf_limits.sql) em um ambiente de teste com users.id UUID e books.id TEXT. Não execute o schema histórico inteiro em um banco existente.
+
+O backend chama pdf_authorize nas rotas book-download e pdf-file com os IDs obtidos da sessão aprovada e do catálogo. O piloto usa X-PDF-Mode e o diagnóstico consome uma autorização de leitura. A cota se aplica à emissão, inclusive quando a transferência falha depois. URLs já emitidas, acessos diretos aos provedores, links externos cadastrados fora dessas rotas e transferências internas do Worker estão fora dessa contagem. Uma autorização de leitura também pode carregar o PDF completo. O mecanismo não filtra tráfego antes da função da Vercel.
+
+O PostgreSQL serializa as decisões por conta e tipo com FOR UPDATE. As janelas móveis de download são de 3 segundos entre autorizações, 3 por livro em 5 minutos, 10 por minuto, 30 por hora e 100 em 24 horas. A leitura permite 30 autorizações por minuto. Por padrão, 10 recusas no minuto iniciado pela primeira recusa bloqueiam só aquela ação durante 15 minutos. O erro 429 inclui Retry-After em segundos. Os contadores têm no máximo duas linhas por usuário, com histórico limitado pelas cotas. A rotina storage-cron limpa contadores inativos após 25 horas e eventos após 30 dias, preservando isenções.
+
+Administração → Limites de acesso usa GET e PATCH /api/admin/pdf-limits. Ações save, restore, reset, exempt e enforce exigem administrador. Ajustes valem na próxima autorização. Pausar preserva contadores anteriores, mas não conta novas emissões. Zerar, conceder ou retirar uma isenção limpa os dois contadores da conta e registra o evento. Os demais limites do sistema, como os de login, são independentes.

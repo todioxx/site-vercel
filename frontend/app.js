@@ -95,7 +95,7 @@ function samplePdf(book) {
 function b2DownloadUrl(value) {
   try {
     const u=new URL(value);
-    if(u.pathname!=='/api/pdf-file'||!/^PDFs\/[a-f0-9]{64}\.pdf$/.test(u.searchParams.get('key')||'')) return null;
+    if(u.pathname!=='/api/pdf-file'||!/^PDFs\/[a-z0-9-]+\.pdf$/.test(u.searchParams.get('key')||'')) return null;
     return '/api/pdf-file?'+new URLSearchParams({key:u.searchParams.get('key'),provider:u.searchParams.get('provider')||'backblaze',download:'1'});
   } catch { return null; }
 }
@@ -240,22 +240,39 @@ function open(book) {
   pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
   link.href = b2Download || book.file || pdfUrl;
   link.download = name;
-  if (book.protectedPdf) {
+  if (book.protectedPdf || book.stableFile || b2Download) {
+    const notice = add('p', 'm-note', '', body);
+    notice.setAttribute('role','status');
+    notice.style.gridColumn='1/-1';
+    notice.hidden=true;
     link.removeAttribute('download');
-    link.href = '/?livro=' + encodeURIComponent(book.id);
+    link.href = book.protectedPdf ? '/?livro=' + encodeURIComponent(book.id)
+      : book.stableFile ? book.stableFile+'&download=1' : b2Download;
     link.textContent = '↓ Baixar PDF';
     link.onclick = async event => {
       event.preventDefault();
       if (link.getAttribute('aria-busy') === 'true') return;
       link.setAttribute('aria-busy', 'true');
+      notice.hidden=true;
       try {
-        const { protectedDownload } = await import('/protected-pdf.js');
-        await protectedDownload(book.id);
-      } catch (error) { alert(error.message || 'Não foi possível baixar o PDF.'); }
+        if (book.protectedPdf) {
+          const { protectedDownload } = await import('/protected-pdf.js');
+          await protectedDownload(book.id);
+        } else {
+          const res=await fetch(link.href,{headers:{'X-PDF-Response':'json'},cache:'no-store',redirect:'error'});
+          const data=await res.json();
+          if(!res.ok || !data.url) throw new Error(data.message || 'Não foi possível autorizar o PDF.');
+          if(data.attachment) location.assign(data.url);
+          else await download(data.url,name);
+        }
+      } catch (error) {
+        notice.textContent=error.message || 'Não foi possível baixar o PDF.';
+        notice.hidden=false;
+      }
       finally { link.removeAttribute('aria-busy'); }
     };
-  } else if (b2Download) { link.removeAttribute('download'); }
-  else if (book.file) link.onclick = e => { e.preventDefault(); download(book.stableFile ? book.stableFile+'&download=1' : book.file, name); };
+  }
+  else if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
   else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
   paintHearts();
   if (!modal.open) modal.showModal();
