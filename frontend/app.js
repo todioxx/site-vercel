@@ -226,14 +226,17 @@ function open(book) {
     const shape = document.createElementNS(svg.namespaceURI, 'path');
     shape.setAttribute('d', path);
     svg.append(shape);
-    control.replaceChildren(svg);
+    const labelText = document.createElement('span');
+    labelText.className = 'm-tool-label';
+    control.replaceChildren(svg, labelText);
     control.setLabel = value => {
+      labelText.textContent = value;
       control.setAttribute('aria-label', value);
       control.title = value;
     };
     control.setLabel(label);
   }
-  if (read) icon(read, 'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21', 'Ler no site');
+  if (read) icon(read, 'M12 6Q7 3 2 5V20Q7 18 12 21Q17 18 22 20V5Q17 3 12 6V21', 'Leia online');
   if (read) read.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
   book._paintShelf = () => {
     const entry = shelf.get(book.id);
@@ -247,13 +250,13 @@ function open(book) {
     }
     if (read) read.setLabel( entry?.currentPage > 1 && entry?.status !== 'lido'
       ? 'Continuar leitura · pág. ' + entry.currentPage
-      : 'Ler no site');
+      : 'Leia online');
   };
   book._paintShelf();
   if (MOSTRAR_FAVORITOS) {
     const fav = add('button', 'm-fav', '', tools);
     fav.type = 'button';
-    icon(fav, 'M12 21L3 12C-2 5 7 0 12 6C17 0 26 5 21 12Z', 'Adicionar à minha lista');
+    icon(fav, 'M12 21L3 12C-2 5 7 0 12 6C17 0 26 5 21 12Z', 'Favoritar');
     fav.dataset.fav = book.id;
     fav.onclick = () => toggleFav(book);
   }
@@ -523,7 +526,7 @@ function paintHearts() {
     const on = favs.has(el.dataset.fav);
     el.classList.toggle('on', on);
     el.setAttribute('aria-pressed', on);
-    if (el.classList.contains('m-fav')) el.setLabel(on ? 'Remover da minha lista' : 'Adicionar à minha lista');
+    if (el.classList.contains('m-fav')) el.setLabel(on ? 'Desfavoritar' : 'Favoritar');
     else el.textContent = on ? '♥' : '♡';
   });
 }

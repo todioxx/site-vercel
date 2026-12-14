@@ -227,7 +227,9 @@ body.gated:not(.ok){visibility:hidden}
 .m-byline .m-rating,.m-byline .m-book-actions{gap:4px;padding:0;margin:0}
 .m-byline .m-book-actions{flex-direction:column;align-items:stretch}
 .m-byline .m-rating-star{font-size:23px;min-width:24px;min-height:28px}
-.m-tools>*:is(a,button){display:grid;place-items:center;width:44px;height:44px;margin:0;padding:0;border-radius:50%;transition:transform .15s}
+.m-tools>*:is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:8px;width:auto;min-height:44px;height:auto;margin:0;padding:10px 16px;border-radius:24px;transition:transform .15s;text-decoration:none;white-space:normal;line-height:1.25}
+.m-tools .m-tool-label{font-size:14px;font-weight:600}
+.m-tools svg{flex:0 0 20px}
 .m-tools>*:is(a,button):hover{transform:translateY(-2px);box-shadow:0 0 0 2px #ffffff60}
 .m-tools svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .m-tools .on svg{fill:currentColor}
