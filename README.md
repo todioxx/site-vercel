@@ -552,49 +552,15 @@ Como o heartbeat atualiza todas as sessões válidas do mesmo usuário, uma sess
 
 ## Configuração local
 
-### Pré-requisitos
+### Limites e catálogo de demonstração
 
-- Node.js 22 ou superior.
-- npm.
-- Acesso a um banco PostgreSQL Neon.
-- Vercel CLI para executar o ambiente local semelhante ao deploy.
+Use Node.js 24 LTS com npm. Na branch dev, rode `npm run start:local` ou `npm run dev`. No Windows também é possível abrir `INICIAR-LOCAL.cmd`. A primeira execução instala as dependências de teste, sem baixar variáveis da Vercel. Abra http://localhost:3000/login.html e entre como admin, leitor ou leitor2, com a senha local teste123. Use `npm run test:limits` para rodar a suíte em outro banco descartável.
 
-### Passo a passo
+O servidor de demonstração usa PGlite em memória, arquivos e contas fictícias. O teste não acessa o Neon. Para usar outra porta, configure LOCAL_PORT antes de iniciar. Consulte [TESTE-LOCAL.md](TESTE-LOCAL.md).
 
-1. Clone o repositório:
+### Aplicação completa com Neon de desenvolvimento
 
-```bash
-git clone https://github.com/todioxx/site-vercel.git
-cd site-vercel
-```
-
-2. Instale as dependências:
-
-```bash
-npm install
-```
-
-3. Crie um arquivo local de variáveis de ambiente a partir do modelo:
-
-```bash
-cp .env.example .env
-```
-
-No Windows PowerShell, pode usar:
-
-```powershell
-Copy-Item .env.example .env
-```
-
-4. Edite o arquivo `.env` com as configurações reais. Não compartilhe nem envie esse arquivo ao GitHub.
-
-5. Execute localmente:
-
-```bash
-npm run dev
-```
-
-O script utiliza `vercel dev`. Se a Vercel CLI não estiver disponível, instale as dependências do projeto novamente ou execute `npx vercel dev`.
+Use `npm ci` na raiz, configure `.env.local` com DATABASE_URL de um banco de desenvolvimento e as variáveis necessárias para os serviços a testar, e execute `npm run start:vercel`. Esse comando carrega `.env` e `.env.local` quando presentes, preservando variáveis já definidas no terminal. O banco precisa das migrações, incluindo `backend/migrations/022_pdf_limits.sql`. Evite apontar para produção. Não envie os arquivos de ambiente ao GitHub. O comando direto `vercel dev` não usa o servidor de demonstração.
 
 O script `npm run check` declarado no `package.json` verifica apenas o arquivo indicado no próprio script; não representa uma suíte completa de testes do projeto.
 

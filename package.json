@@ -3,7 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start:local": "vercel dev",
+    "start:local": "node local/limits/prepare.mjs && node local/limits/server.mjs",
+    "dev": "npm run start:local",
+    "start:vercel": "node --env-file-if-exists=.env --env-file-if-exists=.env.local local/vercel.mjs",
+    "test:limits": "node local/limits/prepare.mjs && node --test local/limits/test.mjs",
     "check": "node --check frontend/api-client.js",
     "test": "node --test \"backend/**/*.test.js\" \"realtime/test/*.test.js\""
   },
