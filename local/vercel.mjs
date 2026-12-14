@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 if (!process.env.DATABASE_URL?.trim()) {
-  console.error('Configure DATABASE_URL de desenvolvimento em .env.local ou use npm run start:local para o teste isolado.');
+  console.error('Configure DATABASE_URL do Neon em .env.local. Para importar as variáveis Development do projeto vinculado, execute npx vercel env pull .env.local.');
   process.exit(1);
 }
 const cli = fileURLToPath(new URL('../node_modules/vercel/dist/vc.js', import.meta.url));

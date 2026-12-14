@@ -3,8 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "start:local": "node local/limits/prepare.mjs && node local/limits/server.mjs",
-    "dev": "npm run start:local",
+    "start:local": "node --env-file-if-exists=.env --env-file-if-exists=.env.local local/vercel.mjs",
+    "dev:site": "npm run start:local",
     "start:vercel": "node --env-file-if-exists=.env --env-file-if-exists=.env.local local/vercel.mjs",
     "test:limits": "node local/limits/prepare.mjs && node --test local/limits/test.mjs",
     "check": "node --check frontend/api-client.js",

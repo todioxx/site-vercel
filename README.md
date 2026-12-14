@@ -552,15 +552,9 @@ Como o heartbeat atualiza todas as sessões válidas do mesmo usuário, uma sess
 
 ## Configuração local
 
-### Limites e catálogo de demonstração
+### Site completo no localhost
 
-Use Node.js 24 LTS com npm. Na branch dev, rode `npm run start:local` ou `npm run dev`. No Windows também é possível abrir `INICIAR-LOCAL.cmd`. A primeira execução instala as dependências de teste, sem baixar variáveis da Vercel. Abra http://localhost:3000/login.html e entre como admin, leitor ou leitor2, com a senha local teste123. Use `npm run test:limits` para rodar a suíte em outro banco descartável.
-
-O servidor de demonstração usa PGlite em memória, arquivos e contas fictícias. O teste não acessa o Neon. Para usar outra porta, configure LOCAL_PORT antes de iniciar. Consulte [TESTE-LOCAL.md](TESTE-LOCAL.md).
-
-### Aplicação completa com Neon de desenvolvimento
-
-Use `npm ci` na raiz, configure `.env.local` com DATABASE_URL de um banco de desenvolvimento e as variáveis necessárias para os serviços a testar, e execute `npm run start:vercel`. Esse comando carrega `.env` e `.env.local` quando presentes, preservando variáveis já definidas no terminal. O banco precisa das migrações, incluindo `backend/migrations/022_pdf_limits.sql`. Evite apontar para produção. Não envie os arquivos de ambiente ao GitHub. O comando direto `vercel dev` não usa o servidor de demonstração.
+Na branch dev, use Node.js 24 e execute `npm ci`. Configure DATABASE_URL do Neon e as credenciais de desenvolvimento em .env.local. Para importar o ambiente Development do projeto existente, execute `npx vercel link` e `npx vercel env pull .env.local` se ainda não tiver esse arquivo. Inicie o site com `npm run start:local` ou INICIAR-LOCAL.cmd e abra o endereço indicado no terminal. As operações usam o banco configurado, inclusive gravações. As rotas de limites exigem a migração 022 nesse banco.
 
 O script `npm run check` declarado no `package.json` verifica apenas o arquivo indicado no próprio script; não representa uma suíte completa de testes do projeto.
 
