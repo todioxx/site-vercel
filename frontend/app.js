@@ -607,7 +607,7 @@ async function load() {
         ratingAverage: Number(d.ratingAverage || 0), ratingCount: Number(d.ratingCount || 0),
         userRating: Number(d.userRating || 0),
         hue: (base + groups.get(genre).length * 23) % 360,
-        cover: imageUrl(d.coverUrl), file: d.protectedPdf ? location.origin + d.downloadUrl : manualLink(d.downloadUrl), stableFile: d.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(d.id) : null
+        cover: imageUrl(d.coverUrl), file: d.stableDownloadUrl ? location.origin + d.stableDownloadUrl : d.protectedPdf ? location.origin + d.downloadUrl : manualLink(d.downloadUrl), stableFile: d.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(d.id) : null
       });
     });
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);

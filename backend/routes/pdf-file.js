@@ -54,6 +54,9 @@ export default async function handler(req,res){
       }
       return json(res,200,prepared);
     }
+    if(req.query?.download==='1'){
+      return json(res,403,{code:'downloads_disabled',message:'Downloads estão desativados. Use a leitura online.'});
+    }
     const key=String(req.query?.key||'');
     const provider=req.query?.provider ?? 'backblaze';
     if(!['backblaze','coritan'].includes(provider))return json(res,400,{message:'Provedor inválido.'});

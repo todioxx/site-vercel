@@ -12,6 +12,9 @@ export default async function handler(req,res){
   try{
     const user=await currentUser(req);
     if(!user)return json(res,401,{message:'Entre para acessar o PDF.'});
+    if(req.query?.download==='1' || req.headers['x-pdf-mode']==='download'){
+      return json(res,403,{code:'downloads_disabled',message:'Downloads estão desativados. Use a leitura online.'});
+    }
     const id=String(req.query?.id||'');
     if(!id||id.length>128)return json(res,400,{message:'Livro inválido.'});
     const sql=db();
