@@ -22,6 +22,9 @@ async function init(){
   try { const result=await api('/api/carousel');if(Array.isArray(result.config?.slides))config=result.config; }
   catch(error){console.warn('Carrossel: utilizando os destaques padrão.',error.message);}
   const pages=config.slides.filter(s=>s.enabled), authors=config.authors||[];
+  const featured=[...authors];
+  for(let i=featured.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[featured[i],featured[j]]=[featured[j],featured[i]];}
+  featured.splice(3);
   const count=pages.length;
   if(!count){root.hidden=true;return;}
   let active=0;
@@ -93,15 +96,17 @@ async function init(){
       return;
     }
     const panel=make('div','editorial-glass','',content);
+    if(page.id==='authors')make('div','editorial-eyebrow','DESCOBERTA LITERÁRIA',panel);
     make('h2','',page.title,panel);
     if(page.description)make('p','',page.description,panel);
     if(page.id==='authors'){
       const grid=make('div','editorial-authors','',panel);
       if(!authors.length)make('p','','Nenhum autor em destaque ainda.',grid);
-      for(const a of authors){
+      for(const a of featured){
         const btn=button('editorial-author','',grid,()=>renderCard(i,a));
-        portrait(a,btn,'editorial-avatar');make('span','',a.name,btn);
+        portrait(a,btn,'editorial-avatar');make('span','',a.name,btn);make('small','editorial-author-meta',a.genre||a.country,btn);
       }
+      const credit=make('a','editorial-credit','Imagem: Yair Haklai / Wikimedia Commons · CC BY-SA 4.0',content);credit.href='https://commons.wikimedia.org/wiki/File:Interior_of_the_Old_Library,_Trinity_College,_Dublin.jpg';credit.target='_blank';credit.rel='noopener noreferrer';credit.hidden=page.background!==DEFAULT_CAROUSEL.slides.find(s=>s.id==='authors').background;
     }else if(page.id==='infinite'){
       const link=make('a','editorial-action',page.button,panel);link.href='/infinite.html';link.draggable=false;
     }else{

@@ -25,14 +25,14 @@ export const DEFAULT_CAROUSEL = {
       "title": "Conheça novos autores",
       "description": "Descubra as mentes por trás de grandes histórias.",
       "preview": "Descubra novos autores",
-      "background": "",
+      "background": "https://commons.wikimedia.org/wiki/Special:FilePath/Interior%20of%20the%20Old%20Library%2C%20Trinity%20College%2C%20Dublin.jpg?width=1280",
       "button": "Visualize obras dele"
     }
   ],
   "authors": [
     {
       "name": "Fiódor Dostoiévski",
-      "photo": "",
+      "photo": "https://commons.wikimedia.org/wiki/Special:FilePath/Dostoevskij%201872.jpg?width=500",
       "country": "Rússia",
       "years": "1821–1881",
       "genre": "Ficção psicológica",
@@ -40,7 +40,7 @@ export const DEFAULT_CAROUSEL = {
     },
     {
       "name": "J. R. R. Tolkien",
-      "photo": "",
+      "photo": "https://commons.wikimedia.org/wiki/Special:FilePath/Tolkien%20in%20Uniform.jpg?width=500",
       "country": "Reino Unido",
       "years": "1892–1973",
       "genre": "Fantasia",
@@ -48,7 +48,7 @@ export const DEFAULT_CAROUSEL = {
     },
     {
       "name": "Machado de Assis",
-      "photo": "",
+      "photo": "https://commons.wikimedia.org/wiki/Special:FilePath/Machado%20de%20Assis%201904.jpg?width=500",
       "country": "Brasil",
       "years": "1839–1908",
       "genre": "Realismo",
@@ -56,7 +56,7 @@ export const DEFAULT_CAROUSEL = {
     },
     {
       "name": "George Orwell",
-      "photo": "",
+      "photo": "https://commons.wikimedia.org/wiki/Special:FilePath/George%20Orwell%20press%20photo.jpg?width=500",
       "country": "Reino Unido",
       "years": "1903–1950",
       "genre": "Distopia",
