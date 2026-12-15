@@ -654,7 +654,7 @@ async function load() {
         paintHearts(); paintShelf();
         $('#search').dispatchEvent(new Event('input'));
       };
-      const sorted = [...categories.keys()].sort((a,b)=>a === b ? 0 : a === 'Ficção' ? -1 : b === 'Ficção' ? 1 : a.localeCompare(b,'pt-BR'));
+      const sorted = [...categories.keys()].sort((a,b)=>a === b ? 0 : a === 'Fantasia' ? -1 : b === 'Fantasia' ? 1 : a.localeCompare(b,'pt-BR'));
       for (const category of sorted) {
         const section = add('section','sidebar-category','',sub);
         add('h3','',category,section);
