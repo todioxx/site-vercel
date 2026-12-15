@@ -54,12 +54,6 @@ function hueOf(text) {
   return [...String(text)].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0);
 }
 
-function isPdf(book) {
-  if (!book.downloadUrl || !/^https?:\/\//i.test(book.downloadUrl)) return false;
-  const ext = book.downloadUrl.split(/[?#]/)[0].match(/\.(pdf|epub|mobi|zip|docx)$/i)?.[1].toLowerCase() || '';
-  return ext === 'pdf' || ext === '';
-}
-
 function banner(text, actionLabel, action) {
   const box = $('#banner');
   box.textContent = '';
@@ -145,7 +139,7 @@ function bookDetails(book, parent) {
   el('p', 'muted', book.author, text);
   if (book.description) el('p', 'book-desc', book.description.length > 320 ? book.description.slice(0, 317) + '…' : book.description, text);
   const actions = el('div', 'book-actions', '', parent);
-  if (isPdf(book)) {
+  if (book.canRead ?? state.books.find(item => item.id === book.id)?.canRead) {
     const read = el('a', 'club-primary', '▶ Ler no site', actions);
     read.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
   }

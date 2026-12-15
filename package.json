@@ -11,15 +11,17 @@
     "test": "node --test \"backend/**/*.test.js\" \"realtime/test/*.test.js\""
   },
   "dependencies": {
+    "@napi-rs/canvas": "1.2.1",
     "@neondatabase/serverless": "^1.0.2",
     "bcryptjs": "^3.0.2",
-    "csv-parse": "^5.6.0"
+    "csv-parse": "^5.6.0",
+    "pdfjs-dist": "6.2.108"
   },
   "devDependencies": {
     "vercel": "^68.6.0"
   },
   "engines": {
-    "node": ">=22"
+    "node": ">=22.13.0"
   },
   "allowScripts": {
     "esbuild@0.14.47": true

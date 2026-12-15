@@ -7,15 +7,15 @@ function validate(a){
  if(a.provider==='github'){if(!Object.hasOwn(repos,a.bucket)||!(a.bucket==='todioxx/livros'?/^PDFs\/[a-zA-Z0-9._-]+\.pdf$/:/^book-covers\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|gif|webp)$/i).test(a.object_key))throw Error('Invalid GitHub location');}
  else if(!['backblaze','coritan'].includes(a.provider)||a.bucket!=='configured-pdf-bucket'||!(a.object_key==='PDFs/'+a.sha256+'.pdf'||new RegExp('^PDFs/[a-z0-9]+(?:-[a-z0-9]+)*--'+a.sha256+'--[a-f0-9]{32}\\.pdf$').test(a.object_key)||(a.provider==='backblaze'&&new RegExp('^PDFs/'+a.sha256+'-[a-f0-9]{32}\\.pdf$').test(a.object_key))))throw Error('Invalid S3 location');
 }
-async function github(a){
+async function github(a,contents='write'){
  const now=Math.floor(Date.now()/1000),enc=x=>Buffer.from(JSON.stringify(x)).toString('base64url');
  const jwt=enc({alg:'RS256',typ:'JWT'})+'.'+enc({iat:now-30,exp:now+480,iss:process.env.GITHUB_APP_ID});
  const pem=(process.env.GITHUB_APP_PRIVATE_KEY||'').trim().replace(/^['"]|['"]$/g,'').replace(/\\r\\n/g,'\n').replace(/\\n/g,'\n').replace(/\r\n/g,'\n');
  if(!pem||!process.env.GITHUB_APP_ID||!process.env.GITHUB_APP_INSTALLATION_ID)throw Error('GitHub credentials missing');
  const key=createPrivateKey({key:pem,format:'pem',type:pem.includes('-----BEGIN RSA PRIVATE KEY-----')?'pkcs1':'pkcs8'});
  const signature=createSign('RSA-SHA256').update(jwt).sign(key,'base64url');
- const r=await fetch('https://api.github.com/app/installations/'+encodeURIComponent(process.env.GITHUB_APP_INSTALLATION_ID)+'/access_tokens',{method:'POST',headers:{Authorization:'Bearer '+jwt+'.'+signature,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},body:JSON.stringify({repository_ids:[repos[a.bucket]],permissions:{contents:'write'}}),signal:AbortSignal.timeout(10000)});
- const d=await r.json();if(!r.ok||!d.token||!Array.isArray(d.repositories)||d.repositories.length!==1||!d.repositories.some(x=>Number(x.id)===repos[a.bucket]&&x.full_name===a.bucket)||d.permissions?.contents!=='write'||!Object.entries(d.permissions).every(([k,v])=>(k==='contents'&&v==='write')||(k==='metadata'&&v==='read'))||!(Date.parse(d.expires_at)>Date.now()))throw Error('GitHub authorization failed');
+ const r=await fetch('https://api.github.com/app/installations/'+encodeURIComponent(process.env.GITHUB_APP_INSTALLATION_ID)+'/access_tokens',{method:'POST',headers:{Authorization:'Bearer '+jwt+'.'+signature,Accept:'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','Content-Type':'application/json'},body:JSON.stringify({repository_ids:[repos[a.bucket]],permissions:{contents}}),signal:AbortSignal.timeout(10000)});
+ const d=await r.json();if(!r.ok||!d.token||!Array.isArray(d.repositories)||d.repositories.length!==1||!d.repositories.some(x=>Number(x.id)===repos[a.bucket]&&x.full_name===a.bucket)||d.permissions?.contents!==contents||!Object.entries(d.permissions).every(([k,v])=>(k==='contents'&&v===contents)||(k==='metadata'&&v==='read'))||!(Date.parse(d.expires_at)>Date.now()))throw Error('GitHub authorization failed');
  return {url:'https://api.github.com/repos/'+a.bucket+'/contents/'+a.object_key.split('/').map(encodeURIComponent).join('/'),headers:{Authorization:'Bearer '+d.token,Accept:'application/vnd.github+json','Content-Type':'application/json'}};
 }
 async function readResponse(r,max){if(!r.ok||!r.body)throw Error('Read failed: '+r.status);const chunks=[];let size=0;const reader=r.body.getReader();try{while(true){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>max)throw Error('Size limit');chunks.push(Buffer.from(value));}}finally{await reader.cancel().catch(()=>{});}return Buffer.concat(chunks);}
@@ -44,9 +44,9 @@ export async function hashPhysicalObject(provider,key){
  catch(e){await reader.cancel().catch(()=>{});throw e;}
  return {provider,key,sha256:digest.digest('hex'),sizeBytes:size,verified:true};
 }
-export async function readPhysical(a){
+export async function readPhysical(a,{signal=AbortSignal.timeout(120000)}={}){
  validate(a);const max=a.object_key.startsWith('PDFs/')?(a.provider==='github'?50*1000*1000:120*1024*1024):2.5*1024*1024;
- let r;if(a.provider==='github'){const g=await github(a);r=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal:AbortSignal.timeout(120000)});}else r=await fetch(getProvider(a.provider).sign('GET',a.object_key,300),{redirect:'error',signal:AbortSignal.timeout(120000)});
+ let r;if(a.provider==='github'){const g=await github(a,'read');r=await fetch(g.url+'?ref=main',{headers:{...g.headers,Accept:'application/vnd.github.raw+json'},redirect:'error',signal});}else r=await fetch(getProvider(a.provider).sign('GET',a.object_key,300),{redirect:'error',signal});
  const b=await readResponse(r,max);if(hash(b)!==a.sha256||b.length!==Number(a.size_bytes))throw Error('Content integrity mismatch');return b;
 }
 export async function copyPhysical(a,destination,sql,operationId){

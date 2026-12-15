@@ -23,7 +23,12 @@ export function shelvesFromGenres(genres) {
 async function readConfig(sql) {
   const [genres, tables] = await Promise.all([
     sql`SELECT DISTINCT genre FROM books WHERE published = true`,
-    sql`SELECT t.slot, b.id, b.title, b.author, b.cover_url AS "coverUrl", b.download_url AS "downloadUrl"
+    sql`SELECT t.slot, b.id, b.title, b.author, b.cover_url AS "coverUrl",
+      EXISTS (
+        SELECT 1 FROM storage_assets a
+        WHERE a.id=b.pdf_asset_id AND a.status='verified' AND a.deletion_started_at IS NULL
+          AND a.provider IN ('github','backblaze','coritan') AND a.sha256 ~ '^[a-f0-9]{64}$' AND a.size_bytes > 0
+      ) AS "canRead"
       FROM world_tables t JOIN books b ON b.id = t.book_id AND b.published = true`
   ]);
   const bySlot = new Map(tables.map(row => [row.slot, row]));
@@ -31,7 +36,7 @@ async function readConfig(sql) {
     shelves: shelvesFromGenres(genres.map(row => row.genre)),
     tables: TABLE_SLOTS.map(slot => {
       const row = bySlot.get(slot);
-      return { slot, book: row ? { id: row.id, title: row.title, author: row.author, coverUrl: row.coverUrl, downloadUrl: row.downloadUrl } : null };
+      return { slot, book: row ? { id: row.id, title: row.title, author: row.author, coverUrl: row.coverUrl, canRead: row.canRead } : null };
     })
   };
 }

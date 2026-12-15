@@ -1,9 +1,4 @@
 import { api } from '/api-client.js';
-import * as pdfjsLib from '/vendor/pdfjs/pdf.min.mjs';
-
-// PDF.js fica hospedado no próprio site (frontend/vendor/pdfjs), sem depender de CDN.
-pdfjsLib.GlobalWorkerOptions.workerSrc = '/vendor/pdfjs/pdf.worker.min.mjs';
-
 const $ = selector => document.querySelector(selector);
 const params = new URLSearchParams(location.search);
 const bookId = params.get('bookId');
@@ -20,7 +15,6 @@ let book = null;
 let entry = null; // linha da estante (status e progresso)
 let pageNumber = 1;
 let zoomIndex = ZOOM_STEPS.indexOf(1);
-let renderTask = null;
 let savedPage = null;
 let saveTimer = null;
 let notes = [];
@@ -74,40 +68,52 @@ function dateLabel(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? '' : date.toLocaleDateString('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
 }
-function fileUrl(value) {
-  const url = String(value || '').trim();
-  return /^https?:\/\//i.test(url) ? url : '';
+const pageEndpoint = '/api/book-pages?id=' + encodeURIComponent(bookId || '');
+const pageImages = new Map();
+
+function pageImage(number) {
+  if (pageImages.has(number)) return pageImages.get(number);
+  const loading = (async () => {
+    const response = await fetch(pageEndpoint + '&page=' + number, {
+      credentials: 'same-origin', cache: 'no-store', redirect: 'error'
+    });
+    if (!response.ok || response.headers.get('Content-Type') !== 'image/jpeg') {
+      const error = await response.json().catch(() => ({}));
+      throw new Error(error.message || 'Não foi possível abrir a página. Tente novamente.');
+    }
+    return createImageBitmap(await response.blob());
+  })();
+  pageImages.set(number, loading);
+  loading.catch(() => { if (pageImages.get(number) === loading) pageImages.delete(number); });
+  if (pageImages.size > 4) pageImages.delete(pageImages.keys().next().value);
+  return loading;
 }
 
-/* ---------- Página e renderização ---------- */
-
 async function render() {
-  if (!pdf) return;
-  const number = pageNumber, version=++renderVersion;
-  renderTask?.cancel();
-  const page = await pdf.getPage(number);
-  if (version!==renderVersion || number !== pageNumber) return; // a pessoa já mudou de página
-  const base = page.getViewport({ scale: 1 });
-  const available = Math.min(stage.clientWidth - 32, MAX_PAGE_WIDTH);
-  const viewport = page.getViewport({ scale: (available / base.width) * ZOOM_STEPS[zoomIndex] });
-  const ratio = Math.min(window.devicePixelRatio || 1, 2, Math.sqrt(12000000 / (viewport.width * viewport.height)));
-  const buffer=document.createElement('canvas');
-  buffer.width=Math.floor(viewport.width*ratio);buffer.height=Math.floor(viewport.height*ratio);
-  const task = page.render({ canvasContext: buffer.getContext('2d'), viewport, transform: ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0] });
-  renderTask = task;
+  if (!pdf) return false;
+  const number = pageNumber;
+  const version = ++renderVersion;
   try {
-    await task.promise;
-    if(version!==renderVersion)return false;
-    canvas.width=buffer.width;canvas.height=buffer.height;
-    canvas.style.width=Math.floor(viewport.width)+'px';canvas.style.height=Math.floor(viewport.height)+'px';
-    context.drawImage(buffer,0,0);
-    displayedPage=number;canvas.hidden=false;paper.hidden=false;
-    paper.classList.toggle('zoomed',ZOOM_STEPS[zoomIndex]>1);
-    drawHighlights();if(ZOOM_STEPS[zoomIndex]<=1){if(number<pdf.numPages)preview(number+1);if(number>1)preview(number-1);}return true;
+    const image = await pageImage(number);
+    if (number !== pageNumber) return false;
+    if (version !== renderVersion) return true;
+    const available = Math.max(1, Math.min(stage.clientWidth - 32, MAX_PAGE_WIDTH));
+    const width = Math.max(1, Math.round(available * ZOOM_STEPS[zoomIndex]));
+    const height = Math.max(1, Math.round(width * image.height / image.width));
+    canvas.width = image.width;
+    canvas.height = image.height;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    context.drawImage(image, 0, 0);
+    displayedPage = number;
+    canvas.hidden = false;
+    paper.hidden = false;
+    paper.classList.toggle('zoomed', ZOOM_STEPS[zoomIndex] > 1);
+    drawHighlights();
+    return true;
   } catch (error) {
-    if (error?.name !== 'RenderingCancelledException') console.error(error);
-  } finally {
-    if (renderTask === task) renderTask = null;
+    if (version === renderVersion) setMessage(error.message || 'Não foi possível abrir a página.');
+    return false;
   }
 }
 
@@ -135,14 +141,7 @@ function updateControls() {
 }
 
 // Cylindrical paper curl, drawn locally in narrow texture strips.
-let curl=null, previewCache=new Map();
-function preview(n){
-  const key=n+':'+canvas.width+':'+canvas.height;
-  if(previewCache.has(key))return previewCache.get(key);
-  const w=canvas.width,h=canvas.height;
-  const promise=(async()=>{const p=await pdf.getPage(n),base=p.getViewport({scale:1}),v=p.getViewport({scale:w/base.width});const c=document.createElement('canvas');c.width=w;c.height=h;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c;})().catch(()=>null);
-  previewCache.set(key,promise);while(previewCache.size>4)previewCache.delete(previewCache.keys().next().value);return promise;
-}
+let curl = null;
 function beginCurl(direction){
   const target=pageNumber+direction;if(target<1||target>pdf.numPages)return null;
   const front=document.createElement('canvas');front.width=canvas.width;front.height=canvas.height;front.getContext('2d').drawImage(canvas,0,0);
@@ -150,7 +149,10 @@ function beginCurl(direction){
   const scale=Math.min(1,1400/front.width);surface.width=Math.round(front.width*scale);surface.height=Math.round(front.height*scale);
   surface.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;border-radius:0;box-shadow:none;background:transparent';
   const state={direction,target,front,surface,next:null,p:0};
-  preview(target).then(next=>{state.next=next;if(curl===state)paintCurl(state,state.p);});
+  pageImage(target).then(next => {
+    state.next = next;
+    if (curl === state) paintCurl(state, state.p);
+  }).catch(() => {});
   curl=state;return state;
 }
 function paintCurl(c,p){
@@ -307,19 +309,36 @@ $('#pdfSearchForm').onsubmit=async e=>{
   const query=$('#pdfSearch').value.trim().toLocaleLowerCase('pt-BR');if(!query)return;
   const version=++searchVersion,results=$('#pdfSearchResults');results.replaceChildren();
   const status=element('span','', 'Buscando…',results);let count=0;
-  try{for(let n=1;n<=pdf.numPages;n++){if(version!==searchVersion)return;const p=await pdf.getPage(n);const content=await p.getTextContent();if(version!==searchVersion)return;if(content.items.map(i=>i.str||'').join(' ').toLocaleLowerCase('pt-BR').includes(query)){count++;const btn=element('button','', 'Página '+n,results);btn.type='button';btn.onclick=()=>goTo(n);}status.textContent='Buscando '+n+'/'+pdf.numPages+'…';}status.textContent=count?count+' páginas encontradas':'Nenhum resultado (PDF digitalizado pode não ter texto).';}catch{if(version===searchVersion)status.textContent='Não foi possível concluir a busca.';}
+  try {
+    let start = 1;
+    while (start) {
+      const data = await api(pageEndpoint + '&q=' + encodeURIComponent(query) + '&start=' + start);
+      if (version !== searchVersion) return;
+      for (const number of data.matches) {
+        count++;
+        const button = element('button', '', 'Página ' + number, results);
+        button.type = 'button';
+        button.onclick = () => goTo(number);
+      }
+      status.textContent = 'Buscando ' + data.scannedThrough + '/' + pdf.numPages + '…';
+      start = data.next;
+    }
+    status.textContent = count ? count + ' páginas encontradas' : 'Nenhum resultado (PDF digitalizado pode não ter texto).';
+  } catch (error) {
+    if (version === searchVersion) status.textContent = error.message || 'Não foi possível concluir a busca.';
+  }
 };
 /* ---------- Progresso e estante ---------- */
 
 function scheduleSave() {
   clearTimeout(saveTimer);
-  if (pageNumber === savedPage) return;
+  if (!displayedPage || displayedPage === savedPage) return;
   saveTimer = setTimeout(saveProgress, SAVE_DELAY);
 }
 async function saveProgress() {
   saveTimer = null;
-  const page = pageNumber;
-  if (!pdf || page === savedPage) return;
+  const page = displayedPage;
+  if (!pdf || !page || page === savedPage) return;
   try {
     const result = await api('/api/favorites', { method: 'PATCH', body: { bookId, currentPage: page, pageCount: pdf.numPages } });
     savedPage = page;
@@ -332,16 +351,17 @@ async function saveProgress() {
 }
 // Ao fechar a aba ou trocar de app, salva na hora (keepalive deixa a requisição terminar).
 function saveOnExit() {
-  if (!pdf || pageNumber === savedPage) return;
+  const page = displayedPage;
+  if (!pdf || !page || page === savedPage) return;
   clearTimeout(saveTimer);
   fetch('/api/favorites', {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ bookId, currentPage: pageNumber, pageCount: pdf.numPages }),
+    body: JSON.stringify({ bookId, currentPage: page, pageCount: pdf.numPages }),
     credentials: 'same-origin',
     keepalive: true
   }).catch(() => {});
-  savedPage = pageNumber;
+  savedPage = page;
 }
 async function saveStatus(status) {
   const select = $('#shelfStatus');
@@ -501,45 +521,20 @@ async function start() {
   if (params.get('notes') === '1') toggleNotes(true);
   loadNotes();
 
-  const url = book.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(bookId) : fileUrl(book.downloadUrl);
-  if (!url) {
+  if (!book.canRead) {
     $('#noteOnPage').checked = false;
     $('#noteOnPage').disabled = true;
-    setMessage('Este livro ainda não tem um arquivo para leitura no site. Suas anotações continuam disponíveis ao lado.');
+    setMessage('Este livro não está disponível para leitura online. Suas anotações continuam acessíveis.');
     return;
   }
   try {
-    let loading;
-    const source = book.protectedPdf
-      ? await (await import('/protected-pdf.js')).protectedSource(bookId, pdfjsLib, (cause) => {
-          setMessage(cause?.retryAfter ? cause.message : 'Leitura interrompida. Verifique sua conexão e reabra o livro.', {href: location.href, label:'Reabrir'});
-          loading?.destroy().catch(() => {});
-        })
-      : {url};
-    loading = pdfjsLib.getDocument({
-      ...source,
-      standardFontDataUrl: '/vendor/pdfjs/standard_fonts/',
-      wasmUrl: '/vendor/pdfjs/wasm/',
-      isEvalSupported: false
-    });
-    // Livros grandes demoram a baixar: mostra a porcentagem enquanto carrega.
-    loading.onProgress = ({ loaded, total }) => {
-      if (total) setMessage('Carregando livro… ' + Math.min(99, Math.round((loaded / total) * 100)) + '%');
-    };
-    pdf = await loading.promise;
+    const { pageCount } = await api(pageEndpoint);
+    if (!Number.isSafeInteger(pageCount) || pageCount < 1) throw new Error('Livro sem páginas disponíveis.');
+    pdf = { numPages: pageCount };
   } catch (error) {
-    console.error(error);
     $('#noteOnPage').checked = false;
     $('#noteOnPage').disabled = true;
-    if (error.status === 429) {
-      setMessage(error.retryAfter ? error.message : 'Muitas solicitações de leitura. Aguarde antes de reabrir o livro.');
-      return;
-    }
-    if (book.protectedPdf) {
-      setMessage('Não foi possível abrir o PDF protegido. Confira seu login e tente novamente.', {href: location.href, label: 'Reabrir'});
-      return;
-    }
-    setMessage('Não foi possível abrir este arquivo no leitor. Ele pode não ser um PDF ou o servidor onde está hospedado não permite a leitura por outros sites.', { href: url, label: 'Abrir o arquivo original' });
+    setMessage(error.message || 'Não foi possível abrir o livro.', { href: location.href, label: 'Reabrir' });
     return;
   }
 
@@ -551,7 +546,7 @@ async function start() {
   $('#pageInput').disabled = false;
   updateControls();
   renderNotes(); // agora as páginas das anotações são clicáveis
-  await render();
+  if (!await render()) return;
   if (!requested && savedPage > 1) setSaveState('Continuando da página ' + pageNumber);
   scheduleSave(); // abrir o livro já registra a página (e coloca em "Lendo")
   stage.focus({ preventScroll: true });
