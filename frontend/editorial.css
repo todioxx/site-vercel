@@ -96,3 +96,26 @@
 @keyframes portal-fade{from{opacity:0}to{opacity:1}}
 @media(max-width:700px){.editorial-slide-infinite .editorial-content{flex-direction:column;justify-content:center;gap:0}.editorial-slide-infinite .editorial-glass{width:100%;flex:none;padding:12px}.literary-portal{width:100%;height:auto;flex:1;min-height:0}}
 @media(prefers-reduced-motion:reduce){.literary-portal{transition:none}}
+
+/* Lightweight library unboxing: no continuous animation or canvas. */
+.editorial-slide-random{background-color:#211912;background-size:cover;background-position:center}
+.editorial-slide-random .editorial-content{gap:12px}
+.editorial-slide-random .editorial-glass{width:46%;flex:none;z-index:2;background:linear-gradient(135deg,#ffffff16,#17100b55);border:1px solid #e6d0aa55;backdrop-filter:blur(8px)}
+.surprise-area{flex:1;min-width:0;height:100%;position:relative;display:grid;place-items:center;isolation:isolate}
+.surprise-desk{position:absolute;bottom:9%;width:96%;height:15%;background:repeating-linear-gradient(2deg,#ffffff06 0 1px,transparent 1px 7px),linear-gradient(#725139,#352319);border-radius:50%;box-shadow:0 12px 20px #0008;transform:perspective(300px) rotateX(40deg)}
+.surprise-package{--tear:0;position:relative;width:min(48%,150px);height:72%;max-height:220px;min-height:70px;isolation:isolate;transform:rotate(-4deg)}
+.surprise-book{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:3px;background:#302820;color:#fff;padding:0;box-shadow:4px 3px #c4bba5,8px 9px 18px #0009;cursor:pointer;overflow:hidden}
+.surprise-book[hidden],.surprise-seal[hidden]{display:none}
+.surprise-book img{width:100%;height:100%;object-fit:contain;display:block}.surprise-book img[hidden]{display:none}.surprise-book span{position:absolute;bottom:0;left:0;right:0;background:#000b;padding:4px;font-size:10px}
+.surprise-paper{position:absolute;inset:0;pointer-events:none;background:repeating-linear-gradient(83deg,#49331e0b 0 1px,transparent 1px 4px),repeating-linear-gradient(13deg,#fff1d30c 0 1px,transparent 1px 7px),linear-gradient(115deg,#d2b88d,#a68a61 55%,#c5aa80);box-shadow:inset 0 0 12px #60402055;border:1px solid #9c8058;will-change:transform}
+.surprise-paper.left{clip-path:polygon(0 0,51% 0,48% 9%,55% 18%,46% 27%,53% 36%,48% 45%,54% 54%,46% 63%,52% 72%,47% 81%,54% 90%,50% 100%,0 100%);transform:translateX(calc(var(--tear)*-65%)) rotate(calc(var(--tear)*-18deg))}
+.surprise-paper.right{clip-path:polygon(51% 0,100% 0,100% 100%,50% 100%,54% 90%,47% 81%,52% 72%,46% 63%,54% 54%,48% 45%,53% 36%,46% 27%,55% 18%,48% 9%);transform:translateX(calc(var(--tear)*65%)) rotate(calc(var(--tear)*18deg))}
+.surprise-seal{position:absolute;z-index:3;left:50%;top:calc(27% + var(--tear)*45%);transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;border:1px solid #efd2a0;background:radial-gradient(circle at 30% 20%,#e7c991,#94703e);color:#4c321b;font:26px Georgia;box-shadow:0 4px 9px #0008;cursor:grab;touch-action:none}
+.surprise-hint{position:absolute;bottom:0;color:#f0dcc0;font-size:11px;text-align:center;text-shadow:0 1px 5px #000;max-width:100%}
+.opened .surprise-paper{animation:surprise-away .65s ease-in both}.opened .surprise-paper.left{--side:-1}.opened .surprise-paper.right{--side:1}.opened .surprise-book{animation:surprise-reveal .55s ease-out both}
+.surprise-bit{position:absolute;left:50%;top:45%;width:4px;height:6px;background:#c6aa7e;pointer-events:none;animation:surprise-bit .85s ease-out both}
+@keyframes surprise-away{to{transform:translate(calc(var(--side)*140%),80%) rotate(calc(var(--side)*55deg));opacity:0;visibility:hidden}}
+@keyframes surprise-reveal{from{transform:scale(.95)}to{transform:translateY(-5px) scale(1.04)}}
+@keyframes surprise-bit{to{transform:translate(var(--x),var(--y)) rotate(var(--r));opacity:0}}
+@media(max-width:700px){.editorial-slide-random .editorial-content{flex-direction:column;gap:4px}.editorial-slide-random .editorial-glass{width:100%;padding:10px}.surprise-area{width:100%;flex:1;min-height:0}.surprise-package{width:min(28%,100px);height:80%}.surprise-hint{font-size:9px}.surprise-seal{width:30px;height:30px;font-size:20px}}
+@media(prefers-reduced-motion:reduce){.opened .surprise-paper{animation:none;visibility:hidden}.opened .surprise-book{animation:none}.surprise-bit{display:none}}
