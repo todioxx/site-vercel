@@ -84,3 +84,15 @@
 /* Breathing room between the sticky toolbar and the cover flow. */
 #editorial-banner{margin-top:32px}
 @media(max-width:700px){#editorial-banner{margin-top:20px}}
+
+.editorial-slide-infinite{background:radial-gradient(ellipse at 75% 50%,#193a69,#0b1427 65%,#090e1b)}
+.editorial-slide-infinite .editorial-content{gap:8px}
+.editorial-slide-infinite .editorial-glass{width:47%;flex:none;position:relative;z-index:2;background:#142239b8}
+.literary-portal{display:block;flex:1;min-width:0;height:100%;position:relative;cursor:pointer;transition:filter .3s,transform .5s}
+.literary-portal canvas{width:100%;height:100%;display:block;pointer-events:none}
+.literary-portal:hover{filter:brightness(1.25);transform:scale(1.04)}
+.literary-portal.entering{transform:scale(2);transition:transform .85s ease-in}
+.literary-portal-transition{position:fixed;inset:0;z-index:99999;pointer-events:none;background:#02050d;animation:portal-fade .85s ease-in both}
+@keyframes portal-fade{from{opacity:0}to{opacity:1}}
+@media(max-width:700px){.editorial-slide-infinite .editorial-content{flex-direction:column;justify-content:center;gap:0}.editorial-slide-infinite .editorial-glass{width:100%;flex:none;padding:12px}.literary-portal{width:100%;height:auto;flex:1;min-height:0}}
+@media(prefers-reduced-motion:reduce){.literary-portal{transition:none}}
