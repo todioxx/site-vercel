@@ -139,13 +139,13 @@ let curl=null, previewCache=new Map();
 function preview(n){
   const key=n+':'+canvas.width+':'+canvas.height;
   if(previewCache.has(key))return previewCache.get(key);
-  const w=canvas.width,h=canvas.height;
+  const ratio=Math.min(1,1400/Math.max(canvas.width,canvas.height));const w=Math.max(1,Math.round(canvas.width*ratio)),h=Math.max(1,Math.round(canvas.height*ratio));
   const promise=(async()=>{const p=await pdf.getPage(n),base=p.getViewport({scale:1}),v=p.getViewport({scale:w/base.width});const c=document.createElement('canvas');c.width=w;c.height=h;await p.render({canvasContext:c.getContext('2d'),viewport:v}).promise;return c;})().catch(()=>null);
   previewCache.set(key,promise);while(previewCache.size>4)previewCache.delete(previewCache.keys().next().value);return promise;
 }
 function beginCurl(direction){
   const target=pageNumber+direction;if(target<1||target>pdf.numPages)return null;
-  const front=document.createElement('canvas');front.width=canvas.width;front.height=canvas.height;front.getContext('2d').drawImage(canvas,0,0);
+  const front=document.createElement('canvas');const ratio=Math.min(1,1400/Math.max(canvas.width,canvas.height));front.width=Math.max(1,Math.round(canvas.width*ratio));front.height=Math.max(1,Math.round(canvas.height*ratio));front.getContext('2d').drawImage(canvas,0,0,front.width,front.height);
   const surface=element('canvas','reader-curl',undefined,paper);
   const scale=Math.min(1,1400/front.width);surface.width=Math.round(front.width*scale);surface.height=Math.round(front.height*scale);
   surface.style.cssText='position:absolute;inset:0;width:100%;height:100%;z-index:5;pointer-events:none;border-radius:0;box-shadow:none;background:transparent';
@@ -160,7 +160,7 @@ function paintCurl(c,p){
   if(direction<0){ctx.translate(w,0);ctx.scale(-1,1);}
   // Draw textures without mirroring their text on the previous-page gesture.
   function texture(img,sx,sw,dx,dw,reverse=false){
-    if(sw<=0||dw<=0)return;
+    if(sw<=0||dw<=0||sx>=w)return;sw=Math.min(sw,w-sx);
     ctx.save();if((direction<0)!==reverse){ctx.translate(dx+dw,0);ctx.scale(-1,1);dx=0;}
     ctx.drawImage(img,(direction<0?1-(sx+sw)/w:sx/w)*img.width,0,sw/w*img.width,img.height,dx,0,dw,h);ctx.restore();
   }
@@ -181,10 +181,10 @@ function paintCurl(c,p){
   ctx.restore();
 }
 function settle(c,to){
-  return new Promise(resolve=>{const from=c.p,start=performance.now(),duration=180+Math.abs(to-from)*340;function frame(now){const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);paintCurl(c,from+(to-from)*ease);if(t<1)requestAnimationFrame(frame);else resolve();}requestAnimationFrame(frame);});
+  return new Promise(resolve=>{const from=c.p,start=performance.now(),duration=180+Math.abs(to-from)*340;function frame(now){const t=Math.min(1,(now-start)/duration),ease=1-Math.pow(1-t,3);try{paintCurl(c,from+(to-from)*ease);}catch(error){console.warn('Page curl fallback',error);resolve();return;}if(t<1)requestAnimationFrame(frame);else resolve();}requestAnimationFrame(frame);});
 }
 function removeCurl(c){c?.surface.remove();if(curl===c)curl=null;}
-function effects(){return $('#flipEnabled').checked&&!matchMedia('(prefers-reduced-motion: reduce)').matches;}
+function effects(){return $('#flipEnabled').checked;}
 async function goTo(number,active=null){
   if(!pdf||turning)return;
   const target=Math.min(Math.max(1,Math.round(Number(number))||1),pdf.numPages);
@@ -474,7 +474,7 @@ async function start() {
     localKey='todiox:reader:'+String(uid||'local')+':'+bookId;
     bookmarks=readLocal(localKey+':bookmarks',[]);highlights=readLocal(localKey+':highlights',{});
     $('#readerTheme').value=readLocal('todiox:reader-theme','dark');document.body.dataset.theme=$('#readerTheme').value;
-    $('#flipEnabled').checked=readLocal('todiox:reader-flip',true);
+    $('#flipEnabled').checked=readLocal('todiox:reader-flip',!matchMedia('(prefers-reduced-motion: reduce)').matches);
     document.body.classList.add('ok');
   } catch {
     location.replace('/login.html?returnTo=' + encodeURIComponent(location.pathname + location.search));

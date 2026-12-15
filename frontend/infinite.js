@@ -45,6 +45,9 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
   const rendered = new Map();
   let zoom = 1, cameraX = 0, cameraY = 0;
   let pointer = null, frame = 0, coast = null;
+  const touches = new Map();
+  let pinch = null;
+  function pinchGeometry(){const [a,b]=touches.values();const rect=stage.getBoundingClientRect();return {x:(a.x+b.x)/2-rect.left-stage.clientLeft,y:(a.y+b.y)/2-rect.top-stage.clientTop,d:Math.max(1,Math.hypot(a.x-b.x,a.y-b.y))};}
   const minZoom = 0.5, maxZoom = 2.5;
   const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
   const sampleWindow = 100;
@@ -178,7 +181,7 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
 
   stage.addEventListener('wheel', event => {
     event.preventDefault();
-    if (pointer) return;
+    if (pointer || pinch) return;
     const rect = stage.getBoundingClientRect();
     const delta = event.deltaY * (event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? stage.clientHeight : 1);
     zoomAt(zoom * Math.exp(clamp(-delta * 0.0015, -0.3, 0.3)),
@@ -186,6 +189,14 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
   }, { passive: false });
 
   stage.addEventListener('pointerdown', event => {
+    if(event.pointerType==='touch'){
+      touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+      if(touches.size>=2){
+        stopCoast();pointer=null;stage.setPointerCapture(event.pointerId);
+        const p=pinchGeometry();pinch={...p,zoom,worldX:cameraX+(p.x-stage.clientWidth/2)/zoom,worldY:cameraY+(p.y-stage.clientHeight/2)/zoom};
+        stage.classList.add('is-dragging');event.preventDefault();return;
+      }
+    }
     if (event.button !== 0 || pointer) return;
     stopCoast();
     const card = event.target.closest('.infinite-book-card');
@@ -201,6 +212,11 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
   });
 
   stage.addEventListener('pointermove', event => {
+    if(touches.has(event.pointerId))touches.set(event.pointerId,{x:event.clientX,y:event.clientY});
+    if(pinch){
+      if(touches.size>=2){const p=pinchGeometry();zoom=clamp(pinch.zoom*p.d/pinch.d,minZoom,maxZoom);cameraX=pinch.worldX-(p.x-stage.clientWidth/2)/zoom;cameraY=pinch.worldY-(p.y-stage.clientHeight/2)/zoom;schedulePaint();}
+      return;
+    }
     if (event.pointerId !== pointer?.id) return;
     if (!pointer.moved) {
       if (Math.hypot(event.clientX - pointer.startX, event.clientY - pointer.startY) < 5) return;
@@ -230,6 +246,13 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
   }
 
   function finishPointer(event, cancelled = false) {
+    touches.delete(event.pointerId);
+    if(pinch){
+      if(touches.size>=2){const p=pinchGeometry();pinch={...p,zoom,worldX:cameraX+(p.x-stage.clientWidth/2)/zoom,worldY:cameraY+(p.y-stage.clientHeight/2)/zoom};}
+      else if(!touches.size){pinch=null;stage.classList.remove('is-dragging');}
+      if(stage.hasPointerCapture(event.pointerId))stage.releasePointerCapture(event.pointerId);
+      return;
+    }
     if (event.pointerId !== pointer?.id) return;
     const gesture = pointer;
     pointer = null;
