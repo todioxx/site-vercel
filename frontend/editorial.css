@@ -96,3 +96,5 @@
 @keyframes portal-fade{from{opacity:0}to{opacity:1}}
 @media(max-width:700px){.editorial-slide-infinite .editorial-content{flex-direction:column;justify-content:center;gap:0}.editorial-slide-infinite .editorial-glass{width:100%;flex:none;padding:12px}.literary-portal{width:100%;height:auto;flex:1;min-height:0}}
 @media(prefers-reduced-motion:reduce){.literary-portal{transition:none}}
+
+.editorial-slide-infinite:has(.editorial-cat){background:#17191f}.editorial-cat{position:relative;display:block;flex:1;min-width:0;height:100%;overflow:hidden;border-radius:16px;cursor:pointer}.editorial-cat video{width:100%;height:100%;object-fit:cover;display:block;pointer-events:none}.editorial-cat.entering{position:fixed;inset:0;width:100vw;height:100dvh;z-index:99999;background:#080e1a;border-radius:0}.editorial-cat.entering video{object-fit:contain}.cat-entering .editorial-glass{opacity:0;pointer-events:none}@media(max-width:700px){.editorial-cat{width:100%;height:auto;min-height:100px}.editorial-cat.entering{height:100dvh}}

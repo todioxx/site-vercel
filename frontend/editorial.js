@@ -1,4 +1,4 @@
-import { mountPortal } from './editorial-portal.js';
+import { mountCat } from './editorial-cat.js?v=1';
 import { DEFAULT_CAROUSEL } from './editorial-config.js';
 import { api } from './api-client.js';
 import { wrapIndex,cardPosition,cardAppearance,dragProgress,releaseDelta } from './editorial-motion.js';
@@ -105,7 +105,7 @@ async function init(){
       }
       const credit=make('a','editorial-credit','Imagem: Yair Haklai / Wikimedia Commons · CC BY-SA 4.0',content);credit.href='https://commons.wikimedia.org/wiki/File:Interior_of_the_Old_Library,_Trinity_College,_Dublin.jpg';credit.target='_blank';credit.rel='noopener noreferrer';credit.hidden=page.background!==DEFAULT_CAROUSEL.slides.find(s=>s.id==='authors').background;
     }else if(page.id==='infinite'){
-      const link=make('a','editorial-action',page.button,panel);link.href='/infinite.html';link.draggable=false;mountPortal(content,link);
+      const link=make('a','editorial-action',page.button,panel);link.href='/infinite.html';link.draggable=false;mountCat(content,link);
     }else{
       const btn=button('editorial-action',page.button,panel,()=>{
         const books=[...new Map([...document.querySelectorAll('#rows .card[data-book-id]')].map(c=>[c.dataset.bookId,c])).values()];
