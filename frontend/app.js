@@ -1,6 +1,7 @@
 import '/presence.js';
 import { api } from '/api-client.js';
 const hues = { 'romance': 330, 'ficcao-cientifica': 150, 'fantasia': 265, 'misterio': 205, 'classicos-brasileiros': 40 };
+const DOWNLOAD_ACTION_VISIBLE = false;
 const MOSTRAR_FAVORITOS = true; // se mudar para false, desabilita os favoritos (coração e Minha lista)
 const MOSTRAR_RECENTES = true; // se mudar para falso, desabilita categoria adicionados recentemente
 const CONTINUE_READING_LIMIT = 4;
@@ -260,47 +261,51 @@ function open(book) {
     fav.dataset.fav = book.id;
     fav.onclick = () => toggleFav(book);
   }
-  const link = add('a', canRead ? 'm-download secondary' : 'm-download', !book.file ? '↓ Baixar PDF de exemplo' : type ? '↓ Baixar ' + type.toUpperCase() : '↓ Baixar arquivo', tools);
-  const name = (book.file && linkName(book.file)) || slug(book.title) + (book.file ? (type ? '.' + type : '') : '-exemplo.pdf');
-  if (pdfUrl) URL.revokeObjectURL(pdfUrl);
-  pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
-  link.href = b2Download || book.file || pdfUrl;
-  link.download = name;
-  if (book.protectedPdf || book.stableFile || b2Download) {
-    const notice = add('p', 'm-note', '', tools);
-    notice.setAttribute('role','status');
-    notice.style.gridColumn='1/-1';
-    notice.hidden=true;
-    link.removeAttribute('download');
-    link.href = book.protectedPdf ? '/?livro=' + encodeURIComponent(book.id)
-      : book.stableFile ? book.stableFile+'&download=1' : b2Download;
-    link.textContent = '↓ Baixar PDF';
-    link.onclick = async event => {
-      event.preventDefault();
-      if (link.getAttribute('aria-busy') === 'true') return;
-      link.setAttribute('aria-busy', 'true');
+  // Keep the download implementation in place for later reactivation.
+  if (DOWNLOAD_ACTION_VISIBLE) {
+    const link = add('a', canRead ? 'm-download secondary' : 'm-download', !book.file ? '↓ Baixar PDF de exemplo' : type ? '↓ Baixar ' + type.toUpperCase() : '↓ Baixar arquivo', tools);
+    const name = (book.file && linkName(book.file)) || slug(book.title) + (book.file ? (type ? '.' + type : '') : '-exemplo.pdf');
+    if (pdfUrl) URL.revokeObjectURL(pdfUrl);
+    pdfUrl = book.file ? null : URL.createObjectURL(samplePdf(book));
+    link.href = b2Download || book.file || pdfUrl;
+    link.download = name;
+    if (book.protectedPdf || book.stableFile || b2Download) {
+      const notice = add('p', 'm-note', '', tools);
+      notice.setAttribute('role','status');
+      notice.style.gridColumn='1/-1';
       notice.hidden=true;
-      try {
-        if (book.protectedPdf) {
-          const { protectedDownload } = await import('/protected-pdf.js');
-          await protectedDownload(book.id);
-        } else {
-          const res=await fetch(link.href,{headers:{'X-PDF-Response':'json'},cache:'no-store',redirect:'error'});
-          const data=await res.json();
-          if(!res.ok || !data.url) throw new Error(data.message || 'Não foi possível autorizar o PDF.');
-          if(data.attachment) location.assign(data.url);
-          else await download(data.url,name);
+      link.removeAttribute('download');
+      link.href = book.protectedPdf ? '/?livro=' + encodeURIComponent(book.id)
+        : book.stableFile ? book.stableFile+'&download=1' : b2Download;
+      link.textContent = '↓ Baixar PDF';
+      link.onclick = async event => {
+        event.preventDefault();
+        if (link.getAttribute('aria-busy') === 'true') return;
+        link.setAttribute('aria-busy', 'true');
+        notice.hidden=true;
+        try {
+          if (book.protectedPdf) {
+            const { protectedDownload } = await import('/protected-pdf.js');
+            await protectedDownload(book.id);
+          } else {
+            const res=await fetch(link.href,{headers:{'X-PDF-Response':'json'},cache:'no-store',redirect:'error'});
+            const data=await res.json();
+            if(!res.ok || !data.url) throw new Error(data.message || 'Não foi possível autorizar o PDF.');
+            if(data.attachment) location.assign(data.url);
+            else await download(data.url,name);
+          }
+        } catch (error) {
+          notice.textContent=error.message || 'Não foi possível baixar o PDF.';
+          notice.hidden=false;
         }
-      } catch (error) {
-        notice.textContent=error.message || 'Não foi possível baixar o PDF.';
-        notice.hidden=false;
-      }
-      finally { link.removeAttribute('aria-busy'); }
-    };
+        finally { link.removeAttribute('aria-busy'); }
+      };
+    }
+    else if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
+    else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
+    icon(link, 'M12 3V15M6 9L12 15L18 9M4 15V21H20V15', link.textContent.slice(2));
+  
   }
-  else if (book.file) link.onclick = e => { e.preventDefault(); download(book.file, name); };
-  else add('p', 'm-note', 'Arquivo de demonstração com a ficha do livro, sem o texto completo.', body);
-  icon(link, 'M12 3V15M6 9L12 15L18 9M4 15V21H20V15', link.textContent.slice(2));
   paintHearts();
   modal.scrollTop = 0;
   if (!modal.open) modal.showModal();
