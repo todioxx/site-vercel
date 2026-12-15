@@ -43,10 +43,13 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
   let filtered = books;
   let query = null;
   const rendered = new Map();
-  const zoomOutput = document.querySelector('#infinite-zoom-level');
   let zoom = 1, cameraX = 0, cameraY = 0;
-  let pointer = null, frame = 0;
+  let pointer = null, frame = 0, coast = null;
   const minZoom = 0.5, maxZoom = 2.5;
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const sampleWindow = 100;
+  const friction = 0.0042; // Exponential slowdown, independent of refresh rate.
+  const maxSpeed = 2.6; // Screen pixels per millisecond.
 
   function makeCard(template, pos) {
     const card = template.cloneNode(true);
@@ -69,7 +72,6 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
     const bottom = top + height / zoom;
     plane.style.transform = 'translate3d(' + (width / 2 - cameraX * zoom) + 'px,' +
       (height / 2 - cameraY * zoom) + 'px,0) scale(' + zoom + ')';
-    if (zoomOutput) zoomOutput.textContent = Math.round(zoom * 100) + '%';
 
     // Materialize only nearby covers, and keep existing elements while they remain nearby.
     // The camera never jumps back to a fixed tile or encounters an edge.
@@ -110,24 +112,67 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
     if (fragment.childNodes.length) plane.append(fragment);
   }
 
+  function stopCoast() {
+    coast = null;
+    stage.classList.remove('is-coasting');
+  }
+
+  function tick(now) {
+    if (coast) {
+      if (document.hidden || reducedMotion.matches || now - coast.time > 150) {
+        stopCoast();
+      } else {
+        const dt = Math.max(0, now - coast.time);
+        const decay = Math.exp(-friction * dt);
+        const distance = (1 - decay) / friction;
+        cameraX -= coast.vx * distance / zoom;
+        cameraY -= coast.vy * distance / zoom;
+        coast.vx *= decay;
+        coast.vy *= decay;
+        coast.time = now;
+        if (Math.hypot(coast.vx, coast.vy) < 0.025) stopCoast();
+      }
+    }
+    paint();
+    if (coast) schedulePaint();
+  }
+
   function schedulePaint() {
-    if (!frame) frame = requestAnimationFrame(paint);
+    if (!frame) frame = requestAnimationFrame(tick);
+  }
+
+  function sample(gesture, x, y, time) {
+    gesture.samples.push({ x, y, time });
+    while (gesture.samples.length > 1 && time - gesture.samples[0].time > sampleWindow) {
+      gesture.samples.shift();
+    }
+  }
+
+  function startCoast(gesture, event) {
+    const time = event.timeStamp;
+    if (reducedMotion.matches || time - gesture.lastMove > 85) return;
+    sample(gesture, gesture.x, gesture.y, time);
+    const first = gesture.samples[0];
+    const dt = time - first.time;
+    if (dt < 6) return;
+    let vx = (gesture.x - first.x) / dt;
+    let vy = (gesture.y - first.y) / dt;
+    const speed = Math.hypot(vx, vy);
+    if (speed < 0.08) return;
+    const limit = Math.min(1, maxSpeed / speed);
+    coast = { vx: vx * limit, vy: vy * limit, time: performance.now() };
+    stage.classList.add('is-coasting');
+    schedulePaint();
   }
 
   function zoomAt(nextZoom, x, y) {
+    stopCoast();
     const next = clamp(nextZoom, minZoom, maxZoom);
     const dx = x - stage.clientWidth / 2;
     const dy = y - stage.clientHeight / 2;
     cameraX += dx / zoom - dx / next;
     cameraY += dy / zoom - dy / next;
     zoom = next;
-    schedulePaint();
-  }
-
-  function reset() {
-    cameraX = 0;
-    cameraY = 0;
-    zoom = 1;
     schedulePaint();
   }
 
@@ -142,10 +187,13 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
 
   stage.addEventListener('pointerdown', event => {
     if (event.button !== 0 || pointer) return;
+    stopCoast();
     const card = event.target.closest('.infinite-book-card');
     pointer = {
       id: event.pointerId, startX: event.clientX, startY: event.clientY,
       x: event.clientX, y: event.clientY, moved: false,
+      lastMove: event.timeStamp,
+      samples: [{ x: event.clientX, y: event.clientY, time: event.timeStamp }],
       card, heart: Boolean(event.target.closest('.heart'))
     };
     stage.setPointerCapture(event.pointerId);
@@ -161,13 +209,18 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
     }
     cameraX -= (event.clientX - pointer.x) / zoom;
     cameraY -= (event.clientY - pointer.y) / zoom;
+    if (pointer.x !== event.clientX || pointer.y !== event.clientY) {
+      pointer.lastMove = event.timeStamp;
+    }
     pointer.x = event.clientX;
     pointer.y = event.clientY;
+    sample(pointer, pointer.x, pointer.y, event.timeStamp);
     schedulePaint();
   });
 
   function activate(card, heart) {
     if (!card || !card.isConnected) return;
+    stopCoast();
     const id = card.dataset.bookId;
     if (heart) onFavorite(id);
     else {
@@ -185,6 +238,8 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
     if (!cancelled && !gesture.moved &&
         Math.hypot(event.clientX - gesture.startX, event.clientY - gesture.startY) < 5) {
       activate(gesture.card, gesture.heart);
+    } else if (!cancelled && gesture.moved) {
+      startCoast(gesture, event);
     }
   }
   stage.addEventListener('pointerup', event => finishPointer(event));
@@ -201,24 +256,30 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
     const directions = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     const direction = directions[event.key];
     if (!direction) return;
+    stopCoast();
     event.preventDefault();
     cameraX += direction[0] * 120 / zoom;
     cameraY += direction[1] * 120 / zoom;
     schedulePaint();
   });
 
-  document.querySelector('#infinite-zoom-in')?.addEventListener('click', () => zoomAt(zoom * 1.2, stage.clientWidth / 2, stage.clientHeight / 2));
-  document.querySelector('#infinite-zoom-out')?.addEventListener('click', () => zoomAt(zoom / 1.2, stage.clientWidth / 2, stage.clientHeight / 2));
-  document.querySelector('#infinite-reset')?.addEventListener('click', reset);
   window.addEventListener('resize', schedulePaint);
+  window.addEventListener('blur', stopCoast);
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopCoast();
+  });
+  reducedMotion.addEventListener('change', () => {
+    if (reducedMotion.matches) stopCoast();
+  });
 
   function setQuery(nextQuery) {
     if (query === nextQuery) return filtered.length;
+    stopCoast();
     query = nextQuery;
     filtered = books.filter(card => card.dataset.q.includes(query));
     rendered.clear();
     plane.replaceChildren();
-    count.textContent = filtered.length + (filtered.length === 1 ? ' livro' : ' livros');
+    if (count) count.textContent = filtered.length + (filtered.length === 1 ? ' livro' : ' livros');
     schedulePaint();
     return filtered.length;
   }

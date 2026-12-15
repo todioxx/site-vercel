@@ -385,9 +385,12 @@ function buildRow(genre, books, navLabel) {
   };
 
   rows.append(section);
-  const link = add('a', '', navLabel || genre, $('#nav'));
-  link.href = '#' + section.id;
-  link.dataset.genreLink = 'true';
+  const nav = $('#nav');
+  if (nav) {
+    const link = add('a', '', navLabel || genre, nav);
+    link.href = '#' + section.id;
+    link.dataset.genreLink = 'true';
+  }
 }
 
 // Arraste das linhas com o mouse: os listeners ficam no window, registrados uma única vez.
@@ -486,11 +489,11 @@ function renderContinueReading() {
   }
 }
 
-continueReadingToggle.onclick = () => {
+if (continueReadingToggle) continueReadingToggle.onclick = () => {
   continueReadingExpanded = !continueReadingExpanded;
   renderContinueReading();
 };
-continueReadingSearch.oninput = renderContinueReading;
+if (continueReadingSearch) continueReadingSearch.oninput = renderContinueReading;
 
 function paintShelf() {
   document.querySelectorAll('[data-shelf-tag]').forEach(el => {
@@ -615,7 +618,7 @@ async function load() {
       });
     });
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);
-    if (MOSTRAR_RECENTES && recentes.length) {
+    if (document.body.dataset.view !== 'infinite' && MOSTRAR_RECENTES && recentes.length) {
       buildRow('Adicionados recentemente', recentes, 'Recentes');
       $('#g-' + slug('Adicionados recentemente')).dataset.recentes = '';
     }
@@ -626,7 +629,7 @@ async function load() {
     paintShelf();
     if (document.body.dataset.view === 'infinite') {
       const cards = [...rows.querySelectorAll('.row:not([data-recentes]):not(#g-minha-lista) .card')];
-      const { mountInfiniteGallery } = await import('/infinite.js?v=2');
+      const { mountInfiniteGallery } = await import('/infinite.js?v=3');
       const byId = new Map(allBooks.map(book => [book.id, book]));
       infiniteGallery = mountInfiniteGallery({
         stage: $('#infinite-stage'),
@@ -666,8 +669,8 @@ async function load() {
         }
       });
       rows.replaceChildren();
-      $('#nav').querySelectorAll('[data-genre-link]').forEach(link => link.remove());
-      searchInput.dispatchEvent(new Event('input'));
+      empty.textContent = 'Nenhum livro encontrado.';
+      empty.hidden = allBooks.length > 0;
     }
     if (!groups.size) empty.hidden = false;
     // Link direto para a ficha de um livro (usado pelo Clube do Livro): /?livro=<id>
@@ -719,10 +722,12 @@ document.addEventListener('keydown', e => {
 const searchInput = $('#search');
 const setHeroHidden = hidden => document.body.classList.toggle('search-active', hidden);
 
-searchInput.addEventListener('focus', () => setHeroHidden(true));
-searchInput.addEventListener('blur', () => setHeroHidden(searchInput.value.trim() !== ''));
+if (searchInput) {
+  searchInput.addEventListener('focus', () => setHeroHidden(true));
+  searchInput.addEventListener('blur', () => setHeroHidden(searchInput.value.trim() !== ''));
+}
 
-searchInput.oninput = e => {
+if (searchInput) searchInput.oninput = e => {
   // A busca limpa o painel de destaque sem alterar a filtragem do catálogo.
   setHeroHidden(e.target.value.trim() !== '');
   const q = slug(e.target.value);
@@ -758,6 +763,7 @@ coverViewer.addEventListener('click', e => { if (e.target === coverViewer) cover
 coverViewer.addEventListener('cancel', e => { e.preventDefault(); coverViewer.close(); });
 function renderSession(user) {
   const el = $('#session');
+  if (!el) return;
   el.textContent = '';
   if (!user) return;
   add('span', '', user.displayName || user.username || 'Minha conta', el);
