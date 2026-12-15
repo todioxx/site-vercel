@@ -93,6 +93,23 @@ test('Contagem compartilhada por conta e bloqueio de requisições paralelas', a
   assert.equal((await info()).accounts.find(account=>account.id===userId).reads,3);
 });
 
+test('Falha no armazenamento informa referência sem revelar o arquivo original', async () => {
+  await reset();
+  await engine.exec('UPDATE storage_assets SET size_bytes=size_bytes+1 WHERE id=0');
+  try {
+    const response = await status(read+'&page=1', one, 503);
+    const body = await response.json();
+    assert.match(body.reference, /^[a-f0-9]{8}$/);
+    assert.match(body.message, new RegExp(body.reference));
+    assert.match(body.message, /armazenamento/);
+    assert.doesNotMatch(body.message, /Content integrity mismatch|https?:\/\//);
+    assert.equal(response.headers.get('location'), null);
+  } finally {
+    await engine.exec('UPDATE storage_assets SET size_bytes=size_bytes-1 WHERE id=0');
+  }
+  await status(read+'&page=1', one, 200);
+});
+
 test('Bloqueio, desbloqueio, isenção e padrões da leitura', async () => {
   await reset();
   await save({read_minute:1, strikes:2});

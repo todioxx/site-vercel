@@ -1,10 +1,12 @@
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
-import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+// A importação estática inclui o worker no rastreamento do deploy.
+import 'pdfjs-dist/legacy/build/pdf.worker.mjs';
 import { readPhysical } from '../storage/physical.js';
 
-const root = dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
+const root = fileURLToPath(new URL('../../', import.meta.resolve('pdfjs-dist/legacy/build/pdf.mjs')));
 const watermarkFont = GlobalFonts.registerFromPath(join(root, 'standard_fonts', 'LiberationSans-Regular.ttf'), 'Todiox Watermark')
   ? '"Todiox Watermark"'
   : 'sans-serif';
@@ -16,23 +18,30 @@ const MAX_PAGE_EDGE = 2200;
 const MAX_IMAGE_BYTES = 4_000_000;
 
 async function openDocument(asset) {
-  const bytes = await readPhysical(asset, { signal: AbortSignal.timeout(25_000) });
-  const task = getDocument({
-    data: Uint8Array.from(bytes),
-    standardFontDataUrl: join(root, 'standard_fonts') + '/',
-    cMapUrl: join(root, 'cmaps') + '/',
-    cMapPacked: true,
-    wasmUrl: join(root, 'wasm') + '/',
-    iccUrl: join(root, 'iccs') + '/',
-    canvasMaxAreaInBytes: 32 * 1024 * 1024,
-    maxImageSize: 25_000_000,
-    isEvalSupported: false
-  });
+  let bytes;
   try {
+    bytes = await readPhysical(asset, { signal: AbortSignal.timeout(25_000) });
+  } catch (error) {
+    throw Object.assign(new Error('PDF source unavailable', { cause: error }), { code: 'PDF_SOURCE_UNAVAILABLE' });
+  }
+
+  let task;
+  try {
+    task = getDocument({
+      data: Uint8Array.from(bytes),
+      standardFontDataUrl: join(root, 'standard_fonts') + '/',
+      cMapUrl: join(root, 'cmaps') + '/',
+      cMapPacked: true,
+      wasmUrl: join(root, 'wasm') + '/',
+      iccUrl: join(root, 'iccs') + '/',
+      canvasMaxAreaInBytes: 32 * 1024 * 1024,
+      maxImageSize: 25_000_000,
+      isEvalSupported: false
+    });
     return { pdf: await task.promise, destroy: () => task.destroy() };
   } catch (error) {
-    await task.destroy().catch(() => {});
-    throw error;
+    await task?.destroy().catch(() => {});
+    throw Object.assign(new Error('PDF document could not be opened', { cause: error }), { code: 'PDF_DOCUMENT_UNAVAILABLE' });
   }
 }
 
