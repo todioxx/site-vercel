@@ -1,0 +1,33 @@
+name: Deploy Coritan PDF proxy
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+    paths:
+      - "pdf-proxy/**"
+      - ".github/workflows/deploy-pdf-proxy.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # The initial production code push skips a duplicate Worker rollout because
+    # this version was already deployed from dev before changing the Vercel API.
+    if: ${{ !(github.ref == 'refs/heads/main' && contains(github.event.head_commit.message, '[proxy-predeployed]')) }}
+    name: Deploy biblioteca-proxy
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Deploy to Cloudflare
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: pdf-proxy
+          command: deploy

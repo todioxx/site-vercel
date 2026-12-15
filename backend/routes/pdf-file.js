@@ -1,5 +1,4 @@
 import {allowPdf} from '../lib/pdf-limits.js';
-import {pilotKey, openProtectedBook} from '../storage/pdf-pilot.js';
 import { reserveHash } from '../storage/reservations.js';
 import { currentUser } from '../lib/auth.js';
 import { db } from '../lib/db.js';
@@ -66,8 +65,12 @@ export default async function handler(req,res){
     const books=await sql`SELECT id,title FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url=${canonical} LIMIT 1`;
     const book=books[0];
     if(!book)return json(res,404,{message:'PDF não encontrado.'});
-    if(provider==='coritan' && key===pilotKey) return openProtectedBook(res,req.query?.download==='1');
     if(req.query?.download!==undefined && !['0','1'].includes(req.query.download))return json(res,400,{message:'Modo inválido.'});
+    if(provider==='coritan'){
+      res.setHeader('Location','/reader.html?bookId='+encodeURIComponent(book.id));
+      res.statusCode=302;
+      return res.end();
+    }
     const filename=req.query?.download==='1' ? (String(book.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf' : null;
     if(!await allowPdf(sql,res,user.id,book.id,filename?'download':'read'))return;
     const url=downloadPdf(provider,key,filename);

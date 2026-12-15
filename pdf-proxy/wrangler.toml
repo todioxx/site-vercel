@@ -1,0 +1,7 @@
+name = "biblioteca-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-15"
+
+[vars]
+CORITAN_ENDPOINT = "https://s3.iad.coritan.com:7337"
+CORITAN_REGION = "iad"
