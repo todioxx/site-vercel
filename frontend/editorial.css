@@ -80,3 +80,7 @@
 .editorial-author span{font-weight:700;line-height:1.25}.editorial-author-meta{display:block;color:#d0bda7;font-size:9px;margin-top:4px;overflow-wrap:anywhere}
 .editorial-credit{position:absolute;bottom:8px;right:12px;color:#fff;background:#0008;padding:3px 6px;border-radius:4px;font-size:8px;text-decoration:none}.editorial-credit[hidden]{display:none}
 @media(max-width:700px){.editorial-slide-authors:not(.editorial-detail):not(.editorial-shelf-stage) .editorial-glass{width:100%}.editorial-author{padding:4px}.editorial-author-meta{font-size:8px}.editorial-avatar{max-height:120px}}
+
+/* Breathing room between the sticky toolbar and the cover flow. */
+#editorial-banner{margin-top:32px}
+@media(max-width:700px){#editorial-banner{margin-top:20px}}
