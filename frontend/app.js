@@ -20,6 +20,7 @@ const SHELF_LABELS = Object.fromEntries(SHELF_STATUSES);
 const busy = new Set();
 let allBooks = [];
 let continueReadingExpanded = false;
+let infiniteGallery;
 
 function add(tag, cls, text, parent) {
   const el = document.createElement(tag);
@@ -422,6 +423,7 @@ function readingProgress(book) {
 }
 
 function renderContinueReading() {
+  if (document.body.dataset.view === 'infinite') return;
   const reading = allBooks
     .filter(book => shelf.get(book.id)?.status === 'lendo' &&
       (book.stableFile || (book.file && ['', 'pdf'].includes(bookFileType(book)))))
@@ -577,7 +579,7 @@ async function toggleFav(book) {
 }
 
 function renderMyList() {
-  if (!MOSTRAR_FAVORITOS) return;
+  if (!MOSTRAR_FAVORITOS || document.body.dataset.view === 'infinite') return;
   $('#g-minha-lista')?.remove();
   $('#nav a[href="#g-minha-lista"]')?.remove();
   const list = allBooks.filter(b => favs.has(b.id));
@@ -624,13 +626,36 @@ async function load() {
     paintShelf();
     if (document.body.dataset.view === 'infinite') {
       const cards = [...rows.querySelectorAll('.row:not([data-recentes]):not(#g-minha-lista) .card')];
-      const { mountInfiniteGallery } = await import('/infinite.js');
+      const { mountInfiniteGallery } = await import('/infinite.js?v=2');
       const byId = new Map(allBooks.map(book => [book.id, book]));
-      mountInfiniteGallery({
+      infiniteGallery = mountInfiniteGallery({
         stage: $('#infinite-stage'),
         plane: $('#infinite-plane'),
         count: $('#infinite-count'),
         cards,
+        decorateCard: (card, id) => {
+          const heart = card.querySelector('[data-fav]');
+          if (heart) {
+            const on = favs.has(id);
+            heart.classList.toggle('on', on);
+            heart.setAttribute('aria-pressed', String(on));
+            heart.textContent = on ? '♥' : '♡';
+          }
+          const tag = card.querySelector('[data-shelf-tag]');
+          const status = shelf.get(id)?.status;
+          if (tag) {
+            tag.hidden = !status;
+            tag.textContent = status ? SHELF_LABELS[status] : '';
+            tag.dataset.status = status || '';
+          }
+          const bar = card.querySelector('[data-progress]');
+          const book = byId.get(id);
+          const progress = book && readingProgress(book);
+          if (bar) {
+            bar.hidden = !progress || progress.percent >= 100;
+            if (progress) bar.firstElementChild.style.width = progress.percent + '%';
+          }
+        },
         onOpen: (card, id) => {
           const book = byId.get(id);
           if (book) { select(card, book); open(book); }
@@ -642,6 +667,7 @@ async function load() {
       });
       rows.replaceChildren();
       $('#nav').querySelectorAll('[data-genre-link]').forEach(link => link.remove());
+      searchInput.dispatchEvent(new Event('input'));
     }
     if (!groups.size) empty.hidden = false;
     // Link direto para a ficha de um livro (usado pelo Clube do Livro): /?livro=<id>
@@ -668,7 +694,7 @@ window.addEventListener('pageshow', async event => {
 });
 
 document.addEventListener('keydown', e => {
-  if (!e.key.startsWith('Arrow') || modal.open || e.target.id === 'search' || continueReading.contains(e.target)) return;
+  if (document.body.dataset.view === 'infinite' || !e.key.startsWith('Arrow') || modal.open || e.target.id === 'search' || continueReading.contains(e.target)) return;
   const lines = [...document.querySelectorAll('.row:not([hidden])')]
     .map(r => [...r.querySelectorAll('.card:not([hidden])')]);
   if (!lines.length) return;
@@ -701,12 +727,8 @@ searchInput.oninput = e => {
   setHeroHidden(e.target.value.trim() !== '');
   const q = slug(e.target.value);
   if (document.body.dataset.view === 'infinite') {
-    document.querySelectorAll('.infinite-book-card').forEach(card => {
-      card.hidden = !card.dataset.q.includes(q);
-    });
-    const total = allBooks.filter(book => slug(book.title + ' ' + book.author).includes(q)).length;
-    const count = $('#infinite-count');
-    if (count) count.textContent = total + (total === 1 ? ' livro' : ' livros');
+    if (!infiniteGallery) return;
+    const total = infiniteGallery.setQuery(q);
     empty.hidden = total > 0;
     return;
   }
