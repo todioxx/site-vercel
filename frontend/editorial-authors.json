@@ -1,0 +1,29 @@
+{
+  "background": "",
+  "authors": [
+    {
+      "name": "J. R. R. Tolkien",
+      "photo": "",
+      "country": "Reino Unido",
+      "years": "1892–1973",
+      "genre": "Fantasia",
+      "bio": "Escritor e filólogo britânico, criador da Terra-média e uma das grandes influências da fantasia moderna."
+    },
+    {
+      "name": "Machado de Assis",
+      "photo": "",
+      "country": "Brasil",
+      "years": "1839–1908",
+      "genre": "Realismo",
+      "bio": "Escritor brasileiro cuja obra investiga a sociedade, a condição humana e as contradições de seus personagens."
+    },
+    {
+      "name": "George Orwell",
+      "photo": "",
+      "country": "Reino Unido",
+      "years": "1903–1950",
+      "genre": "Distopia",
+      "bio": "Escritor e ensaísta conhecido por suas reflexões sobre poder, liberdade e controle social."
+    }
+  ]
+}
