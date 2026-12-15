@@ -331,7 +331,7 @@ function linkName(url) {
   try { return decodeURIComponent(last); } catch { return last; }
 }
 
-function buildRow(genre, books, navLabel) {
+function buildRow(genre, books, navLabel, expanded = false) {
   const section = document.createElement('section');
   section.className = 'row';
   section.id = 'g-' + slug(genre);
@@ -379,6 +379,11 @@ function buildRow(genre, books, navLabel) {
     section.querySelectorAll('.arrow').forEach(b => b.hidden = on);
   };
 
+  if (expanded) {
+    track.classList.add('all');
+    section.classList.add('subgenre-expanded');
+    section.querySelector('.actions').hidden = true;
+  }
   track.onpointerdown = e => {
     moved = false;
     if (e.pointerType !== 'mouse' || track.classList.contains('all')) return;
@@ -642,14 +647,14 @@ async function load() {
         rows.replaceChildren();
         current = null;
         for (const [genre, books] of categories.get(category) || []) {
-          if (!selected || selected === genre) buildRow(genre, books);
+          if (!selected || selected === genre) buildRow(genre, books, undefined, Boolean(selected));
         }
         sub.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.category === category && btn.dataset.genre === (selected || ''))));
         $('#genre-heading').textContent = selected || category;
         paintHearts(); paintShelf();
         $('#search').dispatchEvent(new Event('input'));
       };
-      const sorted = [...categories.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+      const sorted = [...categories.keys()].sort((a,b)=>a === b ? 0 : a === 'Ficção' ? -1 : b === 'Ficção' ? 1 : a.localeCompare(b,'pt-BR'));
       for (const category of sorted) {
         const section = add('section','sidebar-category','',sub);
         add('h3','',category,section);
@@ -663,7 +668,7 @@ async function load() {
         option('Todos de '+category,'',entries.reduce((n,[,books])=>n+books.length,0));
         for (const [genre,books] of entries.sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'))) option(genre,genre,books.length);
       }
-      if (sorted.length) render(sorted[0],'');
+      if (sorted.length) render(categories.has('Fantasia') ? 'Fantasia' : sorted[0],'');
     } else groups.forEach((books, genre) => buildRow(genre, books));
     allBooks = [...groups.values()].flat();
     renderContinueReading();
