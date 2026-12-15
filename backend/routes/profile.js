@@ -35,12 +35,7 @@ async function readProfile(sql, where) {
 async function profileContent(sql, userId) {
   const [shelf, favorites, stats] = await Promise.all([
     sql`SELECT b.id, b.title, b.author, b.cover_url AS "coverUrl", f.status,
-      f.current_page AS "currentPage", f.page_count AS "pageCount",
-      EXISTS (
-        SELECT 1 FROM storage_assets a
-        WHERE a.id=b.pdf_asset_id AND a.status='verified' AND a.deletion_started_at IS NULL
-          AND a.provider IN ('github','backblaze','coritan') AND a.sha256 ~ '^[a-f0-9]{64}$' AND a.size_bytes > 0
-      ) AS "canRead"
+      f.current_page AS "currentPage", f.page_count AS "pageCount"
       FROM favorites f JOIN books b ON b.id = f.book_id
       WHERE f.user_id = ${userId} AND (f.status IS NOT NULL OR f.current_page IS NOT NULL)
         AND b.published = true

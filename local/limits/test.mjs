@@ -23,116 +23,82 @@ const {settings,accounts}=await info();
 const userId=accounts.find(u=>u.username==='leitor').id;
 const reset=()=>change({action:'reset',userId});
 const save=values=>change({action:'save',settings:{...settings,...values}});
-const read = 'book-pages?id=livro-0';
-const original = 'book-download?id=livro-0';
-const legacy = 'pdf-file?key=PDFs%2Flivro.pdf&provider=coritan';
-const status = async (path, cookie, expected, headers) => {
-  const response = await call(path, cookie, undefined, headers);
-  assert.equal(response.status, expected);
-  return response;
-};
+const path='book-download?id=livro-0',file=path+'&download=1';
+const {books}=await (await call('books',one)).json();
+const legacy=books[0].downloadUrl.split('/api/')[1]+'&download=1';
+const status=async(p,c,expected)=>assert.equal((await call(p,c)).status,expected);
 
-test('Sessão obrigatória e edição exclusiva do administrador', async () => {
-  await status(read, '', 401);
-  await status(original, '', 401);
-  await status(limits, one, 403);
-  assert.equal((await call(limits, one, {action:'restore'})).status, 403);
-  assert.equal((await call(limits, admin, {action:'save', settings:{...settings,per_day:-1}})).status, 400);
-  assert.equal((await call(limits, admin, {action:'restore'}, {'Sec-Fetch-Site':'cross-site'})).status, 400);
-  await status('book-pages?id=inexistente', one, 404);
+test('Sessão obrigatória e edição exclusiva do administrador',async()=>{
+  await status(file,'',401);
+  await status(limits,one,403);
+  assert.equal((await call(limits,one,{action:'restore'})).status,403);
+  assert.equal((await call(limits,admin,{action:'save',settings:{...settings,per_day:-1}})).status,400);
+  assert.equal((await call(limits,admin,{action:'restore'},{'Sec-Fetch-Site':'cross-site'})).status,400);
+  await status('book-download?id=inexistente',one,404);
+  await status(file+'&download=0',one,400);
+});
+test('Mesmo usuário, duas sessões e rota antiga compartilham a contagem',async()=>{
+  await status(file,one,302);
+  const r=await call(legacy,again);
+  assert.equal(r.status,429);
+  assert.ok(+r.headers.get('retry-after')>0);
+  assert.equal((await r.json()).reason,'gap');
+  await status(file,two,302);
+  await status(path,one,302);
+  assert.equal((await info()).accounts.find(u=>u.id===userId).downloads,1);
+});
+test('Mesmo livro e autorizações simultâneas',async()=>{
+  await reset();await save({gap_seconds:0,strikes:100});
+  const group=await Promise.all(Array.from({length:20},(_,i)=>call(i%2?file:legacy,i%3?one:again)));
+  assert.equal(group.filter(r=>r.status===302).length,3);
+  assert.equal(group.filter(r=>r.status===429).length,17);
+  assert.equal((await (await call(file,one)).json()).reason,'book');
+  await status('book-download?id=livro-1&download=1',one,302);
+  await status('book-download?id=livro-2&download=1',one,302);
+});
+for(const [key,reason] of [['per_minute','minute'],['per_hour','hour'],['per_day','day']]){
+  test('Janela móvel '+key,async()=>{
+    await reset();await save({gap_seconds:0,[key]:1});
+    await status(file,one,302);
+    const r=await call('book-download?id=livro-1&download=1',one);
+    assert.equal((await r.json()).reason,reason);
+    await engine.exec("UPDATE rate_limit_counters SET grants='[[1,\"livro-0\"]]' WHERE kind='download'");
+    await status(file,one,302);
+  });
+}
+test('Bloqueio progressivo separado da leitura, histórico e desbloqueio',async()=>{
+  await reset();await save({gap_seconds:0,per_book:1,strikes:2,read_minute:1});
+  await status(file,one,302);
+  await status(file,one,429);
+  assert.equal((await (await call(file,one)).json()).reason,'blocked');
+  await status(path,one,302);await status(path,one,429);
+  const panel=await info();
+  assert.ok(panel.accounts.find(u=>u.id===userId).download_block);
+  assert.ok(panel.events.some(e=>e.reason==='blocked'));
+  await reset();await status(file,one,302);
+});
+test('Isenção, reativação, pausa e padrões',async()=>{
+  await change({action:'exempt',userId});await status(file,one,302);await status(file,one,302);
+  await change({action:'enforce',userId});await status(file,one,302);await status(file,one,429);
+  await save({enabled:false});await status(file,one,302);
+  await change({action:'restore'});assert.deepEqual((await info()).settings,settings);
+});
+test('Piloto assinado também exige cota, sem consultar o Worker',async()=>{
+  const {generateKeyPairSync}=await import('node:crypto');
+  const {pilotKey,pilotId}=await import('../../backend/storage/pdf-pilot.js');
+  process.env.PDF_PROXY_TEST_PRIVATE_KEY=generateKeyPairSync('ec',{namedCurve:'prime256v1'})
+    .privateKey.export({format:'der',type:'pkcs8'}).toString('base64');
+  await engine.query("INSERT INTO storage_assets VALUES (8,'coritan','configured-pdf-bucket',$1,'','verified',null)",[pilotKey]);
+  await engine.query("INSERT INTO books(id,title,pdf_asset_id) VALUES($1,'Piloto',8)",[pilotId]);
+  await reset();await save({per_day:1});
+  const issue=mode=>call('book-download?id='+pilotId,one,null,{'X-PDF-Mode':mode});
+  assert.ok((await (await issue('download')).json()).ticket);
+  assert.equal((await issue('download')).status,429);
+  assert.ok((await (await issue('read')).json()).ticket);
 });
 
-test('Rotas antigas não entregam o original nem redirecionam', async () => {
-  for (const path of [original, original+'&download=0', original+'&download=1', legacy, legacy+'&download=1']) {
-    for (const cookie of [one, admin]) {
-      const response = await status(path, cookie, 403, {'Range':'bytes=0-19','X-PDF-Mode':'read'});
-      assert.equal(response.headers.get('location'), null);
-      assert.equal((await response.json()).code, 'downloads_disabled');
-    }
-  }
-});
-
-test('Catálogo sem origem, imagem com sessão e busca retorna somente páginas', async () => {
-  const { books } = await (await status('books', one, 200)).json();
-  assert.ok(books.every(book => book.canRead));
-  assert.ok(books.every(book => !('downloadUrl' in book || 'stableDownloadUrl' in book || 'protectedPdf' in book)));
-  assert.deepEqual(await (await status(read, one, 200)).json(), {pageCount:1});
-  const page = await status(read+'&page=1', one, 200, {'Range':'bytes=0-50'});
-  assert.equal(page.headers.get('content-type'), 'image/jpeg');
-  assert.equal(page.headers.get('cache-control'), 'private, no-store');
-  assert.equal(page.headers.get('location'), null);
-  const bytes = Buffer.from(await page.arrayBuffer());
-  assert.equal(bytes.subarray(0,3).toString('hex'), 'ffd8ff');
-  assert.equal(bytes.subarray(0,5).toString().startsWith('%PDF-'), false);
-  const secondAccount = await status(read+'&page=1', two, 200);
-  assert.notDeepEqual(bytes, Buffer.from(await secondAccount.arrayBuffer()));
-  const search = await status(read+'&q=todiox', one, 200);
-  assert.deepEqual(await search.json(), {matches:[1],scannedThrough:1,next:null});
-  await status(read+'&page=2', one, 404);
-  await status(read+'&page=1&q=todiox', one, 400);
-  await status(read+'&page=1&page=2', one, 400);
-  await engine.exec("UPDATE books SET published=false WHERE id='livro-0'");
-  try {
-    await status(read+'&page=1', one, 404);
-    await status(read+'&page=1', admin, 404);
-  } finally {
-    await engine.exec("UPDATE books SET published=true WHERE id='livro-0'");
-  }
-});
-
-test('Contagem compartilhada por conta e bloqueio de requisições paralelas', async () => {
-  await reset();
-  await save({read_minute:3, strikes:100});
-  const requests = await Promise.all(Array.from({length:12}, (_,i) => call(read, i%2 ? one : again)));
-  assert.equal(requests.filter(r=>r.status===200).length,3);
-  assert.equal(requests.filter(r=>r.status===429).length,9);
-  const denied = requests.find(r=>r.status===429);
-  assert.ok(Number(denied.headers.get('retry-after'))>0);
-  assert.equal((await denied.json()).reason,'read');
-  await status(read,two,200);
-  assert.equal((await info()).accounts.find(account=>account.id===userId).reads,3);
-});
-
-test('Falha no armazenamento informa referência sem revelar o arquivo original', async () => {
-  await reset();
-  await engine.exec('UPDATE storage_assets SET size_bytes=size_bytes+1 WHERE id=0');
-  try {
-    const response = await status(read+'&page=1', one, 503);
-    const body = await response.json();
-    assert.match(body.reference, /^[a-f0-9]{8}$/);
-    assert.match(body.message, new RegExp(body.reference));
-    assert.match(body.message, /armazenamento/);
-    assert.doesNotMatch(body.message, /Content integrity mismatch|https?:\/\//);
-    assert.equal(response.headers.get('location'), null);
-  } finally {
-    await engine.exec('UPDATE storage_assets SET size_bytes=size_bytes-1 WHERE id=0');
-  }
-  await status(read+'&page=1', one, 200);
-});
-
-test('Bloqueio, desbloqueio, isenção e padrões da leitura', async () => {
-  await reset();
-  await save({read_minute:1, strikes:2});
-  await status(read,one,200);
-  await status(read,one,429);
-  const blocked = await status(read,again,429);
-  assert.equal((await blocked.json()).reason,'blocked');
-  const panel = await info();
-  assert.ok(panel.accounts.find(account=>account.id===userId).read_block);
-  assert.ok(panel.events.some(event=>event.reason==='blocked'));
-  await change({action:'exempt',userId});
-  await status(read,one,200);
-  await status(read,one,200);
-  await change({action:'enforce',userId});
-  await status(read,one,200);
-  await status(read,one,429);
-  await save({enabled:false});
-  await status(read,one,200);
-  await change({action:'restore'});
-  assert.deepEqual((await info()).settings,settings);
-});
-
-test('Limpeza periódica', async () => {
+test('Limpeza periódica' ,async()=>{
   await engine.exec("UPDATE rate_limit_counters SET updated_at=now()-interval '26 hours';UPDATE rate_limit_events SET created_at=now()-interval '31 days';SELECT pdf_limit_cleanup()");
   assert.equal((await info()).events.length,0);
+  assert.equal((await info()).accounts.find(u=>u.id===userId).downloads,0);
 });

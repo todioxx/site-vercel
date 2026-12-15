@@ -26,7 +26,6 @@ import worldReport from '../backend/routes/world/report.js';
 import worldToken from '../backend/routes/world/token.js';
 
 import bookDownload from '../backend/routes/book-download.js';
-import bookPages from '../backend/routes/book-pages.js';
 import pdfFile from '../backend/routes/pdf-file.js';
 
 import storageCron from '../backend/routes/storage-cron.js';
@@ -36,7 +35,6 @@ const routes = new Map([
   ['storage-cron', storageCron],
   ['pdf-file', pdfFile],
   ['book-download', bookDownload],
-  ['book-pages', bookPages],
   ['admin/github-upload-token', githubUploadToken],
   ['admin/books', adminBooks],
   ['admin/storage', adminStorage],

@@ -1,9 +1,11 @@
+import {allowPdf} from '../lib/pdf-limits.js';
+import {pilotKey, openProtectedBook} from '../storage/pdf-pilot.js';
 import { reserveHash } from '../storage/reservations.js';
 import { currentUser } from '../lib/auth.js';
 import { db } from '../lib/db.js';
 import { json, method, readBody } from '../lib/http.js';
 import { validKey } from '../storage/registry.js';
-import { preparePdf } from '../storage/manager.js';
+import { preparePdf, downloadPdf, pdfReference } from '../storage/manager.js';
 import { cleanupStagingForHash } from '../storage/staging-cleanup.js';
 export default async function handler(req,res){
   if(!method(req,res,['GET','POST']))return;
@@ -52,6 +54,25 @@ export default async function handler(req,res){
       }
       return json(res,200,prepared);
     }
-    return json(res,403,{code:'downloads_disabled',message:'Abra o livro pelo leitor online do catálogo.'});
+    if(req.query?.download==='1'){
+      return json(res,403,{code:'downloads_disabled',message:'Downloads estão desativados. Use a leitura online.'});
+    }
+    const key=String(req.query?.key||'');
+    const provider=req.query?.provider ?? 'backblaze';
+    if(!['backblaze','coritan'].includes(provider))return json(res,400,{message:'Provedor inválido.'});
+    if(!validKey(key))return json(res,400,{message:'PDF inválido.'});
+    const sql=db();
+    const canonical='https://site-vercel-vert.vercel.app/api/pdf-file?key='+encodeURIComponent(key)+(provider==='coritan'?'&provider=coritan':'');
+    const books=await sql`SELECT id,title FROM books WHERE (published=true OR ${user.role==='admin'}) AND download_url=${canonical} LIMIT 1`;
+    const book=books[0];
+    if(!book)return json(res,404,{message:'PDF não encontrado.'});
+    if(provider==='coritan' && key===pilotKey) return openProtectedBook(res,req.query?.download==='1');
+    if(req.query?.download!==undefined && !['0','1'].includes(req.query.download))return json(res,400,{message:'Modo inválido.'});
+    const filename=req.query?.download==='1' ? (String(book.title||'livro').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'-').slice(0,120)||'livro')+'.pdf' : null;
+    if(!await allowPdf(sql,res,user.id,book.id,filename?'download':'read'))return;
+    const url=downloadPdf(provider,key,filename);
+    if(filename && req.headers['x-pdf-response']==='json')return json(res,200,{url,attachment:true});
+    res.setHeader('Location',url);
+    res.statusCode=302;return res.end();
   }catch(error){ console.error('[pdf-file] Storage/API failure:',error); return json(res,503,{message:'Não foi possível acessar o armazenamento. Confira a configuração.'}); }
 }

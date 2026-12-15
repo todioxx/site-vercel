@@ -122,7 +122,7 @@ function renderBooks(target, books, { includeStatus = false, editable = false } 
     }
     if (editable) {
       const actions = add('div', 'profile-shelf-actions', undefined, text);
-      if (book.canRead && book.status === 'lendo' && book.currentPage) {
+      if (book.status === 'lendo' && book.currentPage) {
         const link = add('a', '', 'Continuar leitura', actions);
         link.href = '/reader.html?bookId=' + encodeURIComponent(book.id);
         link.setAttribute('aria-label', 'Continuar leitura de ' + book.title);

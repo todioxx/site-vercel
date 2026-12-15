@@ -2,9 +2,10 @@
 import {registerHooks} from 'node:module';
 import {createServer} from 'node:http';
 import {readFile} from 'node:fs/promises';
+import {randomUUID} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import {resolve,extname,sep} from 'node:path';
-import {demoPdf,seed,engine} from './database.mjs';
+import {seed,engine} from './database.mjs';
 
 const root=fileURLToPath(new URL('../../frontend/',import.meta.url));
 const realDB=new URL('../../backend/lib/db.js',import.meta.url).href;
@@ -20,21 +21,16 @@ Object.assign(process.env,{NODE_ENV:'development',DATABASE_URL:'',VERCEL_ENV:'de
   B2_KEY_ID:'demo',B2_APPLICATION_KEY:'demo',B2_BUCKET_NAME:'demo',
   B2_REGION:'us-east-005',B2_ENDPOINT:'https://s3.us-east-005.backblazeb2.com'});
 const dispatch=(await import('../../api/dispatch.js')).default;
-const allowed = new Set(['auth/login','auth/logout','me','favorites','books','book-download','book-pages','pdf-file','admin/pdf-limits']);
+const allowed = new Set(['auth/login','auth/logout','me','favorites','books','book-download','pdf-file','admin/pdf-limits']);
 const extra={'presence/heartbeat':{},'discussions':{count:0},notes:{notes:[],count:0},curiosities:{},
   'admin/moderation':{},'admin/presence':{users:[]},'admin/users':{users:[],allUsers:[],userStats:{total:3,admins:1,members:2}}};
-const originalFetch = globalThis.fetch;
-globalThis.fetch = (input, init) => {
-  const url = new URL(input);
-  if (url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname)) {
-    return originalFetch(input, init);
-  }
-  if (['s3.iad.coritan.com:7337', 's3.us-east-005.backblazeb2.com'].includes(url.host) &&
-      url.pathname.startsWith('/demo/PDFs/teste-') && url.searchParams.has('X-Amz-Signature')) {
-    return Promise.resolve(new Response(demoPdf, {headers:{'Content-Type':'application/pdf'}}));
-  }
-  throw new Error('Rede externa desabilitada no teste isolado.');
-};
+const grants=new Map();
+function temporary(attachment){
+  const path='/sample/'+randomUUID();
+  grants.set(path,attachment);
+  setTimeout(()=>grants.delete(path),60000).unref();
+  return path;
+}
 const mime={'.js':'text/javascript','.mjs':'text/javascript','.css':'text/css','.html':'text/html','.svg':'image/svg+xml','.wasm':'application/wasm','.ttf':'font/ttf'};
 export async function start(port=3000){
   await seed();
@@ -47,6 +43,11 @@ export async function start(port=3000){
       res.setHeader('Content-Security-Policy',"default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; worker-src 'self' blob:; form-action 'self'; frame-ancestors 'none'");
       const url=new URL(req.url,'http://'+host);
       const path=url.pathname;
+      if(grants.has(path)){
+        res.setHeader('Content-Type','application/pdf');
+        if(grants.get(path))res.setHeader('Content-Disposition','attachment; filename="livro-local.pdf"');
+        return res.end(await readFile(new URL('demo.pdf',import.meta.url)));
+      }
       if(path.startsWith('/api/')){
         let route=path.slice(5);
         if(Object.hasOwn(extra,route)) return res.end(JSON.stringify(extra[route]));
@@ -56,6 +57,16 @@ export async function start(port=3000){
         for(const k of url.searchParams.keys())if(url.searchParams.getAll(k).length>1)req.query[k]=url.searchParams.getAll(k);
         req.query.__route=route;
         res.status=code=>{res.statusCode=code;return res;};
+        const set=res.setHeader.bind(res),end=res.end.bind(res);
+        res.setHeader=(key,value)=>set(key,key==='Location' && /^https:/.test(value)?temporary(req.query.download==='1'):value);
+        res.end=body=>{
+          if(typeof body==='string'&&body.startsWith('{"url":')){
+            const data=JSON.parse(body);
+            data.url=temporary(true);
+            body=JSON.stringify(data);
+          }
+          return end(body);
+        };
         return await dispatch(req,res);
       }
       const file=resolve(root,'.'+(path==='/'?'/index.html':decodeURIComponent(path)));

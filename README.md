@@ -97,7 +97,7 @@ O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O
 - Organização por gênero.
 - Busca por título ou autor na interface.
 - Visualização dos detalhes do livro.
-- Capas externas e leitura de PDFs verificados no leitor autenticado.
+- Links externos para capas e arquivos de leitura/download.
 - Exibição de informações como autor, gênero, ano e páginas.
 
 ### Favoritos
@@ -122,7 +122,7 @@ O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O
 
 ### Leitura, estante e anotações
 
-- **Leitor de PDF** (`/reader.html?bookId=...`): recebe páginas renderizadas no servidor com [PDF.js](https://mozilla.github.io/pdf.js/). Tem navegação por botões, campo de página e teclado (setas, PageUp/PageDown, Home/End), zoom e ajuste à largura da tela.
+- **Leitor de PDF** (`/reader.html?bookId=...`): abre o PDF dentro do site com [PDF.js](https://mozilla.github.io/pdf.js/), hospedado em `frontend/vendor/pdfjs/` (sem CDN). Tem navegação por botões, campo de página e teclado (setas, PageUp/PageDown, Home/End), zoom e ajuste à largura da tela.
 - **Progresso salvo automaticamente**: a página atual é gravada 1,5 s depois que a pessoa para de virar páginas e também ao fechar a aba. Na próxima vez, o livro reabre na mesma página. `?page=N` abre numa página específica.
 - **Estante**: cada livro pode ficar como *Quero ler*, *Lendo*, *Lido* ou *Abandonado*. Abrir o leitor coloca o livro em *Lendo* (se ainda não tinha status ou estava em *Quero ler*). Na última página aparece o botão *Marcar como lido*.
 - **No catálogo**: os cards mostram uma etiqueta de status e uma barra de progresso; o modal do livro tem o seletor da estante, a barra "Página X de Y", o botão *Ler no site / Continuar leitura* e o link para as anotações.
@@ -693,7 +693,7 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 3. **E-mail:** o fluxo atual não envia confirmação automática. O cadastro aguarda aprovação administrativa.
 4. **Mídia antiga:** ainda existem registros do catálogo com referências `wix:image://`; por isso, parte das capas ainda depende de arquivos hospedados na Wix. Essa é a pendência principal para independência completa.
 5. **Testes automatizados:** o `package.json` não declara uma suíte abrangente de testes automatizados. Testes manuais e validações adicionais devem acompanhar mudanças importantes.
-6. **Leitor de PDF:** abre PDFs com registro verificado no armazenamento. O servidor confere a integridade do original e entrega uma imagem JPEG com marca d'água por página, sem URL ou bytes do PDF na resposta. A busca retorna somente números de páginas. Livros com arquivos externos ou sem verificação ficam indisponíveis para leitura até entrarem no armazenamento gerenciado. Capturas de tela e cópias das imagens continuam tecnicamente possíveis. Para impedir o acesso fora do site, mantenha o acesso público desabilitado nos buckets e no repositório de PDFs, inclusive para cópias antigas.
+6. **Leitor de PDF:** só abre arquivos PDF, e o servidor onde o arquivo está precisa permitir leitura por outros sites (CORS). O `raw.githubusercontent.com`, usado hoje para os livros, permite. Quando não for possível, o leitor mostra um link para abrir o arquivo original. EPUB e outros formatos continuam só com download. A página é desenhada como imagem, então ainda não dá para selecionar ou buscar texto dentro do livro.
 7. **Schema:** o arquivo `backend/database/schema.sql` deve ser comparado com o banco real antes de ser executado em produção.
 
 ---
@@ -714,8 +714,8 @@ Verificar a variável `DATABASE_URL` no ambiente correto (local ou Vercel), a di
 
 Veja [TESTE-LOCAL.md](TESTE-LOCAL.md) para o teste isolado com PGlite, sem credenciais. O script usa Node 24 ou Node 22.15+ com registerHooks. Ao usar outro banco, aplique primeiro a migração específica [022_pdf_limits.sql](backend/migrations/022_pdf_limits.sql) em um ambiente de teste com users.id UUID e books.id TEXT. Não execute o schema histórico inteiro em um banco existente.
 
-O backend chama `pdf_authorize` em `GET /api/book-pages` com os IDs obtidos da sessão aprovada e do catálogo. Cada pedido de metadados, imagem ou lote de busca consome uma autorização de leitura. Os endpoints antigos `/api/book-download` e `GET /api/pdf-file` recusam a entrega do original mesmo para contas autenticadas. O envio administrativo por `POST /api/pdf-file` continua disponível.
+O backend chama pdf_authorize nas rotas book-download e pdf-file com os IDs obtidos da sessão aprovada e do catálogo. O piloto usa X-PDF-Mode e o diagnóstico consome uma autorização de leitura. A cota se aplica à emissão, inclusive quando a transferência falha depois. URLs já emitidas, acessos diretos aos provedores, links externos cadastrados fora dessas rotas e transferências internas do Worker estão fora dessa contagem. Uma autorização de leitura também pode carregar o PDF completo. O mecanismo não filtra tráfego antes da função da Vercel.
 
-O PostgreSQL serializa as decisões por conta e tipo com `FOR UPDATE`. A leitura permite 30 autorizações por minuto com os padrões da migração 022. Dez recusas em um minuto geram um bloqueio de 15 minutos por padrão. O erro 429 inclui `Retry-After` em segundos. Os contadores de download continuam no painel para histórico. A rotina `storage-cron` limpa contadores inativos após 25 horas e eventos após 30 dias, preservando isenções.
+O PostgreSQL serializa as decisões por conta e tipo com FOR UPDATE. As janelas móveis de download são de 3 segundos entre autorizações, 3 por livro em 5 minutos, 10 por minuto, 30 por hora e 100 em 24 horas. A leitura permite 30 autorizações por minuto. Por padrão, 10 recusas no minuto iniciado pela primeira recusa bloqueiam só aquela ação durante 15 minutos. O erro 429 inclui Retry-After em segundos. Os contadores têm no máximo duas linhas por usuário, com histórico limitado pelas cotas. A rotina storage-cron limpa contadores inativos após 25 horas e eventos após 30 dias, preservando isenções.
 
 Administração → Limites de acesso usa GET e PATCH /api/admin/pdf-limits. Ações save, restore, reset, exempt e enforce exigem administrador. Ajustes valem na próxima autorização. Pausar preserva contadores anteriores, mas não conta novas emissões. Zerar, conceder ou retirar uma isenção limpa os dois contadores da conta e registra o evento. Os demais limites do sistema, como os de login, são independentes.

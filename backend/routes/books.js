@@ -1,3 +1,4 @@
+import {pilotKey, pilotId} from '../storage/pdf-pilot.js';
 import { currentUser } from '../lib/auth.js';
 import { db } from '../lib/db.js';
 import { json, method } from '../lib/http.js';
@@ -14,11 +15,16 @@ export default async function handler(req, res) {
     const books = await sql`SELECT
       b.id, b.title, b.author, b.description, b.year, b.genre, b.pages,
       b.cover_url AS "coverUrl",
-      EXISTS (
+      CASE WHEN b.id=${pilotId} THEN EXISTS (
+        SELECT 1 FROM storage_assets asset WHERE asset.id=b.pdf_asset_id
+        AND asset.provider='coritan' AND asset.object_key=${pilotKey}
+      ) ELSE false END AS "protectedPdf",
+      CASE WHEN EXISTS (
         SELECT 1 FROM storage_assets a
         WHERE a.id=b.pdf_asset_id AND a.status='verified' AND a.deletion_started_at IS NULL
-          AND a.provider IN ('github','backblaze','coritan') AND a.sha256 ~ '^[a-f0-9]{64}$' AND a.size_bytes > 0
-      ) AS "canRead",
+      ) THEN '/api/book-download?id=' || b.id
+      ELSE b.download_url END AS "downloadUrl",
+      CASE WHEN EXISTS (SELECT 1 FROM storage_assets a WHERE a.id=b.pdf_asset_id AND a.status='verified' AND a.deletion_started_at IS NULL) THEN '/api/book-download?id=' || b.id END AS "stableDownloadUrl",
       b.created_at AS "createdAt",
       COALESCE(ra.rating_average, 0)::numeric(3,2) AS "ratingAverage",
       COALESCE(ra.rating_count, 0)::integer AS "ratingCount",
@@ -34,6 +40,9 @@ export default async function handler(req, res) {
       WHERE b.published = true AND (${id}::text IS NULL OR b.id = ${id})
       ORDER BY b.sort_order ASC, b.created_at DESC`;
 
+    for (const book of books) {
+      if (book.protectedPdf) book.downloadUrl = '/api/book-download?id=' + pilotId;
+    }
     res.setHeader('Cache-Control','private, no-store');
     return json(res, 200, { books });
   } catch (error) {
