@@ -10,3 +10,13 @@
 body[data-view=genres] .genre-layout{grid-template-columns:260px minmax(0,1fr);gap:0;align-items:start;min-height:calc(100vh - 100px)}body[data-view=genres] .subgenre-panel{grid-column:1;grid-row:1;position:sticky;top:0;max-height:100vh;min-height:calc(100vh - 100px);overflow-y:auto;scrollbar-width:thin;box-sizing:border-box;background:#111114;border:0;border-right:1px solid #ffffff12;border-radius:0;padding:24px 16px}body[data-view=genres] .subgenre-panel h2{font-size:17px;margin:0 0 24px}body[data-view=genres] #subgenre-picker{display:flex;flex-direction:column;gap:20px}.sidebar-category{display:grid;gap:6px}.sidebar-category h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:#aaa5b4;margin:0 8px 5px}.sidebar-category .subgenre-choice{width:100%;background:#202025;border-color:transparent;padding:11px 12px;font-size:13px}.sidebar-category .subgenre-choice:hover{background:#303039}.sidebar-category .subgenre-choice[aria-pressed=true]{background:#39333f;border-color:#786986}.genre-results{grid-column:2;min-width:0;padding:24px 0}.genre-results>h1{margin:0 var(--pad) 20px;font-size:28px}@media(max-width:700px){body[data-view=genres] .genre-layout{grid-template-columns:minmax(0,1fr)}body[data-view=genres] .subgenre-panel{position:static;min-height:0;max-height:280px;grid-column:1;border-right:0;border-bottom:1px solid #ffffff12}.genre-results{grid-column:1;grid-row:2}}
 
 body[data-view=genres] .subgenre-expanded .actions{display:none}body[data-view=genres] .subgenre-expanded .track.all{overflow:visible;flex-wrap:wrap;cursor:default}
+
+/* Keep the catalog toolbar visible without changing its existing grid. */
+body:not([data-view]){overflow-x:clip}
+body:not([data-view])>header.top{position:sticky;top:0;z-index:50;background:#1d1d21f5;border-bottom:1px solid #ffffff12;box-shadow:0 5px 20px #0002;backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px)}
+/* Extend the sidebar's visual surface to the end of the document. */
+body[data-view=genres]{padding-bottom:0;overflow-x:clip}
+body[data-view=genres] .genre-layout{min-height:100vh;min-height:100dvh;background:linear-gradient(to right,#111114 0,#111114 259px,#ffffff12 259px,#ffffff12 260px,transparent 260px)}
+body[data-view=genres] .subgenre-panel{height:100vh;height:100dvh;max-height:100vh;max-height:100dvh;min-height:0;align-self:start}
+body[data-view=genres] .genre-results{padding-bottom:80px}
+@media(max-width:700px){body[data-view=genres] .genre-layout{background:none;min-height:0}body[data-view=genres] .subgenre-panel{height:auto;max-height:280px;min-height:0}}
