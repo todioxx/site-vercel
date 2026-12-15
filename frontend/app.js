@@ -590,7 +590,8 @@ function renderMyList() {
   if (!list.length) return;
   buildRow('Minha lista', list, 'Minha lista');
   rows.prepend($('#g-minha-lista'));
-  $('#nav').prepend($('#nav a[href="#g-minha-lista"]'));
+  const favoriteNav = $('#nav a[href="#g-minha-lista"]');
+  if (favoriteNav) $('#nav')?.prepend(favoriteNav);
   paintHearts();
   paintShelf();
   $('#search').dispatchEvent(new Event('input'));
