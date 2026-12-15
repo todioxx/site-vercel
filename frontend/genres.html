@@ -6,7 +6,7 @@
 <title>Todiox — catálogo de livros</title>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="/genres.css?v=3">
+<link rel="stylesheet" href="/genres.css?v=4">
 </head>
 <body class="gated" data-view="genres">
 <div id="ambient"></div>
@@ -22,9 +22,9 @@
 </header>
 
 <main>
-  <section class="genre-intro"><h1>Explorar por gênero</h1><p>Escolha um gênero para descobrir seus subgêneros.</p><div id="genre-picker"></div></section>
+  
   <p id="continue-reading-status" class="continue-reading-status" role="status"></p>
-  <div class="genre-layout"><div id="rows"></div><aside class="subgenre-panel"><h2>Subgêneros</h2><div id="subgenre-picker"></div></aside></div>
+  <div class="genre-layout"><aside class="subgenre-panel"><h2>Explorar por gênero</h2><div id="subgenre-picker"></div></aside><section class="genre-results"><h1 id="genre-heading">Explorar por gênero</h1><div id="rows"></div></section></div>
 </main>
 <p id="empty" hidden>Nenhum livro encontrado.</p>
 <dialog id="modal">
@@ -35,7 +35,7 @@
   <button id="coverViewerClose" class="cover-viewer-close" type="button" aria-label="Fechar imagem">×</button>
   <img id="coverViewerImage" alt="">
 </dialog>
-<script type="module" src="app.js?v=genres-3"></script>
+<script type="module" src="app.js?v=genres-4"></script>
 
 </body>
 </html>

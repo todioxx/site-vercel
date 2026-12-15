@@ -637,39 +637,33 @@ async function load() {
         if (!categories.has(category)) categories.set(category, []);
         categories.get(category).push([genre, books]);
       });
-      const picker = $('#genre-picker');
-      const show = category => {
+      const sub = $('#subgenre-picker');
+      const render = (category, selected) => {
         rows.replaceChildren();
         current = null;
-        const sub = $('#subgenre-picker');
-        sub.replaceChildren();
-        const entries = categories.get(category) || [];
-        const render = selected => {
-          rows.replaceChildren();
-          for (const [genre, books] of entries) if (!selected || genre === selected) buildRow(genre, books);
-          sub.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.genre === (selected || ''))));
-          paintHearts(); paintShelf();
-          $('#search').dispatchEvent(new Event('input'));
-        };
-        const option = (label, value, count) => {
-          const btn = add('button','subgenre-choice',label,sub);
-          btn.type = 'button'; btn.dataset.genre = value;
-          add('small','',String(count)+' livros',btn);
-          btn.onclick = () => render(value);
-        };
-        option('Todos','',entries.reduce((n,[,books])=>n+books.length,0));
-        for (const [genre,books] of entries) option(genre,genre,books.length);
-        render('');
-        picker.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.category === category)));
+        for (const [genre, books] of categories.get(category) || []) {
+          if (!selected || selected === genre) buildRow(genre, books);
+        }
+        sub.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.category === category && btn.dataset.genre === (selected || ''))));
+        $('#genre-heading').textContent = selected || category;
         paintHearts(); paintShelf();
         $('#search').dispatchEvent(new Event('input'));
       };
-      for (const category of [...categories.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'))) {
-        const button = add('button','genre-choice',category,picker);
-        button.type = 'button'; button.dataset.category = category;
-        button.onclick = () => show(category);
+      const sorted = [...categories.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+      for (const category of sorted) {
+        const section = add('section','sidebar-category','',sub);
+        add('h3','',category,section);
+        const entries = categories.get(category);
+        const option = (label, value, count) => {
+          const btn = add('button','subgenre-choice',label,section);
+          btn.type = 'button'; btn.dataset.category = category; btn.dataset.genre = value;
+          add('small','',String(count)+' livros',btn);
+          btn.onclick = () => render(category,value);
+        };
+        option('Todos de '+category,'',entries.reduce((n,[,books])=>n+books.length,0));
+        for (const [genre,books] of entries.sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'))) option(genre,genre,books.length);
       }
-      if (categories.size) show([...categories.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'))[0]);
+      if (sorted.length) render(sorted[0],'');
     } else groups.forEach((books, genre) => buildRow(genre, books));
     allBooks = [...groups.values()].flat();
     renderContinueReading();
