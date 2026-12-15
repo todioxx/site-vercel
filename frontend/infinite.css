@@ -1,0 +1,27 @@
+.infinite-main{padding:16px var(--pad) 42px}
+.infinite-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;margin:10px 0 18px}
+.infinite-eyebrow{color:#b9b0ff;font-size:11px;font-weight:800;letter-spacing:.14em}
+.infinite-heading h1{margin:5px 0 7px;font-size:clamp(28px,4vw,44px);line-height:1.06;letter-spacing:-.045em}
+.infinite-heading p:last-child{color:#b9b6c2;font-size:14px;line-height:1.55}
+.infinite-controls{display:flex;align-items:center;gap:7px;flex:none}
+.infinite-controls button{min-width:38px;height:38px;padding:0 12px;border:1px solid #ffffff2b;border-radius:99px;background:#ffffff0a;color:#f2f1f5;font-weight:800}
+.infinite-controls button:hover{background:#ffffff1a}
+#infinite-zoom-level{min-width:48px;text-align:center;color:#d0cdda;font-size:12px;font-variant-numeric:tabular-nums}
+.infinite-count{min-height:19px;margin:0 0 9px;color:#9f9ca9;font-size:12px}
+.infinite-stage{position:relative;width:100%;height:min(72dvh,860px);min-height:420px;overflow:hidden;isolation:isolate;border:1px solid #ffffff20;border-radius:22px;background-color:#17171b;background-image:radial-gradient(ellipse at 50% 45%,#ffffff08,transparent 65%),radial-gradient(#ffffff12 1px,transparent 1px);background-size:auto,28px 28px;box-shadow:0 22px 60px #0004;touch-action:none;cursor:grab;outline:none}
+.infinite-stage:focus-visible{outline:2px solid #c8bdff;outline-offset:3px}
+.infinite-stage.is-dragging{cursor:grabbing}
+.infinite-plane{position:absolute;left:0;top:0;transform-origin:0 0;will-change:transform}
+.infinite-book-card{position:absolute!important;flex:none!important;width:var(--infinite-card-width);aspect-ratio:21/30;margin:0;padding:13px;border-radius:14px}
+.infinite-book-card:hover,.infinite-book-card:focus-visible,.infinite-book-card.active{z-index:3}
+.infinite-book-card .heart{opacity:1}
+.infinite-hint{position:absolute;z-index:4;right:12px;bottom:12px;padding:8px 11px;border:1px solid #ffffff1c;border-radius:99px;background:#16161bd9;color:#d1ced9;font-size:10px;pointer-events:none;backdrop-filter:blur(8px)}
+body[data-view="infinite"] #rows{display:none!important}
+body[data-view="infinite"] #nav a[aria-current="page"]{color:#fff;font-weight:800}
+@media(max-width:760px){
+  .infinite-main{padding-top:8px}
+  .infinite-heading{align-items:flex-start;flex-direction:column;gap:14px}
+  .infinite-controls{align-self:flex-end}
+  .infinite-stage{height:68dvh;min-height:360px;border-radius:16px}
+}
+@media(prefers-reduced-motion:reduce){.infinite-stage{scroll-behavior:auto}}

@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Todiox — biblioteca infinita</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/infinite.css">
+</head>
+<body class="gated" data-view="infinite">
+<div id="ambient"></div>
+<header class="top">
+  <a class="logo" href="/">Todiox</a>
+  <nav id="nav">
+    <a href="/">Catálogo</a>
+    <a class="infinite-nav" href="/infinite.html" aria-current="page">Visão infinita</a>
+  </nav>
+  <div class="search-wrap">
+    <input id="search" type="search" placeholder="Buscar livro ou autor" aria-label="Buscar livro ou autor">
+    <a class="club-link" href="/clube.html" aria-label="Clube do Livro" title="Clube do Livro"><svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6.5C5.5 5 8.5 5 12 7c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 7v12.5"/></svg><span>Clube do Livro</span></a>
+  </div>
+  <div id="session"></div>
+</header>
+<main class="infinite-main">
+  <section class="infinite-heading">
+    <div>
+      <p class="infinite-eyebrow">EXPLORE O CATÁLOGO</p>
+      <h1>Biblioteca infinita</h1>
+      <p>Arraste o espaço para explorar os livros. Clique em uma capa para abrir a ficha normal do livro.</p>
+    </div>
+    <div class="infinite-controls" role="group" aria-label="Controles da visualização">
+      <button id="infinite-zoom-out" type="button" aria-label="Afastar">−</button>
+      <output id="infinite-zoom-level" aria-live="polite">100%</output>
+      <button id="infinite-zoom-in" type="button" aria-label="Aproximar">+</button>
+      <button id="infinite-reset" type="button">Recentrar</button>
+    </div>
+  </section>
+  <p id="infinite-count" class="infinite-count" role="status" aria-live="polite">Carregando livros…</p>
+  <section id="infinite-stage" class="infinite-stage" tabindex="0" aria-label="Mapa infinito dos livros">
+    <div id="infinite-plane" class="infinite-plane"></div>
+    <span class="infinite-hint" aria-hidden="true">Arraste para navegar · roda do mouse para zoom</span>
+  </section>
+  <p id="empty" hidden>Nenhum livro encontrado.</p>
+  <div id="rows" hidden></div>
+  <section id="continue-reading" hidden aria-hidden="true">
+    <div class="head"><button id="continue-reading-toggle" type="button"></button></div>
+    <div id="continue-reading-filter"><input id="continue-reading-search" type="search"></div>
+    <ul id="continue-reading-list"></ul>
+    <p id="continue-reading-empty"></p>
+    <p id="continue-reading-status"></p>
+  </section>
+</main>
+<dialog id="modal">
+  <button class="close" aria-label="Fechar">×</button>
+  <div id="modalBody"></div>
+</dialog>
+<dialog id="coverViewer" class="cover-viewer" aria-label="Visualização ampliada da capa">
+  <button id="coverViewerClose" class="cover-viewer-close" type="button" aria-label="Fechar imagem">×</button>
+  <img id="coverViewerImage" alt="">
+</dialog>
+<script type="module" src="/app.js?v=infinite-books-1"></script>
+</body>
+</html>

@@ -342,6 +342,7 @@ function buildRow(genre, books, navLabel) {
     card.className = 'card';
     card.style.setProperty('--h', book.hue);
     paintCover(card, book);
+    card.dataset.bookId = book.id;
     add('b', '', book.title, card);
     add('span', '', book.author, card);
     if (MOSTRAR_FAVORITOS) {
@@ -385,6 +386,7 @@ function buildRow(genre, books, navLabel) {
   rows.append(section);
   const link = add('a', '', navLabel || genre, $('#nav'));
   link.href = '#' + section.id;
+  link.dataset.genreLink = 'true';
 }
 
 // Arraste das linhas com o mouse: os listeners ficam no window, registrados uma única vez.
@@ -620,6 +622,27 @@ async function load() {
     renderContinueReading();
     renderMyList();
     paintShelf();
+    if (document.body.dataset.view === 'infinite') {
+      const cards = [...rows.querySelectorAll('.row:not([data-recentes]):not(#g-minha-lista) .card')];
+      const { mountInfiniteGallery } = await import('/infinite.js');
+      const byId = new Map(allBooks.map(book => [book.id, book]));
+      mountInfiniteGallery({
+        stage: $('#infinite-stage'),
+        plane: $('#infinite-plane'),
+        count: $('#infinite-count'),
+        cards,
+        onOpen: (card, id) => {
+          const book = byId.get(id);
+          if (book) { select(card, book); open(book); }
+        },
+        onFavorite: id => {
+          const book = byId.get(id);
+          if (book) toggleFav(book);
+        }
+      });
+      rows.replaceChildren();
+      $('#nav').querySelectorAll('[data-genre-link]').forEach(link => link.remove());
+    }
     if (!groups.size) empty.hidden = false;
     // Link direto para a ficha de um livro (usado pelo Clube do Livro): /?livro=<id>
     const wanted = new URLSearchParams(location.search).get('livro');
@@ -677,6 +700,16 @@ searchInput.oninput = e => {
   // A busca limpa o painel de destaque sem alterar a filtragem do catálogo.
   setHeroHidden(e.target.value.trim() !== '');
   const q = slug(e.target.value);
+  if (document.body.dataset.view === 'infinite') {
+    document.querySelectorAll('.infinite-book-card').forEach(card => {
+      card.hidden = !card.dataset.q.includes(q);
+    });
+    const total = allBooks.filter(book => slug(book.title + ' ' + book.author).includes(q)).length;
+    const count = $('#infinite-count');
+    if (count) count.textContent = total + (total === 1 ? ' livro' : ' livros');
+    empty.hidden = total > 0;
+    return;
+  }
   let total = 0;
   document.querySelectorAll('.row').forEach(row => {
     // Durante a busca, "Adicionados recentemente" some para o livro aparecer só no seu gênero.
