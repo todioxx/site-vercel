@@ -434,6 +434,8 @@ function renderContinueReading() {
     .sort((a, b) => (Date.parse(shelf.get(b.id).updatedAt) || 0) - (Date.parse(shelf.get(a.id).updatedAt) || 0));
 
   continueReading.hidden = reading.length === 0;
+  if ($('#reading-count')) $('#reading-count').textContent = reading.length + ' em andamento';
+  if ($('#reading-none')) $('#reading-none').hidden = reading.length > 0;
   continueReadingToggle.hidden = reading.length <= CONTINUE_READING_LIMIT;
   if (continueReadingToggle.hidden) continueReadingExpanded = false;
   continueReadingToggle.setAttribute('aria-expanded', String(continueReadingExpanded));
@@ -587,9 +589,11 @@ function renderMyList() {
   $('#g-minha-lista')?.remove();
   $('#nav a[href="#g-minha-lista"]')?.remove();
   const list = allBooks.filter(b => favs.has(b.id));
+  if ($('#favorite-count')) $('#favorite-count').textContent = list.length + ' livros salvos';
+  if ($('#favorite-none')) $('#favorite-none').hidden = list.length > 0;
   if (!list.length) return;
   buildRow('Minha lista', list, 'Minha lista');
-  rows.prepend($('#g-minha-lista'));
+  ($('#favorite-content') || rows).append($('#g-minha-lista'));
   const favoriteNav = $('#nav a[href="#g-minha-lista"]');
   if (favoriteNav) $('#nav')?.prepend(favoriteNav);
   paintHearts();
@@ -637,7 +641,25 @@ async function load() {
       const show = category => {
         rows.replaceChildren();
         current = null;
-        for (const [genre, books] of categories.get(category) || []) buildRow(genre, books);
+        const sub = $('#subgenre-picker');
+        sub.replaceChildren();
+        const entries = categories.get(category) || [];
+        const render = selected => {
+          rows.replaceChildren();
+          for (const [genre, books] of entries) if (!selected || genre === selected) buildRow(genre, books);
+          sub.querySelectorAll('button').forEach(btn => btn.setAttribute('aria-pressed', String(btn.dataset.genre === (selected || ''))));
+          paintHearts(); paintShelf();
+          $('#search').dispatchEvent(new Event('input'));
+        };
+        const option = (label, value, count) => {
+          const btn = add('button','subgenre-choice',label,sub);
+          btn.type = 'button'; btn.dataset.genre = value;
+          add('small','',String(count)+' livros',btn);
+          btn.onclick = () => render(value);
+        };
+        option('Todos','',entries.reduce((n,[,books])=>n+books.length,0));
+        for (const [genre,books] of entries) option(genre,genre,books.length);
+        render('');
         picker.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.category === category)));
         paintHearts(); paintShelf();
         $('#search').dispatchEvent(new Event('input'));
@@ -724,7 +746,7 @@ window.addEventListener('pageshow', async event => {
 });
 
 document.addEventListener('keydown', e => {
-  if (document.body.dataset.view === 'infinite' || !e.key.startsWith('Arrow') || modal.open || e.target.id === 'search' || continueReading.contains(e.target)) return;
+  if (document.body.dataset.view === 'infinite' || !e.key.startsWith('Arrow') || modal.open || e.target.id === 'search' || continueReading?.contains(e.target)) return;
   const lines = [...document.querySelectorAll('.row:not([hidden])')]
     .map(r => [...r.querySelectorAll('.card:not([hidden])')]);
   if (!lines.length) return;

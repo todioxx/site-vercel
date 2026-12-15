@@ -6,7 +6,7 @@
 <title>Todiox — catálogo de livros</title>
 <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="styles.css">
-<link rel="stylesheet" href="/genres.css?v=2">
+<link rel="stylesheet" href="/genres.css?v=3">
 </head>
 <body class="gated">
 <div id="ambient"></div>
@@ -20,8 +20,9 @@
   </div>
   <div id="session"></div>
 </header>
-<div class="hero" aria-hidden="true"></div>
+
 <main>
+<div class="personal-grid"><details class="personal-card"><summary><span class="personal-icon">▤</span><span><strong>Continuar lendo</strong><small id="reading-count">Retome suas leituras</small></span><span class="personal-arrow">⌄</span></summary><p id="reading-none" hidden>Nenhuma leitura em andamento.</p>
   <section id="continue-reading" class="continue-reading" aria-labelledby="continue-reading-title" hidden>
     <div class="head">
       <h2 id="continue-reading-title">Continuar lendo</h2>
@@ -33,7 +34,8 @@
     <ul id="continue-reading-list" class="continue-reading-list"></ul>
     <p id="continue-reading-empty" class="continue-reading-empty" role="status" hidden>Nenhuma leitura encontrada.</p>
   </section>
-  <p id="continue-reading-status" class="continue-reading-status" role="status"></p>
+  </details><details class="personal-card"><summary><span class="personal-icon">♡</span><span><strong>Minha lista</strong><small id="favorite-count">Seus livros favoritos</small></span><span class="personal-arrow">⌄</span></summary><p id="favorite-none" hidden>Nenhum favorito ainda.</p><div id="favorite-content"></div></details></div>
+<p id="continue-reading-status" class="continue-reading-status" role="status"></p>
   <div id="rows"></div>
 </main>
 <p id="empty" hidden>Nenhum livro encontrado.</p>
@@ -45,6 +47,6 @@
   <button id="coverViewerClose" class="cover-viewer-close" type="button" aria-label="Fechar imagem">×</button>
   <img id="coverViewerImage" alt="">
 </dialog>
-<script type="module" src="app.js?v=genres-2"></script>
+<script type="module" src="app.js?v=genres-3"></script>
 </body>
 </html>
