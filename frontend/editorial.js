@@ -41,6 +41,38 @@ async function init(){
     return {stage,content,preview,page,detail:false};
   });
 
+  const normalize = value => String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const preferred = ['Crime e Castigo','Os Irmãos Karamázov','Memórias do Subsolo'];
+  function renderShelf(i,author){
+    const {stage,content}=cards[i];
+    stage.className='editorial-stage editorial-slide-authors editorial-shelf-stage';
+    content.replaceChildren();
+    const shelf=make('div','editorial-shelf','',content);
+    button('editorial-action','← Sobre o autor',shelf,()=>renderCard(i,author));
+    make('h2','',author.name,shelf);
+    const grid=make('div','editorial-book-grid','',shelf);
+    const fill=()=>{
+      if(!grid.isConnected)return;
+      grid.replaceChildren();
+      const catalog=window.todioxEditorialCatalog;
+      if(!catalog){make('p','','Carregando catálogo…',grid);return;}
+      const matches=catalog.books.filter(b=>normalize(b.author)===normalize(author.name));
+      if(normalize(author.name)===normalize('Fiódor Dostoiévski')){
+        const rank=b=>{const n=preferred.findIndex(t=>normalize(t)===normalize(b.title));return n<0?99:n;};
+        matches.sort((a,b)=>rank(a)-rank(b));
+      }
+      for(const book of matches.slice(0,3)){
+        const btn=button('editorial-book','',grid,()=>catalog.open(book.id));
+        if(book.cover){const img=make('img','','',btn);img.src=book.cover;img.alt=book.title;img.draggable=false;img.onerror=()=>img.remove();}
+        make('span','',book.title,btn);
+      }
+      if(!matches.length)make('p','','Nenhuma obra deste autor no catálogo.',grid);
+    };
+    fill();
+    if(!window.todioxEditorialCatalog)window.addEventListener('todiox-catalog-ready',fill,{once:true});
+    if(!reduced.matches)shelf.animate([{opacity:0,transform:'translateY(12px) scale(.98)'},{opacity:1,transform:'none'}],{duration:320,easing:'ease-out'});
+    shelf.querySelector('button')?.focus({preventScroll:true});
+  }
   function renderCard(i,author=null){
     const {stage,content,page}=cards[i];
     cards[i].detail=!!author;
@@ -55,10 +87,7 @@ async function init(){
       make('p','editorial-meta',[author.years,author.country,author.genre].filter(Boolean).join(' · '),bio);
       make('p','editorial-biography',author.bio,bio);
       button('editorial-action editorial-primary',page.button,bio,()=>{
-        const input=document.querySelector('#search');
-        if(!input)return;
-        input.value=author.name;input.dispatchEvent(new Event('input'));
-        document.querySelector('#rows')?.scrollIntoView({behavior:reduced.matches?'instant':'smooth'});
+        renderShelf(i,author);
       });
       back.focus({preventScroll:true});
       return;

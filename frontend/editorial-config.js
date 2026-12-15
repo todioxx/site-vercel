@@ -31,6 +31,14 @@ export const DEFAULT_CAROUSEL = {
   ],
   "authors": [
     {
+      "name": "Fiódor Dostoiévski",
+      "photo": "",
+      "country": "Rússia",
+      "years": "1821–1881",
+      "genre": "Ficção psicológica",
+      "bio": "Romancista russo que explorou a consciência, a culpa, a liberdade e os conflitos morais da existência humana."
+    },
+    {
       "name": "J. R. R. Tolkien",
       "photo": "",
       "country": "Reino Unido",

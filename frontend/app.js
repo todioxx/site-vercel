@@ -630,6 +630,11 @@ async function load() {
         cover: imageUrl(d.coverUrl), file: d.stableDownloadUrl ? location.origin + d.stableDownloadUrl : d.protectedPdf ? location.origin + d.downloadUrl : manualLink(d.downloadUrl), stableFile: d.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(d.id) : null
       });
     });
+    if (!document.body.dataset.view) {
+      const catalog = [...groups.values()].flat();
+      window.todioxEditorialCatalog = { books: catalog.map(({id,title,author,cover})=>({id,title,author,cover})), open: id => { const book=catalog.find(b=>b.id===id); if(book) open(book); } };
+      window.dispatchEvent(new Event('todiox-catalog-ready'));
+    }
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);
     if (!document.body.dataset.view && MOSTRAR_RECENTES && recentes.length) {
       buildRow('Adicionados recentemente', recentes, 'Recentes');
