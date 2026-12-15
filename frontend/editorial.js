@@ -27,7 +27,7 @@ async function init(){
   featured.splice(3);
   const count=pages.length;
   if(!count){root.hidden=true;return;}
-  let active=0;
+  let active=Math.max(0,pages.findIndex(page=>page.id==='authors'));
   let progress=0, animation=0, dragging=null, suppressClick=false, direction=1;
   const mod=n=>wrapIndex(n,count);
   const viewport=make('div','editorial-flow','',root);
@@ -45,7 +45,6 @@ async function init(){
   });
 
   const normalize = value => String(value||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
-  const preferred = ['Crime e Castigo','Os Irmãos Karamázov','Memórias do Subsolo'];
   function renderShelf(i,author){
     const {stage,content}=cards[i];
     stage.className='editorial-stage editorial-slide-authors editorial-shelf-stage';
@@ -60,10 +59,7 @@ async function init(){
       const catalog=window.todioxEditorialCatalog;
       if(!catalog){make('p','','Carregando catálogo…',grid);return;}
       const matches=catalog.books.filter(b=>normalize(b.author)===normalize(author.name));
-      if(normalize(author.name)===normalize('Fiódor Dostoiévski')){
-        const rank=b=>{const n=preferred.findIndex(t=>normalize(t)===normalize(b.title));return n<0?99:n;};
-        matches.sort((a,b)=>rank(a)-rank(b));
-      }
+      for(let i=matches.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[matches[i],matches[j]]=[matches[j],matches[i]];}
       for(const book of matches.slice(0,3)){
         const btn=button('editorial-book','',grid,()=>catalog.open(book.id));
         if(book.cover){const img=make('img','','',btn);img.src=book.cover;img.alt=book.title;img.draggable=false;img.onerror=()=>img.remove();}
