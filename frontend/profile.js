@@ -276,7 +276,7 @@ function renderProfile(result) {
   paintAvatar($('#profileAvatar'), heading, profile.avatar);
   $('#profileDisplayName').textContent = heading;
   $('#profileUsername').textContent = '@' + profile.username;
-  $('#profileJoined').textContent = 'No Todiox desde ' + formatDate(profile.createdAt);
+  $('#profileJoined').textContent = 'Na Cartellibro desde ' + formatDate(profile.createdAt);
   $('#profileBio').textContent = profile.bio || 'Ainda sem biografia.';
   overview.hidden = false;
   message.hidden = true;

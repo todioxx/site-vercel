@@ -300,7 +300,7 @@ $('#bookmarkList').onchange=e=>{if(e.target.value)goTo(Number(e.target.value));}
 $('#highlightMode').onclick=()=>{marking=!marking;paper.classList.toggle('marking',marking);$('#highlightMode').setAttribute('aria-pressed',String(marking));};
 $('#clearHighlights').onclick=()=>{if(pdf&&confirm('Remover os destaques desta página?')){delete highlights[displayedPage];writeLocal(localKey+':highlights',highlights);drawHighlights();}};
 $('#fullscreenReader').onclick=async()=>{try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen();}catch{setSaveState('Tela cheia indisponível neste navegador.');}};
-$('#exportNotes').onclick=()=>{const body=[book?.title||'Livro',...notes.map(n=>(n.page?'Página '+n.page:'Geral')+'\n'+n.body)].join('\n\n');const url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='anotacoes-todiox.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+$('#exportNotes').onclick=()=>{const body=[book?.title||'Livro',...notes.map(n=>(n.page?'Página '+n.page:'Geral')+'\n'+n.body)].join('\n\n');const url=URL.createObjectURL(new Blob([body],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='anotacoes-cartellibro.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
 let searchVersion=0;
 $('#pdfSearchForm').onsubmit=async e=>{
   e.preventDefault();if(!pdf)return;
@@ -496,7 +496,7 @@ async function start() {
 
   $('#bookTitle').textContent = book.title;
   $('#bookAuthor').textContent = book.author || '';
-  document.title = book.title + ' — Todiox';
+  document.title = book.title + ' — Cartellibro';
   $('#shelfStatus').value = entry?.status || '';
   if (params.get('notes') === '1') toggleNotes(true);
   loadNotes();

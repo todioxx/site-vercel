@@ -4,6 +4,8 @@ main,header{width:min(1140px,94%);margin:auto}
 header,.row,.switch,.actions{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
 header{padding:22px 0;border-bottom:1px solid #33333d;margin-bottom:24px}
 a{color:#c2b9fb;text-decoration:none}a:hover{text-decoration:underline}
+.limits-brand{display:inline-flex;align-items:center;gap:8px}
+.limits-brand img{width:min(160px,40vw);height:auto}
 h1,h2{margin:0;letter-spacing:-.035em}h1{font-size:clamp(26px,4vw,34px)}h2{font-size:21px}
 p{color:#b3b3c3;font-size:14px;margin:8px 0 18px}
 section{background:#1a1a21;border:1px solid #33333e;border-radius:18px;margin-bottom:18px;padding:clamp(14px,3vw,26px)}
