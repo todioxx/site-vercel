@@ -1,31 +1,188 @@
+import { DEFAULT_CAROUSEL } from './editorial-config.js';
+import { api } from './api-client.js';
+import { wrapIndex,cardPosition,cardAppearance,dragProgress,releaseDelta } from './editorial-motion.js';
+
 const root=document.querySelector('#editorial-banner');
 const make=(tag,cls,text,parent)=>{const el=document.createElement(tag);el.className=cls||'';el.textContent=text||'';parent?.append(el);return el};
+const button=(cls,text,parent,click)=>{const el=make('button',cls,text,parent);el.type='button';el.onclick=click;return el};
 const initials=name=>name.split(/\s+/).filter(Boolean).map(s=>s[0]).slice(0,2).join('');
-const portrait=(author,parent,cls)=>{const box=make('div',cls,'',parent);if(author.photo){const img=make('img','','',box);img.src=author.photo;img.alt=author.name;img.onerror=()=>{img.remove();box.textContent=initials(author.name)}}else box.textContent=initials(author.name);return box};
-async function init(){
- const response=await fetch('/editorial-authors.json');if(!response.ok)throw Error('Autores indisponíveis');const data=await response.json();
- const authors=data.authors||[];let slide=1,detail=false;
- const stage=make('div','editorial-stage','',root), controls=make('div','editorial-controls','',root);
- const slides=['Autores','Visão infinita','Surpreenda-me'];
- const previews=['Descubra novos autores','Mundo infinito','Surpreenda-me'];
- const left=make('button','editorial-preview editorial-left','',root),right=make('button','editorial-preview editorial-right','',root);
- left.onclick=()=>show(slide+1);right.onclick=()=>show(slide+2);
- const updatePreviews=()=>{left.textContent=previews[(slide+1)%3];right.textContent=previews[(slide+2)%3];left.dataset.theme=(slide+1)%3;right.dataset.theme=(slide+2)%3;};
- const show=(index)=>{slide=(index+slides.length)%slides.length;detail=false;updatePreviews();stage.replaceChildren();stage.className='editorial-stage editorial-slide-'+slide;
- if(slide===0&&data.background)stage.style.backgroundImage='linear-gradient(90deg,#0002,#0005),url('+JSON.stringify(data.background)+')';else stage.style.backgroundImage='';
- const panel=make('div','editorial-glass','',stage);
- make('small','editorial-kicker','TODIOX · DESCOBERTA LITERÁRIA',panel);
- make('h2','',slide===0?'Conheça novos autores':slide===1?'Entre em um mundo infinito':'Não sabe o que ler?',panel);
- make('p','',slide===0?'Descubra as mentes por trás de grandes histórias.':slide===1?'Explore o catálogo sem limites.':'Deixe o acaso escolher sua próxima história.',panel);
- if(slide===0){const grid=make('div','editorial-authors','',panel);for(const author of authors){const btn=make('button','editorial-author','',grid);btn.type='button';portrait(author,btn,'editorial-avatar');make('span','',author.name,btn);btn.onclick=()=>openAuthor(author)}}
- else if(slide===1){const link=make('a','editorial-action','Explorar universo →',panel);link.href='/infinite.html'}
- else{const btn=make('button','editorial-action','Surpreenda-me',panel);btn.onclick=()=>{const cards=[...document.querySelectorAll('#rows .card[data-book-id]')];if(cards.length)cards[Math.floor(Math.random()*cards.length)].click();else btn.textContent='Aguarde o catálogo carregar'};}
- controls.querySelectorAll('[data-slide]').forEach(b=>b.setAttribute('aria-pressed',String(Number(b.dataset.slide)===slide)));
- };
- const openAuthor=author=>{detail=true;stage.replaceChildren();stage.className='editorial-stage editorial-detail';stage.style.backgroundImage='';portrait(author,stage,'editorial-portrait');const bio=make('div','editorial-bio','',stage);const back=make('button','editorial-action','← Outros autores',bio);back.onclick=()=>show(0);make('h2','',author.name,bio);make('p','editorial-meta',[author.years,author.country,author.genre].filter(Boolean).join(' · '),bio);make('p','',author.bio,bio);const link=make('button','editorial-action','Visualize obras dele',bio);link.onclick=()=>{const input=document.querySelector('#search');input.value=author.name;input.dispatchEvent(new Event('input'));document.querySelector('#rows').scrollIntoView({behavior:'smooth'})};back.focus();};
- const prev=make('button','editorial-arrow','‹',controls);prev.setAttribute('aria-label','Anterior');prev.onclick=()=>show(slide+1);
- slides.forEach((label,i)=>{const btn=make('button','editorial-dot','',controls);btn.dataset.slide=i;btn.setAttribute('aria-label',label);btn.onclick=()=>show(i)});
- const next=make('button','editorial-arrow','›',controls);next.setAttribute('aria-label','Próximo');next.onclick=()=>show(slide+2);
- show(1);
+function portrait(author,parent,cls){
+  const box=make('div',cls,'',parent);
+  box.textContent=initials(author.name);
+  if(author.photo){
+    const img=make('img','','',box);img.alt=author.name;img.draggable=false;img.referrerPolicy='no-referrer';
+    img.onload=()=>{for(const node of [...box.childNodes])if(node!==img)node.remove()};
+    img.onerror=()=>img.remove();img.src=author.photo;
+  }
+  return box;
 }
-if(root)init().catch(e=>{console.error(e);root.hidden=true});
+
+async function init(){
+  let config=DEFAULT_CAROUSEL;
+  try { const result=await api('/api/carousel');if(Array.isArray(result.config?.slides))config=result.config; }
+  catch(error){console.warn('Carrossel: utilizando os destaques padrão.',error.message);}
+  const pages=config.slides.filter(s=>s.enabled), authors=config.authors||[];
+  const count=pages.length;
+  if(!count){root.hidden=true;return;}
+  let active=0;
+  let progress=0, animation=0, dragging=null, suppressClick=false, direction=1;
+  const mod=n=>wrapIndex(n,count);
+  const viewport=make('div','editorial-flow','',root);
+  viewport.setAttribute('aria-roledescription','carrossel');
+  viewport.setAttribute('aria-label','Descoberta literária');
+  viewport.tabIndex=0;
+  const controls=make('div','editorial-controls','',root);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+  const cards=pages.map((page,i)=>{
+    const stage=make('article','editorial-stage editorial-slide-'+page.id,'',viewport);
+    const content=make('div','editorial-content','',stage);
+    const preview=button('editorial-preview-hit',page.preview,stage,()=>goTo(i));
+    preview.setAttribute('aria-label','Ir para '+page.preview);
+    return {stage,content,preview,page,detail:false};
+  });
+
+  function renderCard(i,author=null){
+    const {stage,content,page}=cards[i];
+    cards[i].detail=!!author;
+    content.replaceChildren();
+    stage.className='editorial-stage editorial-slide-'+page.id+(author?' editorial-detail':'');
+    stage.style.backgroundImage=(!author&&page.background)?'linear-gradient(90deg,#0006,#0003),url('+JSON.stringify(page.background)+')':'';
+    if(author){
+      portrait(author,content,'editorial-portrait');
+      const bio=make('div','editorial-bio','',content);
+      const back=button('editorial-action','← Outros autores',bio,()=>renderCard(i));
+      make('h2','',author.name,bio);
+      make('p','editorial-meta',[author.years,author.country,author.genre].filter(Boolean).join(' · '),bio);
+      make('p','editorial-biography',author.bio,bio);
+      button('editorial-action editorial-primary',page.button,bio,()=>{
+        const input=document.querySelector('#search');
+        if(!input)return;
+        input.value=author.name;input.dispatchEvent(new Event('input'));
+        document.querySelector('#rows')?.scrollIntoView({behavior:reduced.matches?'instant':'smooth'});
+      });
+      back.focus({preventScroll:true});
+      return;
+    }
+    const panel=make('div','editorial-glass','',content);
+    make('h2','',page.title,panel);
+    if(page.description)make('p','',page.description,panel);
+    if(page.id==='authors'){
+      const grid=make('div','editorial-authors','',panel);
+      if(!authors.length)make('p','','Nenhum autor em destaque ainda.',grid);
+      for(const a of authors){
+        const btn=button('editorial-author','',grid,()=>renderCard(i,a));
+        portrait(a,btn,'editorial-avatar');make('span','',a.name,btn);
+      }
+    }else if(page.id==='infinite'){
+      const link=make('a','editorial-action',page.button,panel);link.href='/infinite.html';link.draggable=false;
+    }else{
+      const btn=button('editorial-action',page.button,panel,()=>{
+        const books=[...new Map([...document.querySelectorAll('#rows .card[data-book-id]')].map(c=>[c.dataset.bookId,c])).values()];
+        if(books.length)books[Math.floor(Math.random()*books.length)].click();
+        else{btn.textContent='Aguarde o catálogo carregar';setTimeout(()=>btn.textContent=page.button,2000);}
+      });
+    }
+  }
+  cards.forEach((_,i)=>renderCard(i));
+  const prev=button('editorial-arrow','‹',controls,()=>settle(-1));
+  prev.setAttribute('aria-label','Destaque anterior');
+  const dots=pages.map((page,i)=>{
+    const dot=button('editorial-dot','',controls,()=>goTo(i));dot.setAttribute('aria-label',page.preview);return dot;
+  });
+  const next=button('editorial-arrow','›',controls,()=>settle(1));
+  next.setAttribute('aria-label','Próximo destaque');
+  controls.hidden=count===1;
+
+  const spacing=()=>Math.max(75,viewport.clientWidth*(viewport.clientWidth<600?.35:.31));
+  function paint(){
+    const step=spacing();
+    for(let i=0;i<count;i++){
+      const {stage,content,preview}=cards[i], pos=cardPosition(i,active,count,progress,direction);
+      const {scale,opacity,contentOpacity,labelOpacity,zIndex}=cardAppearance(pos);
+      content.style.opacity=contentOpacity;
+      preview.style.opacity=labelOpacity;
+      stage.style.transform='translate3d(calc(-50% + '+(pos*step)+'px),0,0) scale('+scale+')';
+      stage.style.opacity=String(opacity);
+      stage.style.zIndex=String(zIndex);
+      stage.dataset.side=pos<0?'left':'right';
+      stage.style.visibility=opacity<.015?'hidden':'visible';
+    }
+  }
+  function sync(){
+    cards.forEach(({stage,content,preview},i)=>{
+      const isActive=i===active;
+      stage.dataset.active=String(isActive);
+      content.inert=!isActive;
+      preview.hidden=isActive;
+      preview.tabIndex=-1;
+      dots[i].setAttribute('aria-pressed',String(isActive));
+    });
+    paint();
+  }
+  function settle(delta){
+    if(count<2||animation)return;
+    if(delta)direction=Math.sign(delta);
+    const start=progress,target=delta,begin=performance.now(),duration=reduced.matches?0:Math.max(180,340*Math.abs(target-start));
+    function finish(){
+      if(delta){
+        const old=active;active=mod(active+delta);
+        if(cards[old].detail)renderCard(old);
+      }
+      progress=0;animation=0;sync();
+    }
+    if(!duration){finish();return;}
+    const tick=now=>{
+      const t=Math.min(1,(now-begin)/duration);
+      progress=start+(target-start)*(1-Math.pow(1-t,3));
+      paint();
+      if(t<1)animation=requestAnimationFrame(tick);else finish();
+    };
+    animation=requestAnimationFrame(tick);
+  }
+  function goTo(i){
+    if(i===active||animation||dragging)return;
+    const delta=mod(i-active);settle(delta>count/2?delta-count:delta);
+  }
+  viewport.addEventListener('pointerdown',e=>{
+    if(count<2||animation||dragging||!e.isPrimary||e.button!==0)return;
+    suppressClick=false;
+    dragging={id:e.pointerId,x:e.clientX,y:e.clientY,lastX:e.clientX,lastTime:performance.now(),velocity:0,moved:false};
+  });
+  viewport.addEventListener('pointermove',e=>{
+    const d=dragging;if(!d||d.id!==e.pointerId)return;
+    const dx=e.clientX-d.x,dy=e.clientY-d.y;
+    if(!d.moved){
+      if(Math.abs(dy)>10&&Math.abs(dy)>Math.abs(dx)){dragging=null;return;}
+      if(Math.abs(dx)<7||Math.abs(dx)<Math.abs(dy))return;
+      d.moved=true;suppressClick=true;viewport.classList.add('is-dragging');viewport.setPointerCapture(e.pointerId);
+    }
+    e.preventDefault();
+    const now=performance.now(),elapsed=now-d.lastTime;
+    if(elapsed>0){d.velocity=(e.clientX-d.lastX)/elapsed;d.lastX=e.clientX;d.lastTime=now;}
+    direction=dx<0?1:-1;
+    progress=dragProgress(dx,spacing());paint();
+  });
+  function release(e,cancel=false){
+    const d=dragging;if(!d||d.id!==e.pointerId)return;
+    dragging=null;
+    viewport.classList.remove('is-dragging');
+    if(viewport.hasPointerCapture(e.pointerId))viewport.releasePointerCapture(e.pointerId);
+    if(!d.moved)return;
+    settle(releaseDelta(progress,d.velocity,performance.now()-d.lastTime,cancel));
+  }
+  window.addEventListener('pointerup',e=>release(e));
+  window.addEventListener('pointercancel',e=>release(e,true));
+  viewport.addEventListener('lostpointercapture',e=>release(e,true));
+  viewport.addEventListener('dragstart',e=>e.preventDefault());
+  viewport.addEventListener('click',e=>{
+    if(suppressClick&&e.detail!==0){e.preventDefault();e.stopImmediatePropagation();suppressClick=false;}
+  },true);
+  root.addEventListener('keydown',e=>{
+    if(!['ArrowLeft','ArrowRight'].includes(e.key))return;
+    e.preventDefault();e.stopPropagation();settle(e.key==='ArrowLeft'?-1:1);
+  });
+  if('ResizeObserver' in window)new ResizeObserver(paint).observe(viewport);
+  sync();
+}
+
+if(root)init().catch(error=>{console.error(error);root.hidden=true});
