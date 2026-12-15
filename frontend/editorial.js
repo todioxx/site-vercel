@@ -1,3 +1,4 @@
+import { mountSurprise } from './editorial-surprise.js?v=1';
 import { mountPortal } from './editorial-portal.js';
 import { DEFAULT_CAROUSEL } from './editorial-config.js';
 import { api } from './api-client.js';
@@ -107,11 +108,9 @@ async function init(){
     }else if(page.id==='infinite'){
       const link=make('a','editorial-action',page.button,panel);link.href='/infinite.html';link.draggable=false;mountPortal(content,link);
     }else{
-      const btn=button('editorial-action',page.button,panel,()=>{
-        const books=[...new Map([...document.querySelectorAll('#rows .card[data-book-id]')].map(c=>[c.dataset.bookId,c])).values()];
-        if(books.length)books[Math.floor(Math.random()*books.length)].click();
-        else{btn.textContent='Aguarde o catálogo carregar';setTimeout(()=>btn.textContent=page.button,2000);}
-      });
+      const btn=button('editorial-action',page.button,panel,()=>{});
+      if(!page.background){stage.style.backgroundImage='linear-gradient(90deg,#120e0bd9,#21170b55),url('+JSON.stringify(DEFAULT_CAROUSEL.slides.find(s=>s.id==='authors').background)+')';const credit=make('a','editorial-credit','Imagem: Yair Haklai / Wikimedia Commons · CC BY-SA 4.0',content);credit.href='https://commons.wikimedia.org/wiki/File:Interior_of_the_Old_Library,_Trinity_College,_Dublin.jpg';credit.target='_blank';credit.rel='noopener noreferrer';}
+      mountSurprise(content,btn,page.button);
     }
   }
   cards.forEach((_,i)=>renderCard(i));

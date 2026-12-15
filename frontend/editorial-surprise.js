@@ -1,0 +1,17 @@
+export function mountSurprise(parent,button,label){
+ const stage=parent.closest('article'), area=document.createElement('div');area.className='surprise-area';parent.append(area);
+ area.innerHTML='<div class="surprise-desk"></div><div class="surprise-package"><button type="button" class="surprise-book" hidden><img alt="" decoding="async" draggable="false"><span></span></button><div class="surprise-paper left"></div><div class="surprise-paper right"></div><button type="button" class="surprise-seal" aria-label="Rasgar embalagem">∞</button></div><div class="surprise-hint" aria-live="polite">Puxe o lacre para baixo</div>';
+ const pack=area.querySelector('.surprise-package'),seal=area.querySelector('.surprise-seal'),book=area.querySelector('.surprise-book'),img=book.querySelector('img'),hint=area.querySelector('.surprise-hint');
+ let selected=null,previous=null,opened=false,drag=null,progress=0,cleanup=0;
+ const reduced=matchMedia('(prefers-reduced-motion: reduce)');
+ function choose(){const list=window.todioxEditorialCatalog?.books||[];const available=list.filter(b=>b.id!==previous&&b.cover);const pool=available.length?available:list;if(!pool.length)return false;selected=pool[Math.floor(Math.random()*pool.length)];img.hidden=!selected.cover;img.src=selected.cover||'';img.alt=selected.title;book.querySelector('span').textContent=selected.title;book.setAttribute('aria-label','Abrir '+selected.title);return true}
+ img.onerror=()=>{img.hidden=true};
+ function set(q){progress=Math.max(0,Math.min(1,q));pack.style.setProperty('--tear',progress)}
+ function reveal(){if(opened)return;if(!selected&&!choose()){set(0);hint.textContent='Aguarde o catálogo carregar';return}opened=true;previous=selected.id;set(1);book.hidden=false;pack.classList.add('opened');seal.hidden=true;hint.textContent=selected.title;button.textContent='Outro pacote ↻';if(!reduced.matches){for(let i=0;i<18;i++){const bit=document.createElement('i');bit.className='surprise-bit';bit.style.setProperty('--x',((Math.random()-.5)*220)+'px');bit.style.setProperty('--y',(35+Math.random()*120)+'px');bit.style.setProperty('--r',(Math.random()*540-270)+'deg');pack.append(bit)}cleanup=setTimeout(()=>pack.querySelectorAll('.surprise-bit').forEach(x=>x.remove()),1000)}}
+ function reset(){clearTimeout(cleanup);pack.querySelectorAll('.surprise-bit').forEach(x=>x.remove());opened=false;selected=null;pack.classList.remove('opened');book.hidden=true;seal.hidden=false;set(0);hint.textContent='Puxe o lacre para baixo';button.textContent=label;choose()}
+ button.onclick=()=>opened?reset():reveal();book.onclick=()=>{if(opened&&selected)window.todioxEditorialCatalog?.open(selected.id)};
+ seal.addEventListener('pointerdown',e=>{if(e.button!==0||opened)return;e.stopPropagation();drag={id:e.pointerId,y:e.clientY,p:progress};seal.setPointerCapture(e.pointerId);if(!selected)choose();if(selected)book.hidden=false});
+ seal.addEventListener('pointermove',e=>{if(!drag||drag.id!==e.pointerId)return;e.stopPropagation();set(drag.p+(e.clientY-drag.y)/Math.max(70,pack.clientHeight*.6));if(progress>=.9){drag=null;reveal()}});
+ function release(e){if(!drag||drag.id!==e.pointerId)return;e.stopPropagation();drag=null;if(progress>.6)reveal();else{set(0);book.hidden=true}}
+ seal.addEventListener('pointerup',release);seal.addEventListener('pointercancel',release);seal.addEventListener('lostpointercapture',release);seal.onclick=()=>{if(!opened)reveal()};
+}
