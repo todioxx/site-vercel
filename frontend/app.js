@@ -1,3 +1,4 @@
+import { globalGenre } from '/genres.js';
 import '/presence.js';
 import { api } from '/api-client.js';
 const hues = { 'romance': 330, 'ficcao-cientifica': 150, 'fantasia': 265, 'misterio': 205, 'classicos-brasileiros': 40 };
@@ -360,7 +361,7 @@ function buildRow(genre, books, navLabel) {
     bar.dataset.progress = book.id;
     bar.hidden = true;
     add('i', '', '', bar);
-    card.dataset.q = slug(book.title + ' ' + book.author);
+    card.dataset.q = slug(book.title + ' ' + book.author + ' ' + book.genre);
     card.onfocus = () => select(card, book);
     card.onpointerenter = e => { if (e.pointerType === 'mouse') select(card, book); };
     card.onclick = () => { if (!moved) { select(card, book); open(book); } };
@@ -386,7 +387,7 @@ function buildRow(genre, books, navLabel) {
 
   rows.append(section);
   const nav = $('#nav');
-  if (nav) {
+  if (nav && document.body.dataset.view !== 'genres') {
     const link = add('a', '', navLabel || genre, nav);
     link.href = '#' + section.id;
     link.dataset.genreLink = 'true';
@@ -426,7 +427,7 @@ function readingProgress(book) {
 }
 
 function renderContinueReading() {
-  if (document.body.dataset.view === 'infinite') return;
+  if (document.body.dataset.view) return;
   const reading = allBooks
     .filter(book => shelf.get(book.id)?.status === 'lendo' &&
       (book.stableFile || (book.file && ['', 'pdf'].includes(bookFileType(book)))))
@@ -582,7 +583,7 @@ async function toggleFav(book) {
 }
 
 function renderMyList() {
-  if (!MOSTRAR_FAVORITOS || document.body.dataset.view === 'infinite') return;
+  if (!MOSTRAR_FAVORITOS || document.body.dataset.view) return;
   $('#g-minha-lista')?.remove();
   $('#nav a[href="#g-minha-lista"]')?.remove();
   const list = allBooks.filter(b => favs.has(b.id));
@@ -603,30 +604,55 @@ async function load() {
     const groups = new Map();
     items.filter(d => d.title).forEach(d => {
       const genre = (d.genre || 'Outros').trim();
-      if (!groups.has(genre)) groups.set(genre, []);
+      const category = globalGenre(genre);
+      const group = document.body.dataset.view === 'genres' ? genre : category;
+      if (!groups.has(group)) groups.set(group, []);
       const key = slug(genre);
       const base = hues[key] ?? [...key].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 360, 0);
       const text = v => (typeof v === 'string' || typeof v === 'number') ? String(v).trim() : '';
       const pages = text(d.pages);
-      groups.get(genre).push({
+      groups.get(group).push({
         title: d.title, author: d.author || '', desc: d.description || '', year: d.year, genre, pages,
         id: d.id, protectedPdf: d.protectedPdf === true, created: Date.parse(d.createdAt) || 0,
         ratingAverage: Number(d.ratingAverage || 0), ratingCount: Number(d.ratingCount || 0),
         userRating: Number(d.userRating || 0),
-        hue: (base + groups.get(genre).length * 23) % 360,
+        hue: (base + groups.get(group).length * 23) % 360,
         cover: imageUrl(d.coverUrl), file: d.stableDownloadUrl ? location.origin + d.stableDownloadUrl : d.protectedPdf ? location.origin + d.downloadUrl : manualLink(d.downloadUrl), stableFile: d.stableDownloadUrl ? '/api/book-download?id='+encodeURIComponent(d.id) : null
       });
     });
     const recentes = [...groups.values()].flat().sort((a, b) => b.created - a.created).slice(0, 8);
-    if (document.body.dataset.view !== 'infinite' && MOSTRAR_RECENTES && recentes.length) {
+    if (!document.body.dataset.view && MOSTRAR_RECENTES && recentes.length) {
       buildRow('Adicionados recentemente', recentes, 'Recentes');
       $('#g-' + slug('Adicionados recentemente')).dataset.recentes = '';
     }
-    groups.forEach((books, genre) => buildRow(genre, books));
+    if (document.body.dataset.view === 'genres') {
+      const categories = new Map();
+      groups.forEach((books, genre) => {
+        const category = globalGenre(genre);
+        if (!categories.has(category)) categories.set(category, []);
+        categories.get(category).push([genre, books]);
+      });
+      const picker = $('#genre-picker');
+      const show = category => {
+        rows.replaceChildren();
+        current = null;
+        for (const [genre, books] of categories.get(category) || []) buildRow(genre, books);
+        picker.querySelectorAll('button').forEach(button => button.setAttribute('aria-pressed', String(button.dataset.category === category)));
+        paintHearts(); paintShelf();
+        $('#search').dispatchEvent(new Event('input'));
+      };
+      for (const category of [...categories.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'))) {
+        const button = add('button','genre-choice',category,picker);
+        button.type = 'button'; button.dataset.category = category;
+        button.onclick = () => show(category);
+      }
+      if (categories.size) show([...categories.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR'))[0]);
+    } else groups.forEach((books, genre) => buildRow(genre, books));
     allBooks = [...groups.values()].flat();
     renderContinueReading();
     renderMyList();
     paintShelf();
+    paintHearts();
     if (document.body.dataset.view === 'infinite') {
       const cards = [...rows.querySelectorAll('.row:not([data-recentes]):not(#g-minha-lista) .card')];
       const { mountInfiniteGallery } = await import('/infinite.js?v=3');
