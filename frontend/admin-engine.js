@@ -26,6 +26,7 @@ async function start() {
   const history=createHistory(initial);
   const canvas=$('map'),ctx=canvas.getContext('2d');
   let area='biblioteca', selected='.', layout, image, stroke=null, preview=null, frame=0, keys=new Set(), lastFrame=0;
+  let hover=null, ghost=null;
   let tool='paint', picked=null, index=null, catalogPromise=null, catalog=null, dialogVersion=0;
   const labels=Object.fromEntries(PALETTE.flatMap(([,items])=>items.map(([id,name,color])=>[id,{name,color}])));
     for(const char of 'ABCDTXYZ')labels[char]={name:'ABCD'.includes(char)?'Mesa '+char:'Mesa (2×2)',color:'#b88550'};
@@ -40,7 +41,7 @@ async function start() {
   }
 
   function setTool(mode){
-    tool=mode;
+    tool=mode;hover=null;ghost=null;
     $('select-object').setAttribute('aria-pressed',String(mode==='select'));
     $('paint-tool').setAttribute('aria-pressed',String(mode==='paint'));
     $('erase-tool').setAttribute('aria-pressed',String(mode==='erase'));
@@ -248,6 +249,13 @@ async function start() {
   function render(){
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(image,0,0);
+    if(hover&&ghost&&tool==='paint'&&!preview&&!stroke){
+      if(ghost.image){ctx.save();ctx.globalAlpha=.65;ctx.drawImage(ghost.image,0,0);ctx.restore();}
+      const size=selected==='T'?2:1;
+      ctx.fillStyle=ghost.valid?'#65e6a222':'#ff444455';ctx.strokeStyle=ghost.valid?'#65e6a2':'#ff6666';ctx.lineWidth=1;
+      ctx.fillRect(hover.x*TILE,hover.y*TILE,size*TILE,size*TILE);
+      ctx.strokeRect(hover.x*TILE+.5,hover.y*TILE+.5,size*TILE-1,size*TILE-1);
+    }
     if($('collision').checked){
       ctx.fillStyle='#ef44445e';
       for(let y=0;y<canvas.height/TILE;y++)for(let x=0;x<layout.width;x++){
@@ -271,7 +279,15 @@ async function start() {
       ctx.drawImage(sprite,Math.round(preview.x-SPRITE_W/2),Math.round(y-SPRITE_H+1));
     }
   }
+  function updateGhost(p){
+    if(!inside(p)||preview||stroke||tool!=='paint'){hover=null;ghost=null;return;}
+    if(hover?.x===p.x&&hover?.y===p.y&&ghost)return;
+    hover=p;
+    const draft=history.snapshot(),valid=paintTile(draft,area,p.x,p.y,selected);
+    ghost={valid,image:valid?renderMap(area,layoutFor(draft)):null};
+  }
   function rebuild(){
+    ghost=null;
     layout=layoutFor(history.draft);index=objectIndex(history.draft,area);image=renderMap(area,layout);
     if(picked&&!preview){picked=index.objects.find(o=>o.id===picked.id)||null;showProperties(picked);}
     if(canvas.width!==image.width||canvas.height!==image.height){canvas.width=image.width;canvas.height=image.height;zoom();}
@@ -282,6 +298,7 @@ async function start() {
     $('area-title').textContent=name;$('stat-area').textContent=area==='jardim'?'Jardim':'Biblioteca';
     $('dimensions').textContent=layout.width+' × '+rows.length+' ladrilhos';
     $('stat-tiles').textContent=count;$('stat-blocked').textContent=blocked;$('stat-free').textContent=count-blocked;
+    if(hover)updateGhost(hover);
     render();updateHistory();
   }
   function cell(e){
@@ -302,7 +319,7 @@ async function start() {
     if(!stroke)return;
     const before=stroke.before;stroke=null;
     if(history.commit(before))say('Alterações no rascunho. Salve para continuar depois.');
-    updateHistory();
+    ghost=null;if(hover)updateGhost(hover);render();updateHistory();
   }
   canvas.addEventListener('pointerdown',e=>{
     if(e.button!==0||stroke)return;
@@ -329,7 +346,9 @@ async function start() {
     const p=cell(e);
     if(inside(p))$('position').textContent='Coluna '+(p.x+1)+' · Linha '+(p.y+1)+' · '+labels[history.draft[area][p.y][p.x]].name;
     if(stroke?.id===e.pointerId)paint(p);
+    else if(!preview&&tool==='paint'){updateGhost(p);render();}
   });
+  canvas.addEventListener('pointerleave',()=>{hover=null;ghost=null;if(!preview)render();});
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{if(stroke?.id===e.pointerId)finish();});
   function stopPreview(){
     if(!preview)return;
@@ -360,7 +379,7 @@ async function start() {
     finish();
     if(preview){stopPreview();return;}
     const spawn=previewSpawn(layout,area);if(!spawn){say('Não há espaço livre para testar a caminhada.');return;}
-    preview={...spawn,dir:'down',walk:0};keys.clear();lastFrame=performance.now();$('object-form').inert=true;
+    hover=null;ghost=null;preview={...spawn,dir:'down',walk:0};keys.clear();lastFrame=performance.now();$('object-form').inert=true;
     $('preview').textContent='■ Voltar à edição';$('preview').setAttribute('aria-pressed','true');
     canvas.classList.add('testing');canvas.focus({preventScroll:true});
     say('Teste isolado: WASD/setas para andar, E ou clique para testar objeto.');
