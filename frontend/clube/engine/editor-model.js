@@ -1,5 +1,6 @@
 import { ROWS, GARDEN_ROWS, GARDEN_OFFSET, TILE } from '../map.js';
 import { createTileWorld } from './tile-world.js';
+import { listObjects, cleanProperties, captureOverrides, reconcileOverrides, collisionOverrides } from './objects.js';
 
 export const AREAS = ['biblioteca', 'jardim'];
 export const PALETTE = [
@@ -11,10 +12,10 @@ export const PALETTE = [
 ];
 const allowed = new Set(PALETTE.flatMap(([,items]) => items.map(([id]) => id)));
 const defaults = { biblioteca: ROWS, jardim: GARDEN_ROWS };
-export const freshDraft = () => ({ version: 1, biblioteca: [...ROWS], jardim: [...GARDEN_ROWS] });
+export const freshDraft = () => ({ version: 2, biblioteca: [...ROWS], jardim: [...GARDEN_ROWS], objects: {} });
 export function validateDraft(raw) {
-  if (!raw || raw.version !== 1) throw new Error('Formato de mapa incompatível.');
-  const result = { version: 1 };
+  if (!raw || ![1,2].includes(raw.version)) throw new Error('Formato de mapa incompatível.');
+  const result = { version: 2 };
   for (const area of AREAS) {
     const rows = raw[area];
     if (!Array.isArray(rows) || rows.length !== defaults[area].length ||
@@ -23,9 +24,18 @@ export function validateDraft(raw) {
     }
     result[area] = [...rows];
   }
+  result.objects={};
+  if(raw.version===2){
+    if(!raw.objects||typeof raw.objects!=='object'||Array.isArray(raw.objects))throw new Error('Lista de objetos inválida.');
+    const ids=new Set(AREAS.flatMap(area=>listObjects(result,area)).map(o=>o.id));
+    for(const [id,props] of Object.entries(raw.objects)){
+      if(!ids.has(id))throw new Error('Objeto fora do mapa.');
+      result.objects[id]=cleanProperties(props);
+    }
+  }
   return result;
 }
-export const layoutFor = draft => createTileWorld({rows:draft.biblioteca,gardenRows:draft.jardim,gardenOffset:GARDEN_OFFSET});
+export const layoutFor = draft => createTileWorld({rows:draft.biblioteca,gardenRows:draft.jardim,gardenOffset:GARDEN_OFFSET,collisionAt:collisionOverrides(draft)});
 
 // Um traço (incluindo os pontos entre eventos do mouse) é uma única ação de histórico.
 export function lineCells(from, to) {
@@ -50,6 +60,8 @@ export function paintTile(draft, area, x, y, char) {
   const rows = draft[area], width = rows[0].length;
   const table = /^[A-D]$/.test(char);
   if(x<0||y<0||x+(table?1:0)>=width||y+(table?1:0)>=rows.length) return false;
+  if(!table&&rows[y][x]===char)return true;
+  const previous=captureOverrides(draft);
   const removals = new Set();
   for(let dy=0;dy<(table?2:1);dy++)for(let dx=0;dx<(table?2:1);dx++){
     const old=rows[y+dy][x+dx];if(/^[A-D]$/.test(old))removals.add(old);
@@ -65,6 +77,7 @@ export function paintTile(draft, area, x, y, char) {
     let row=draft[area][y+dy];
     draft[area][y+dy]=row.slice(0,x)+char.repeat(table?2:1)+row.slice(x+(table?2:1));
   }
+  reconcileOverrides(draft,previous,table?char:null);
   return true;
 }
 
@@ -82,7 +95,7 @@ export function previewSpawn(layout, area) {
 
 export function createHistory(initial, limit=80) {
   let current=validateDraft(initial), past=[], future=[];
-  const clone = draft => ({version:1,biblioteca:[...draft.biblioteca],jardim:[...draft.jardim]});
+  const clone = draft => ({version:2,biblioteca:[...draft.biblioteca],jardim:[...draft.jardim],objects:Object.fromEntries(Object.entries(draft.objects||{}).map(([id,p])=>[id,{...p}]))});
   return {
     get draft(){return current;}, get canUndo(){return past.length>0;},get canRedo(){return future.length>0;},
     snapshot(){return clone(current);},

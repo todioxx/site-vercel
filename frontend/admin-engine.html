@@ -34,7 +34,7 @@
   <div class="workspace">
     <aside class="palette panel">
       <h2>Peças do cenário</h2>
-      <p class="muted">Selecione uma peça e pinte no mapa.</p>
+      <div class="tool-choice"><button id="select-object" class="tool" type="button" aria-pressed="false">↖ Selecionar objeto</button><button id="paint-tool" type="button" aria-pressed="true">✎ Pintar</button></div><p class="muted">Pinte com uma peça ou selecione um objeto para editar sua função.</p>
       <div id="palette"></div>
       <button id="reset" class="danger">Restaurar mapa original</button>
     </aside>
@@ -57,13 +57,31 @@
       <p id="notice" role="status" class="notice"></p>
     </section>
     <aside class="inspector panel">
-      <h2>Inspecionar</h2>
+      <h2>Inspetor de propriedades</h2>
       <div class="selected"><span id="swatch"></span><div><strong id="selection">Piso de madeira</strong><small id="selection-rule">Área caminhável</small></div></div>
+      <p id="object-hint" class="muted">Use a ferramenta Selecionar objeto e clique no cenário.</p>
+      <form id="object-form" hidden>
+        <label for="object-name">Nome do objeto</label>
+        <input id="object-name" maxlength="80" required>
+        <p id="object-coordinates" class="muted"></p>
+        <label class="check-row"><input type="checkbox" id="object-collision"> Ativar colisão</label>
+        <label class="check-row"><input type="checkbox" id="object-interactive"> Objeto interativo</label>
+        <div id="action-fields">
+          <label for="object-action">Ação ao clicar</label>
+          <select id="object-action"><option value="books">Abrir catálogo</option><option value="discussion">Discussão literária</option><option value="portal">Transportar jogador</option><option value="message">Exibir mensagem</option></select>
+          <div id="genre-field" hidden><label for="object-genre">Gênero literário</label><select id="object-genre"></select><small id="genre-status" class="muted"></small></div>
+          <div id="book-field" hidden><label for="object-book">Livro da discussão</label><select id="object-book"></select><small id="book-status" class="muted"></small></div>
+          <div id="destination-field" hidden><label for="object-destination">Ambiente de destino</label><select id="object-destination"><option value="biblioteca">Biblioteca</option><option value="rua">Rua</option><option value="jardim">Jardim</option></select></div>
+          <div id="message-field" hidden><label for="object-message">Mensagem ao jogador</label><textarea id="object-message" rows="4" maxlength="400" placeholder="Escreva uma mensagem…"></textarea></div>
+        </div>
+        <div class="property-buttons"><button type="submit" class="accent">Aplicar propriedades</button><button id="reset-object" type="button">Restaurar padrão</button></div>
+      </form>
       <dl class="stats"><div><dt>Área</dt><dd id="stat-area">Biblioteca</dd></div><div><dt>Ladrilhos</dt><dd id="stat-tiles">—</dd></div><div><dt>Bloqueados</dt><dd id="stat-blocked">—</dd></div><div><dt>Espaços livres</dt><dd id="stat-free">—</dd></div></dl>
-      <h3>Teste local</h3><p class="muted">Use WASD ou as setas para caminhar. No teste, clique em um ponto livre para reposicionar o avatar.</p>
+      <h3>Teste local</h3><p class="muted">Use WASD ou as setas para caminhar. Clique em um objeto interativo para testar sua ação ou em um ponto livre para reposicionar o avatar.</p>
       <h3>Armazenamento</h3><p class="muted">O rascunho fica neste navegador e nesta conta. Exporte o JSON para guardar uma cópia. Nenhuma mudança é publicada no Clube.</p>
     </aside>
   </div>
 </main>
+<dialog id="action-dialog" aria-labelledby="action-title"><header class="dialog-header"><div><p class="muted">Prévia da engine</p><h2 id="action-title"></h2></div><button type="button" id="close-action" aria-label="Fechar">✕</button></header><div id="action-content"></div></dialog>
 </body>
 </html>

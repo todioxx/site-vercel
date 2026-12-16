@@ -6,6 +6,8 @@ import { DEFAULT_AVATAR } from './clube/avatar-data.js';
 import { BLOCKING_TILES } from './clube/engine/tile-world.js';
 import { PALETTE, AREAS, freshDraft, validateDraft, layoutFor, lineCells, paintTile, previewSpawn, createHistory } from './clube/engine/editor-model.js';
 
+import { objectIndex, propertiesFor, setProperties, defaultProperties, GENRE_AUTO, booksForObject, resolveAction, portalSpawn } from './clube/engine/objects.js';
+
 const $ = id => document.getElementById(id);
 async function start() {
   let user;
@@ -13,6 +15,7 @@ async function start() {
   catch { $('auth-status').textContent='Entre com uma conta de administrador para abrir o editor.'; return; }
   if(user?.role!=='admin'){ $('auth-status').textContent='O editor é exclusivo da administração.'; return; }
 
+  // A chave anterior é mantida para recuperar e migrar rascunhos v1 automaticamente.
   const key='cartellibro:engine:draft:v1:'+user.id;
   const say=text=>{$('notice').textContent=text;};
   let initial=freshDraft(), initialNotice='';
@@ -23,14 +26,181 @@ async function start() {
   const history=createHistory(initial);
   const canvas=$('map'),ctx=canvas.getContext('2d');
   let area='biblioteca', selected='.', layout, image, stroke=null, preview=null, frame=0, keys=new Set(), lastFrame=0;
+  let tool='paint', picked=null, index=null, catalogPromise=null, catalog=null, dialogVersion=0;
   const labels=Object.fromEntries(PALETTE.flatMap(([,items])=>items.map(([id,name,color])=>[id,{name,color}])));
   const movement={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
   const offset=()=>area==='jardim'?layout.gardenOffset:0;
   function select(char){
-    selected=char;
+    selected=char;picked=null;setTool('paint');
     document.querySelectorAll('.piece').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tile===char)));
     $('selection').textContent=labels[char].name;$('swatch').style.background=labels[char].color;
     $('selection-rule').textContent=BLOCKING_TILES.includes(char)?'Bloqueia caminhada':'Área caminhável';
+    if(image)render();
+  }
+
+  function setTool(mode){
+    tool=mode;
+    $('select-object').setAttribute('aria-pressed',String(mode==='select'));
+    $('paint-tool').setAttribute('aria-pressed',String(mode==='paint'));
+    canvas.classList.toggle('selecting',mode==='select');
+    if(mode==='paint'){
+      picked=null;$('object-form').hidden=true;
+      $('object-hint').textContent='Use a ferramenta Selecionar objeto e clique no cenário.';
+      $('object-hint').hidden=false;
+      document.querySelectorAll('.piece').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tile===selected)));
+    }else{
+      document.querySelectorAll('.piece').forEach(b=>b.setAttribute('aria-pressed','false'));
+      if(!picked){showProperties(null);$('object-hint').textContent='Clique em um objeto do mapa para editar suas propriedades.';}
+    }
+  }
+  $('select-object').addEventListener('click',()=>{finish();stopPreview();setTool('select');render();});
+  $('paint-tool').addEventListener('click',()=>{finish();stopPreview();select(selected);});
+
+  function getCatalog(){
+    if(catalog)return Promise.resolve(catalog);
+    if(!catalogPromise)catalogPromise=api('/api/books').then(data=>{
+      catalog=(Array.isArray(data.books)?data.books:[]).filter(b=>b&&typeof b.id==='string').map(b=>({
+        id:b.id,title:String(b.title||'Sem título'),author:String(b.author||''),genre:String(b.genre||'').trim()||'Outros',coverUrl:b.coverUrl
+      }));
+      return catalog;
+    }).catch(error=>{catalogPromise=null;throw error;});
+    return catalogPromise;
+  }
+  function option(value,label){const el=document.createElement('option');el.value=value;el.textContent=label;return el;}
+  function setOptions(el,entries,value){
+    el.replaceChildren(...entries.map(([id,label])=>option(id,label)));
+    if(!entries.some(([id])=>id===value))el.append(option(value,value||'Não selecionado'));
+    el.value=value;
+  }
+  function updateCatalogFields(){
+    if(!picked||!$('object-interactive').checked)return;
+    const action=$('object-action').value;
+    if(action!=='books'&&action!=='discussion')return;
+    const id=picked.id,field=action==='books'?'genre':'book';
+    const status=$(field+'-status');
+    status.textContent=catalog?'':'Consultando o catálogo…';
+    getCatalog().then(books=>{
+      if(picked?.id!==id||$('object-action').value!==action||!$('object-interactive').checked)return;
+      if(action==='books'){
+        const choices=[['','Todos os livros']];
+        if(/^[1-8]$/.test(picked.char))choices.unshift([GENRE_AUTO,'Automático (estante original)']);
+        const genres=[...new Set(books.map(b=>b.genre))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
+        setOptions($('object-genre'),choices.concat(genres.map(g=>[g,g])),$('object-genre').value);
+        status.textContent=genres.length+' gêneros disponíveis';
+      }else{
+        const choices=[['','Escolher ao iniciar']];
+        const sorted=[...books].sort((a,b)=>a.title.localeCompare(b.title,'pt-BR'));
+        setOptions($('object-book'),choices.concat(sorted.map(b=>[b.id,b.title+(b.author?' — '+b.author:'')])),$('object-book').value);
+        status.textContent=books.length+' livros publicados';
+      }
+    }).catch(()=>{if(picked?.id===id&&$('object-action').value===action)status.textContent='Catálogo indisponível. Troque de ação e volte para tentar novamente.';});
+  }
+  function syncFields(){
+    const action=$('object-action').value,enabled=$('object-interactive').checked;
+    $('action-fields').hidden=!enabled;
+    for(const [field,type] of [['genre','books'],['book','discussion'],['destination','portal'],['message','message']])$(field+'-field').hidden=action!==type;
+    if(enabled)updateCatalogFields();
+  }
+  function showProperties(object){
+    picked=object;
+    if(!object){
+      $('object-form').hidden=true;$('object-hint').hidden=false;
+      $('object-hint').textContent='Não há objeto nesse ladrilho. Selecione uma peça do cenário.';
+      $('selection').textContent='Nenhum objeto';$('selection-rule').textContent='';$('swatch').style.background='#38343f';return;
+    }
+    const p=propertiesFor(history.draft,object);
+    $('object-hint').hidden=true;$('object-form').hidden=false;
+    $('selection').textContent=p.name||labels[object.char].name;$('swatch').style.background=labels[object.char].color;
+    $('selection-rule').textContent=(p.collision?'Com colisão':'Sem colisão')+(p.interactive?' · Interativo':' · Decoração');
+    $('object-coordinates').textContent='Coluna '+(object.x+1)+' · Linha '+(object.y+1)+' · '+object.cells.length+' ladrilho(s)';
+    $('object-name').value=p.name;
+    $('object-collision').checked=p.collision;$('object-interactive').checked=p.interactive;
+    $('object-action').value=p.action;$('object-destination').value=p.destination;$('object-message').value=p.message;
+    const genres=[['','Todos os livros']];
+    if(/^[1-8]$/.test(object.char))genres.unshift([GENRE_AUTO,'Automático (estante original)']);
+    setOptions($('object-genre'),genres,p.genre);setOptions($('object-book'),[['','Escolher ao iniciar']],p.bookId);
+    syncFields();
+  }
+  $('object-action').addEventListener('change',syncFields);$('object-interactive').addEventListener('change',syncFields);
+  $('object-form').addEventListener('submit',event=>{
+    event.preventDefault();if(!picked)return;
+    const before=history.snapshot();
+    try{
+      setProperties(history.draft,picked,{name:$('object-name').value,collision:$('object-collision').checked,interactive:$('object-interactive').checked,
+        action:$('object-action').value,genre:$('object-genre').value,bookId:$('object-book').value,destination:$('object-destination').value,message:$('object-message').value});
+      history.commit(before);rebuild();say('Propriedades aplicadas ao rascunho. Salve para preservar.');
+    }catch(error){say(error.message);}
+  });
+  $('reset-object').addEventListener('click',()=>{
+    if(!picked)return;const before=history.snapshot();
+    setProperties(history.draft,picked,defaultProperties(picked));history.commit(before);rebuild();say('Propriedades originais restauradas.');
+  });
+
+  const dialog=$('action-dialog'),content=$('action-content');
+  function closeDialog(){dialogVersion++;if(dialog.open)dialog.close();}
+  $('close-action').addEventListener('click',closeDialog);
+  dialog.addEventListener('close',()=>{dialogVersion++;if(preview)canvas.focus({preventScroll:true});});
+  function paragraph(text){const el=document.createElement('p');el.textContent=text;return el;}
+  function bookCard(book){
+    const card=document.createElement('a');card.className='preview-book';card.href='/reader.html?bookId='+encodeURIComponent(book.id);card.target='_blank';card.rel='noopener noreferrer';
+    let cover;
+    try{const url=new URL(book.coverUrl,location.origin);if(book.coverUrl&&['https:','http:'].includes(url.protocol))cover=url.href;}catch{}
+    if(cover){const img=document.createElement('img');img.src=cover;img.alt='';img.loading='lazy';img.referrerPolicy='no-referrer';card.append(img);}
+    else{const empty=document.createElement('div');empty.className='no-cover';empty.textContent='Sem capa';card.append(empty);}
+    const name=document.createElement('strong');name.textContent=book.title;
+    const author=document.createElement('span');author.textContent=book.author;card.append(name,author);return card;
+  }
+  async function activate(object){
+    if(!preview||dialog.open)return;
+    const action=resolveAction(history.draft,object);
+    if(!action)return;
+    keys.clear();preview.walk=0;
+    if(action.type==='portal'){
+      const spawn=portalSpawn(layout,action.destination);
+      if(!spawn){say('O destino não possui espaço livre para o avatar.');return;}
+      area=spawn.area;preview={x:spawn.x,y:spawn.y,dir:'down',walk:0};picked=null;showProperties(null);syncArea();rebuild();
+      $('viewport').scrollTo({left:Math.max(0,spawn.x*Number($('zoom').value)-$('viewport').clientWidth/2),top:Math.max(0,(spawn.y-offset()*TILE)*Number($('zoom').value)-$('viewport').clientHeight/2)});
+      say('Portal testado: '+action.destination+'.');return;
+    }
+    $('action-title').textContent=action.name;
+    content.replaceChildren(paragraph(action.type==='message'?(action.message||'Nenhuma mensagem configurada.'):'Carregando catálogo…'));
+    const ticket=++dialogVersion;dialog.showModal();
+    if(action.type==='message')return;
+    try{
+      const books=await getCatalog();
+      if(!dialog.open||dialogVersion!==ticket)return;
+      if(action.type==='books'){
+        const list=booksForObject(books,object,action);
+        content.replaceChildren(paragraph(list.length+' livro(s) nesta estante. Selecione um para abrir a leitura.'));
+        const grid=document.createElement('div');grid.className='preview-books';content.append(grid);
+        let index=0;const more=document.createElement('button');more.type='button';more.className='preview-more';more.textContent='Mostrar mais livros';
+        function append(){for(const book of list.slice(index,index+24))grid.append(bookCard(book));index+=24;more.hidden=index>=list.length;}
+        append();more.addEventListener('click',append);content.append(more);
+        if(!list.length)grid.append(paragraph('Nenhum livro corresponde ao gênero escolhido.'));
+      }else{
+        content.replaceChildren(paragraph('Prévia da discussão literária. Nenhuma conversa é criada no multiplayer.'));
+        const select=document.createElement('select');
+        select.setAttribute('aria-label','Livro da discussão');
+        const sorted=[...books].sort((a,b)=>a.title.localeCompare(b.title,'pt-BR'));
+        setOptions(select,[['','Escolha um livro']].concat(sorted.map(b=>[b.id,b.title])),action.bookId);
+        const detail=document.createElement('div');detail.className='discussion-preview';
+        function showBook(){const book=books.find(b=>b.id===select.value);detail.replaceChildren(paragraph(book?'Discussão sobre: '+book.title:'Escolha um livro para testar a mesa.'),paragraph('Aqui os participantes entrariam na sala de discussão após a publicação do mapa.'));}
+        select.addEventListener('change',showBook);content.append(select,detail);showBook();
+      }
+    }catch{if(dialog.open&&dialogVersion===ticket)content.replaceChildren(paragraph('Não foi possível consultar os livros. Feche e tente novamente.'));}
+  }
+  function interactNear(){
+    if(!preview||dialog.open)return;
+    let target=null,best=TILE*1.4;
+    for(const object of index.objects){
+      if(!propertiesFor(history.draft,object).interactive)continue;
+      for(const {x,y} of object.cells){
+        const tx=x*TILE,ty=(y+offset())*TILE;
+        const d=Math.hypot(preview.x-Math.max(tx,Math.min(preview.x,tx+TILE)),preview.y-Math.max(ty,Math.min(preview.y,ty+TILE)));
+        if(d<best){best=d;target=object;}
+      }
+    }
+    if(target)activate(target);else say('Aproxime-se de um objeto interativo ou clique nele para testar.');
   }
   for(const [name,items] of PALETTE){
     const title=document.createElement('h3');title.textContent=name;
@@ -39,7 +209,7 @@ async function start() {
       const button=document.createElement('button');button.type='button';button.className='piece';button.dataset.tile=char;
       const swatch=document.createElement('span');swatch.style.background=color;swatch.setAttribute('aria-hidden','true');
       const text=document.createElement('span');text.textContent=label;button.append(swatch,text);
-      button.addEventListener('click',()=>{stopPreview();select(char);});
+      button.addEventListener('click',()=>{finish();stopPreview();select(char);});
       collection.append(button);
     }
     $('palette').append(title,collection);
@@ -67,6 +237,10 @@ async function start() {
       for(let y=0;y<=canvas.height;y+=TILE){ctx.moveTo(0,y);ctx.lineTo(canvas.width,y);}
       ctx.stroke();
     }
+    if(tool==='select'&&picked&&!preview){
+      ctx.fillStyle='#f4c98635';ctx.strokeStyle='#ffe0a3';ctx.lineWidth=1.2;
+      for(const {x,y} of picked.cells){ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.strokeRect(x*TILE+.6,y*TILE+.6,TILE-1.2,TILE-1.2);}
+    }
     if(preview){
       const y=preview.y-offset()*TILE;
       ctx.fillStyle='#0008';ctx.fillRect(preview.x-5,y-1,10,3);
@@ -75,7 +249,8 @@ async function start() {
     }
   }
   function rebuild(){
-    layout=layoutFor(history.draft);image=renderMap(area,layout);
+    layout=layoutFor(history.draft);index=objectIndex(history.draft,area);image=renderMap(area,layout);
+    if(picked&&!preview){picked=index.objects.find(o=>o.id===picked.id)||null;showProperties(picked);}
     if(canvas.width!==image.width||canvas.height!==image.height){canvas.width=image.width;canvas.height=image.height;zoom();}
     ctx.imageSmoothingEnabled=false;
     const rows=history.draft[area], count=rows.length*layout.width;
@@ -110,10 +285,13 @@ async function start() {
     const p=cell(e);if(!inside(p))return;
     canvas.focus({preventScroll:true});
     if(preview){
+      const object=index.at(p.x,p.y);
+      if(object&&propertiesFor(history.draft,object).interactive){activate(object);return;}
       const x=p.x*TILE+8,y=(p.y+offset())*TILE+8;
       if(layout.isWalkable(x,y)){preview.x=x;preview.y=y;render();}
       return;
     }
+    if(tool==='select'){showProperties(index.at(p.x,p.y));render();return;}
     stroke={id:e.pointerId,before:history.snapshot(),last:null};
     canvas.setPointerCapture(e.pointerId);paint(p);
   });
@@ -125,13 +303,14 @@ async function start() {
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,e=>{if(stroke?.id===e.pointerId)finish();});
   function stopPreview(){
     if(!preview)return;
-    cancelAnimationFrame(frame);preview=null;keys.clear();
+    cancelAnimationFrame(frame);preview=null;keys.clear();closeDialog();$('object-form').inert=false;
     canvas.classList.remove('testing');$('preview').textContent='▶ Testar caminhada';$('preview').setAttribute('aria-pressed','false');
     say('Modo edição.');render();
   }
   function loop(now){
     if(!preview)return;
     const dt=Math.min(.05,Math.max(0,(now-lastFrame)/1000));lastFrame=now;
+    if(dialog.open){keys.clear();frame=requestAnimationFrame(loop);return;}
     let vx=0,vy=0;for(const code of keys){const [dx,dy]=movement[code];vx+=dx;vy+=dy;}
     const n=Math.hypot(vx,vy);
     const beforeX=preview.x,beforeY=preview.y;
@@ -150,16 +329,17 @@ async function start() {
     finish();
     if(preview){stopPreview();return;}
     const spawn=previewSpawn(layout,area);if(!spawn){say('Não há espaço livre para testar a caminhada.');return;}
-    preview={...spawn,dir:'down',walk:0};keys.clear();lastFrame=performance.now();
+    preview={...spawn,dir:'down',walk:0};keys.clear();lastFrame=performance.now();$('object-form').inert=true;
     $('preview').textContent='■ Voltar à edição';$('preview').setAttribute('aria-pressed','true');
     canvas.classList.add('testing');canvas.focus({preventScroll:true});
-    say('Teste isolado: use WASD ou setas. Nenhuma conexão multiplayer.');
+    say('Teste isolado: WASD/setas para andar, E ou clique para testar objeto.');
     frame=requestAnimationFrame(loop);
   });
   function undo(redo=false){finish();stopPreview();if(redo?history.redo():history.undo()){rebuild();say(redo?'Alteração refeita.':'Alteração desfeita.');}}
   $('undo').addEventListener('click',()=>undo());$('redo').addEventListener('click',()=>undo(true));
   window.addEventListener('keydown',e=>{
-    if(e.target.matches?.('input, textarea, select'))return;
+    if(dialog.open||e.target.matches?.('input, textarea, select'))return;
+    if(preview&&e.code==='KeyE'){e.preventDefault();if(!e.repeat)interactNear();return;}
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey);return;}
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();undo(true);return;}
     if(preview&&movement[e.code]&&!e.ctrlKey&&!e.metaKey){e.preventDefault();keys.add(e.code);}
@@ -167,9 +347,10 @@ async function start() {
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreview();});
+  function syncArea(){document.querySelectorAll('[data-area]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.area===area)));}
   document.querySelectorAll('[data-area]').forEach(button=>button.addEventListener('click',()=>{
     finish();stopPreview();if(!AREAS.includes(button.dataset.area))return;
-    area=button.dataset.area;document.querySelectorAll('[data-area]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.area===area)));
+    area=button.dataset.area;picked=null;syncArea();if(tool==='select')showProperties(null);else select(selected);
     rebuild();$('viewport').scrollTo(0,0);
   }));
   $('zoom').addEventListener('input',zoom);
@@ -177,12 +358,12 @@ async function start() {
   $('save').addEventListener('click',()=>{finish();try{localStorage.setItem(key,JSON.stringify(history.draft));say('Rascunho salvo neste navegador. Nenhum deploy.');}catch{say('Não foi possível salvar no navegador. Exporte o JSON para guardar a cópia.');}});
   $('export').addEventListener('click',()=>{
     finish();const url=URL.createObjectURL(new Blob([JSON.stringify(history.draft,null,2)],{type:'application/json'}));
-    const a=document.createElement('a');a.href=url;a.download='cartellibro-mapa-v1.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('Cópia do mapa exportada.');
+    const a=document.createElement('a');a.href=url;a.download='cartellibro-mapa-v2.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('Cópia do mapa exportada.');
   });
   $('import').addEventListener('click',()=>$('file').click());
   $('file').addEventListener('change',async()=>{
     const file=$('file').files[0];$('file').value='';if(!file)return;
-    try{if(file.size>65536)throw new Error('Arquivo acima de 64 KB.');
+    try{if(file.size>4*1024*1024)throw new Error('Arquivo acima de 4 MB.');
       const next=validateDraft(JSON.parse(await file.text()));finish();stopPreview();history.replace(next);rebuild();say('Mapa importado; salve o rascunho se desejar.');
     }catch(error){say('Importação recusada: '+error.message);}
   });
