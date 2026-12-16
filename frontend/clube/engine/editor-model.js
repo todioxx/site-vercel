@@ -1,3 +1,4 @@
+import { validateNpcs } from './npcs.js';
 import { ROWS, GARDEN_ROWS, GARDEN_OFFSET, TILE } from '../map.js';
 import { createTileWorld } from './tile-world.js';
 import { listObjects, cleanProperties, captureOverrides, reconcileOverrides, collisionOverrides, objectIndex, isSeatTile } from './objects.js';
@@ -15,7 +16,7 @@ export const PALETTE = [
 const brushes = new Set(PALETTE.flatMap(([,items]) => items.map(([id]) => id)));
 const allowed = new Set([...brushes,...'ABCDXYZ']);
 const defaults = { biblioteca: ROWS, jardim: GARDEN_ROWS };
-export const freshDraft = () => ({ version: 3, biblioteca: [...ROWS], jardim: [...GARDEN_ROWS], objects: {} });
+export const freshDraft = () => ({ version: 3, biblioteca: [...ROWS], jardim: [...GARDEN_ROWS], objects: {}, npcs: [] });
 export function validateDraft(raw) {
   if (!raw || ![1,2,3].includes(raw.version)) throw new Error('Formato de mapa incompatível.');
   const result = { version: 3 };
@@ -48,6 +49,7 @@ export function validateDraft(raw) {
 
     }
   }
+  result.npcs=validateNpcs(raw.npcs,result);
   return result;
 }
 export const layoutFor = draft => createTileWorld({rows:draft.biblioteca,gardenRows:draft.jardim,gardenOffset:GARDEN_OFFSET,collisionAt:collisionOverrides(draft)});
@@ -133,7 +135,7 @@ export function previewSpawn(layout, area) {
 
 export function createHistory(initial, limit=80) {
   let current=validateDraft(initial), past=[], future=[];
-  const clone = draft => ({version:3,biblioteca:[...draft.biblioteca],jardim:[...draft.jardim],objects:Object.fromEntries(Object.entries(draft.objects||{}).map(([id,p])=>[id,{...p}]))});
+  const clone = draft => ({version:3,npcs:(draft.npcs||[]).map(n=>({...n})),biblioteca:[...draft.biblioteca],jardim:[...draft.jardim],objects:Object.fromEntries(Object.entries(draft.objects||{}).map(([id,p])=>[id,{...p}]))});
   return {
     get draft(){return current;}, get canUndo(){return past.length>0;},get canRedo(){return future.length>0;},
     snapshot(){return clone(current);},

@@ -1,3 +1,4 @@
+import { npcStep, validateNpcs } from './clube/engine/npcs.js';
 import { api } from './api-client.js';
 import { TILE, WALK_SPEED } from './clube/map.js';
 import { renderMap } from './clube/tiles.js';
@@ -41,7 +42,7 @@ async function start() {
   }
 
   function setTool(mode){
-    tool=mode;hover=null;ghost=null;
+    npcMode=false;tool=mode;hover=null;ghost=null;
     $('select-object').setAttribute('aria-pressed',String(mode==='select'));
     $('paint-tool').setAttribute('aria-pressed',String(mode==='paint'));
     $('erase-tool').setAttribute('aria-pressed',String(mode==='erase'));
@@ -246,6 +247,27 @@ async function start() {
     const z=Number($('zoom').value);canvas.style.width=canvas.width*z+'px';canvas.style.height=canvas.height*z+'px';
     $('zoom-value').textContent=Math.round(z*100)+'%';
   }
+  let npcMode=false,npcAnchor=null,npcSelected=null;
+  const npcStates=new Map();
+  const npcButton=document.createElement('button');npcButton.type='button';npcButton.textContent='NPCs: adicionar / editar';$('palette').prepend(npcButton);
+  const npcDialog=document.createElement('dialog');
+  npcDialog.innerHTML='<form method="dialog"><h2>Configurar NPC</h2><label>Nome <input name="name" maxlength="80" required></label><label>Ação <select name="action"><option value="idle">Parado</option><option value="walk">Caminhar</option></select></label><label>Gatilho <select name="trigger"><option value="click">Clique</option><option value="near">Proximidade</option><option value="auto">Automático</option></select></label><label>Falas (uma por linha)<textarea name="speech" maxlength="2000"></textarea></label><label>Intervalo em segundos <input name="interval" type="number" min="3" max="120" required></label><button value="save">Salvar</button><button value="area" type="button">Marcar área</button><button value="delete" type="button">Excluir</button><button value="cancel" formnovalidate>Cancelar</button></form>';
+  document.body.append(npcDialog);
+  const nf=npcDialog.querySelector('form');
+  nf.style.cssText='display:grid;gap:12px;min-width:260px';for(const el of nf.querySelectorAll('label'))el.style.display='grid';
+  function openNpc(n){npcSelected=n;for(const k of ['name','action','trigger','speech','interval'])nf.elements[k].value=n[k];npcDialog.returnValue='';npcDialog.showModal();}
+  npcButton.onclick=()=>{finish();stopPreview();npcAnchor=null;npcSelected=null;setTool('select');npcMode=true;say('Clique em um piso livre para adicionar NPC ou em um NPC para editar.');};
+  npcDialog.addEventListener('close',()=>{if(npcDialog.returnValue!=='save'||!npcSelected)return;const before=history.snapshot();try{const n={...npcSelected};for(const k of ['name','action','trigger','speech'])n[k]=nf.elements[k].value;n.interval=Number(nf.elements.interval.value);const list=history.draft.npcs.filter(a=>a.id!==n.id).concat(n);history.draft.npcs=validateNpcs(list,history.draft);npcSelected=n;history.commit(before);rebuild();}catch(e){say(e.message);}});
+  nf.querySelector('[value=delete]').onclick=()=>{const before=history.snapshot();history.draft.npcs=history.draft.npcs.filter(n=>n.id!==npcSelected.id);npcDialog.close('cancel');npcSelected=null;history.commit(before);rebuild();};
+  nf.querySelector('[value=area]').onclick=()=>{npcDialog.close('cancel');npcAnchor='start';say('Clique em dois cantos da área de movimento, incluindo o NPC.');};
+  function npcClick(p){
+   if(npcAnchor==='start'){npcAnchor=p;return true;}
+   if(npcAnchor){const n=npcSelected;const next={...n,left:Math.min(p.x,npcAnchor.x,n.x),right:Math.max(p.x,npcAnchor.x,n.x),top:Math.min(p.y,npcAnchor.y,n.y),bottom:Math.max(p.y,npcAnchor.y,n.y)};npcAnchor=null;openNpc(next);return true;}
+   const existing=history.draft.npcs.find(n=>n.area===area&&n.x===p.x&&n.y===p.y);
+   if(existing){openNpc(existing);return true;}
+   if(!layout.isWalkable(p.x*TILE+8,(p.y+offset())*TILE+8)){say('Escolha um piso livre.');return true;}
+   openNpc({id:crypto.randomUUID(),area,x:p.x,y:p.y,left:p.x,right:p.x,top:p.y,bottom:p.y,name:'Bibliotecário',action:'idle',trigger:'click',speech:'Bem-vindo à biblioteca!',interval:10});return true;
+  }
   function render(){
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(image,0,0);
@@ -272,6 +294,12 @@ async function start() {
       ctx.fillStyle='#f4c98635';ctx.strokeStyle='#ffe0a3';ctx.lineWidth=1.2;
       for(const {x,y} of picked.cells){ctx.fillRect(x*TILE,y*TILE,TILE,TILE);ctx.strokeRect(x*TILE+.6,y*TILE+.6,TILE-1.2,TILE-1.2);}
     }
+    for(const n of history.draft.npcs.filter(n=>n.area===area)){
+      let st=npcStates.get(n.id);if(!st){st={x:n.x*TILE+8,y:n.y*TILE+8,dir:'down',line:0,last:0,until:0};npcStates.set(n.id,st);}
+      if(!preview){st.x=n.x*TILE+8;st.y=n.y*TILE+8;ctx.strokeStyle='#65e6a2';ctx.strokeRect(n.left*TILE+.5,n.top*TILE+.5,(n.right-n.left+1)*TILE-1,(n.bottom-n.top+1)*TILE-1);}
+      ctx.drawImage(avatarSprite(DEFAULT_AVATAR,st.dir,0),Math.round(st.x-SPRITE_W/2),Math.round(st.y-SPRITE_H+1));
+      if(preview&&st.until>performance.now()){const lines=n.speech.split('\n').filter(Boolean),line=lines[st.line%Math.max(1,lines.length)]||'';ctx.font='8px sans-serif';const w=Math.min(canvas.width,ctx.measureText(line).width+8),x=Math.max(0,Math.min(canvas.width-w,st.x-w/2)),y=Math.max(0,st.y-SPRITE_H-15);ctx.fillStyle='#fff';ctx.fillRect(x,y,w,12);ctx.fillStyle='#222';ctx.fillText(line,x+4,y+9,w-8);}
+    }
     if(preview){
       const y=preview.y-offset()*TILE;
       ctx.fillStyle='#0008';ctx.fillRect(preview.x-5,y-1,10,3);
@@ -287,7 +315,7 @@ async function start() {
     ghost={valid,image:valid?renderMap(area,layoutFor(draft)):null};
   }
   function rebuild(){
-    ghost=null;
+    ghost=null;npcStates.clear();
     layout=layoutFor(history.draft);index=objectIndex(history.draft,area);image=renderMap(area,layout);
     if(picked&&!preview){picked=index.objects.find(o=>o.id===picked.id)||null;showProperties(picked);}
     if(canvas.width!==image.width||canvas.height!==image.height){canvas.width=image.width;canvas.height=image.height;zoom();}
@@ -327,11 +355,13 @@ async function start() {
     canvas.focus({preventScroll:true});
     if(preview){
       const object=index.at(p.x,p.y);
+      const npc=history.draft.npcs.find(n=>{const st=npcStates.get(n.id);return n.area===area&&st&&Math.floor(st.x/TILE)===p.x&&Math.floor(st.y/TILE)===p.y;});if(npc){const st=npcStates.get(npc.id);st.line++;st.until=performance.now()+4000;render();return;}
       if(object&&propertiesFor(history.draft,object).interactive){activate(object);return;}
       const x=p.x*TILE+8,y=(p.y+offset())*TILE+8;
       if(layout.isWalkable(x,y)){standUp();preview.x=x;preview.y=y;render();}
       return;
     }
+    if(npcMode&&!preview){npcClick(p);return;}
     if(tool==='select'){showProperties(index.at(p.x,p.y));render();return;}
     if(tool==='erase'){
       const before=history.snapshot(),object=index.at(p.x,p.y);
@@ -373,6 +403,7 @@ async function start() {
       if(y>=lower+3&&y<upper-3&&layout.isWalkable(preview.x,y))preview.y=y;
     }
     preview.walk=Math.hypot(preview.x-beforeX,preview.y-beforeY)>.01?preview.walk+dt:0;
+    for(const n of history.draft.npcs.filter(n=>n.area===area)){const st=npcStates.get(n.id);if(!st)continue;npcStep(n,st,layout,offset(),dt);if((n.trigger==='auto'||n.trigger==='near'&&Math.hypot(st.x-preview.x,st.y+offset()*TILE-preview.y)<48)&&now-st.last>=n.interval*1000){st.line++;st.last=now;st.until=now+4000;}}
     render();frame=requestAnimationFrame(loop);
   }
   $('preview').addEventListener('click',()=>{
