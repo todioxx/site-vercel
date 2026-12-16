@@ -37,8 +37,8 @@ test('mesas novas ocupam 2x2, preservam as anteriores e apagam inteiras',()=>{
   assert.equal(draft.biblioteca[4].slice(20,24),'YZYZ');
   assert.equal(draft.biblioteca.join('').match(/A/g).length,4);
   assert.equal(eraseObject(draft,'biblioteca',21,4),true);
-  assert.equal(draft.biblioteca[3].slice(20,24),'..TX');
-  assert.equal(draft.biblioteca[4].slice(20,24),'..YZ');
+  assert.equal(draft.biblioteca[3].slice(20,24),'....');
+  assert.equal(draft.biblioteca[4].slice(20,24),'....');
 });
 
 test('histórico recupera traço inteiro, restauração e refaz alterações',()=>{

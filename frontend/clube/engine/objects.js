@@ -17,11 +17,14 @@ export function listObjects(draft, area) {
   for(let y=0;y<rows.length;y++)for(let x=0;x<rows[y].length;x++){
     const char=rows[y][x];
     if(!objectTiles.includes(char)||visited.has(keyOf(x,y)))continue;
-    if(isNewTableTile(char)){
-      const table=newTableAt(rows,x,y);
-      if(!table)continue;
-      for(const cell of table.cells)visited.add(keyOf(cell.x,cell.y));
-      objects.push({id:area+':'+table.x+':'+table.y+':T',area,char:'T',...table});
+    if(isTableTile(char)){
+      const cells=[{x,y}];visited.add(keyOf(x,y));
+      for(let i=0;i<cells.length;i++)for(const [dx,dy] of [[1,0],[-1,0],[0,1],[0,-1]]){
+        const nx=cells[i].x+dx,ny=cells[i].y+dy,k=keyOf(nx,ny);
+        if(isTableTile(rows[ny]?.[nx])&&!visited.has(k)){visited.add(k);cells.push({x:nx,y:ny});}
+      }
+      const kind=isNewTableTile(char)?'T':char;
+      objects.push({id:area+':'+x+':'+y+':'+kind,area,char:kind,x,y,cells});
       continue;
     }
     const cells=[{x,y}];visited.add(keyOf(x,y));
@@ -91,7 +94,7 @@ export function reconcileOverrides(draft, previous){
     const overlaps=new Map();
     for(const cell of old.cells){
       const obj=indexes[old.area].at(cell.x,cell.y);
-      if(obj?.char===old.char)overlaps.set(obj,(overlaps.get(obj)||0)+1);
+      if(obj&&(obj.char===old.char||(isTableTile(obj.char)&&isTableTile(old.char))))overlaps.set(obj,(overlaps.get(obj)||0)+1);
     }
     const target=[...overlaps.entries()].sort((a,b)=>b[1]-a[1]||a[0].id.localeCompare(b[0].id))[0]?.[0];
     if(target&&!assigned.has(target.id)){

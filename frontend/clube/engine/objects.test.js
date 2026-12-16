@@ -82,7 +82,7 @@ test('histórico inclui propriedades, e alterações vazias não geram ações',
   assert.ok(hist.redo());assert.equal(propertiesFor(hist.draft,item).name,'Nova estante');
 });
 
-test('apagar objeto elimina seu evento e mesas contíguas conservam configurações independentes',()=>{
+test('apagar objeto elimina seu evento e mesas contíguas compartilham configuração',()=>{
   const draft=freshDraft(),shelf=objectIndex(draft,'biblioteca').at(1,2);
   setProperties(draft,shelf,{...defaultProperties(shelf),name:'Estante editada'});
   paintTile(draft,'biblioteca',1,2,'.');
@@ -93,13 +93,13 @@ test('apagar objeto elimina seu evento e mesas contíguas conservam configuraç�
   assert.equal(paintTile(draft,'jardim',7,1,'T'),true);
   assert.equal(paintTile(draft,'jardim',9,1,'T'),true);
   const first=objectIndex(draft,'jardim').at(7,1),second=objectIndex(draft,'jardim').at(10,2);
-  assert.notEqual(first.id,second.id);
+  assert.equal(first.id,second.id);
+  assert.equal(first.cells.length,8);
   setProperties(draft,first,{...defaultProperties(first),name:'Mesa de romance',bookId:'romance'});
-  setProperties(draft,second,{...defaultProperties(second),name:'Mesa de fantasia',bookId:'fantasia'});
+  assert.equal(propertiesFor(draft,second).bookId,'romance');
   assert.equal(eraseObject(draft,'jardim',8,2),true);
   assert.equal(Object.hasOwn(draft.objects,first.id),false);
-  assert.equal(propertiesFor(draft,second).bookId,'fantasia');
-  assert.equal(draft.jardim[1].slice(9,11),'TX');
+  assert.equal(objectIndex(draft,'jardim').at(10,2),null);
 });
 
 test('importação recusa ações arbitrárias, propriedade órfã e configuração malformada',()=>{
@@ -120,13 +120,13 @@ test('v2 com mesas antigas é migrado preservando mapa e propriedades',()=>{
   assert.deepEqual(next.biblioteca,old.biblioteca);
 });
 
-test('mais de quatro mesas novas podem coexistir lado a lado e continuar bloqueadas',()=>{
+test('seis módulos lado a lado formam uma mesa bloqueada',()=>{
   const draft=freshDraft();
   for(let x=1;x<=11;x+=2)assert.ok(paintTile(draft,'biblioteca',x,3,'T'));
   const idx=objectIndex(draft,'biblioteca'),tables=idx.objects.filter(o=>o.char==='T');
-  assert.equal(tables.length,6);
+  assert.equal(tables.length,1);
   for(const table of tables){
-    assert.equal(table.cells.length,4);
+    assert.equal(table.cells.length,24);
     for(const c of table.cells){assert.equal(idx.at(c.x,c.y).id,table.id);assert.ok(layoutFor(draft).isBlockingTile(c.x,c.y));}
   }
   assert.deepEqual(validateDraft(draft),draft);

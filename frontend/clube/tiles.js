@@ -1,6 +1,7 @@
 // Desenho do cenário da biblioteca em pixel art feita em código.
 // Gera uma imagem do mapa inteiro uma vez só; depois cada quadro só copia.
 import { DEFAULT_LAYOUT, TILE } from './map.js';
+import { isTableTile } from './engine/table-tiles.js';
 
 const WOOD = ['#8a6240', '#82593a', '#916846'];
 const SPINES = ['#c0563f', '#3f7cac', '#e0a32e', '#5d9c59', '#8e5ea2', '#d8d2c4', '#2f4858', '#b5523b', '#6c5ce7'];
@@ -127,14 +128,15 @@ function street(ctx, tx, ty, char, tileAt) {
   if (char === 'm' && tx % 3 !== 0) rect(ctx, '#d9b85e', x, y + 7, TILE, 2);
 }
 
-// Mesas ocupam 2x2 ladrilhos; desenha o tampo inteiro no ladrilho de cima à esquerda.
+// Tampo contínuo: bordas apenas no contorno externo, sem emendas internas.
 function table(ctx, tx, ty, tileAt) {
-  const char = tileAt(tx, ty);
-  if (char !== 'T' && (tileAt(tx - 1, ty) === char || tileAt(tx, ty - 1) === char)) return;
-  const x = tx * TILE, y = ty * TILE;
-  rect(ctx, '#5c3a22', x + 2, y + 4, TILE * 2 - 4, TILE * 2 - 4);
-  rect(ctx, '#a0703f', x + 1, y + 1, TILE * 2 - 2, TILE * 2 - 6);
-  rect(ctx, '#b88550', x + 3, y + 3, TILE * 2 - 6, 2);
+  const x=tx*TILE,y=ty*TILE;
+  const l=!isTableTile(tileAt(tx-1,ty)),r=!isTableTile(tileAt(tx+1,ty));
+  const t=!isTableTile(tileAt(tx,ty-1)),b=!isTableTile(tileAt(tx,ty+1));
+  const left=x+(l?1:0),right=x+TILE-(r?1:0),top=y+(t?1:0),bottom=y+TILE-(b?2:0);
+  rect(ctx,'#5c3a22',left,top,right-left,bottom-top);
+  rect(ctx,'#a0703f',left,top,right-left,bottom-top-(b?4:0));
+  if(t)rect(ctx,'#b88550',left+(l?2:0),top+2,right-left-(l?2:0)-(r?2:0),2);
 }
 
 export function renderMap(area = 'biblioteca', layout = DEFAULT_LAYOUT) {
@@ -169,7 +171,7 @@ export function renderMap(area = 'biblioteca', layout = DEFAULT_LAYOUT) {
       else if (char === 'W' || char === 'w') wallFace(ctx, tx, ty, char === 'w');
       else if (char === 'd') door(ctx, tx, ty, tileAt);
       else if (/[1-8]/.test(char)) shelf(ctx, tx, ty);
-      else if (/[A-DT]/.test(char)) table(ctx, tx, ty, tileAt);
+      else if (isTableTile(char)) table(ctx, tx, ty, tileAt);
       else if (char === 'c') chair(ctx, tx, ty);
       else if (char === 'p') plant(ctx, tx, ty);
       else if (char === 'h') armchair(ctx, tx, ty);

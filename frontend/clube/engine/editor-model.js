@@ -33,9 +33,19 @@ export function validateDraft(raw) {
     if(!raw.objects||typeof raw.objects!=='object'||Array.isArray(raw.objects))throw new Error('Lista de objetos inválida.');
     const ids=new Map(AREAS.flatMap(area=>listObjects(result,area)).map(o=>[o.id,o]));
     for(const [id,props] of Object.entries(raw.objects)){
-      if(!ids.has(id))throw new Error('Objeto fora do mapa.');
-      result.objects[id]=cleanProperties(props);
-      if(result.objects[id].action==='sit'&&!isSeatTile(ids.get(id).char))throw new Error('Ação de sentar em objeto inválido.');
+      let target=id;
+      if(!ids.has(id)){
+        const [area,x,y,char]=id.split(':');
+        const row=result[area]?.[Number(y)];
+        const tile=row?.[Number(x)];
+        if(!AREAS.includes(area)||!isTableTile(char)||!isTableTile(tile)||!(tile===char||(char==='T'&&tile==='T')))throw new Error('Objeto fora do mapa.');
+        target=objectIndex(result,area).at(Number(x),Number(y))?.id;
+        if(!ids.has(target))throw new Error('Objeto fora do mapa.');
+      }
+      const cleaned=cleanProperties(props);
+      if(cleaned.action==='sit'&&!isSeatTile(ids.get(target).char))throw new Error('Ação de sentar em objeto inválido.');
+      if(!result.objects[target]||target===id)result.objects[target]=cleaned;
+
     }
   }
   return result;
@@ -93,7 +103,9 @@ export function paintTile(draft,area,x,y,char){
   if(table){
     const index=objectIndex(draft,area);
     for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)if(index.at(x+dx,y+dy))return false;
+    const previous=captureOverrides(draft);
     for(let dy=0;dy<2;dy++)rows[y+dy]=rows[y+dy].slice(0,x)+TABLE_PATTERN[dy]+rows[y+dy].slice(x+2);
+    reconcileOverrides(draft,previous);
     return true;
   }
   if(rows[y][x]===char)return true;
