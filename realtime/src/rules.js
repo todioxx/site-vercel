@@ -13,7 +13,7 @@ export const DIRECTIONS = ['down', 'up', 'left', 'right'];
 // Confere um passo pedido pelo navegador. O passo só vale se a distância
 // cabe na velocidade máxima (com folga para atraso de rede) e se o caminho
 // inteiro, não só o ponto final, está livre de paredes e móveis.
-export function checkMove(from, to, elapsedMs) {
+export function checkMove(from, to, elapsedMs, walkable=isWalkable) {
   if (!Number.isFinite(to.x) || !Number.isFinite(to.y)) return false;
   const elapsed = Math.min(Math.max(elapsedMs, 50), 500);
   const dx = to.x - from.x, dy = to.y - from.y;
@@ -28,7 +28,7 @@ export function checkMove(from, to, elapsedMs) {
     const steps = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1) / 2));
     for (let i = 1; i <= steps; i++) {
       const ratio = i / steps;
-      if (!isWalkable(x1 + (x2 - x1) * ratio, y1 + (y2 - y1) * ratio)) return false;
+      if (!walkable(x1 + (x2 - x1) * ratio, y1 + (y2 - y1) * ratio)) return false;
     }
     return true;
   };

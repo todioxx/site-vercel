@@ -16,14 +16,15 @@ export default {
     const url = new URL(request.url);
     if (url.pathname === '/' || url.pathname === '/health') return new Response('ok');
 
-    const match = url.pathname.match(/^\/room\/([a-z0-9-]{1,40})$/);
-    if (!match || !ROOM_NAMES.has(match[1])) return new Response('Sala não encontrada.', { status: 404 });
+    const match = url.pathname.match(/^\/room\/([a-z0-9-]{1,48})$/);
+    if (!match || (!ROOM_NAMES.has(match[1])&&!/^private-[0-9a-f-]{36}$/.test(match[1]))) return new Response('Sala não encontrada.', { status: 404 });
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Esperava WebSocket.', { status: 426 });
     if (!allowedOrigin(request, env)) return new Response('Origem não permitida.', { status: 403 });
 
     const claims = await readWorldToken(env.WORLD_TOKEN_SECRET, url.searchParams.get('token'));
     if (!claims) return new Response('Passe inválido ou vencido.', { status: 401 });
 
+    if((claims.room||'biblioteca')!==match[1])return new Response('Passe de outra sala.',{status:403});
     // Monta um pedido novo: o cabeçalho com os dados do usuário só vem daqui,
     // nunca do navegador.
     const headers = new Headers({ Upgrade: 'websocket', 'X-World-User': JSON.stringify(claims) });

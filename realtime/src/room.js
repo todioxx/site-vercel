@@ -1,3 +1,5 @@
+import { createTileWorld } from '../../frontend/clube/engine/tile-world.js';
+import { cleanRoomRows } from '../../frontend/clube/engine/private-room.js';
 // Uma sala do Clube do Livro (por enquanto só a biblioteca).
 //
 // Usa a API de hibernação de WebSocket: quando ninguém manda nada, a sala
@@ -116,6 +118,11 @@ export class Room extends DurableObject {
     try { claims = JSON.parse(request.headers.get('X-World-User') || ''); } catch { claims = null; }
     if (!claims?.sub) return new Response('Sem passe.', { status: 401 });
 
+    const privateRoom=String(claims.room||'').startsWith('private-');
+    const rows=privateRoom?cleanRoomRows(claims.rows):null;
+    if(privateRoom&&!rows)return new Response('Mapa inválido.',{status:400});
+    const active=this.people();
+    if(privateRoom&&active.some(({person})=>JSON.stringify(person.rows)!==JSON.stringify(rows)))return new Response('Mapa alterado; aguarde a sala esvaziar.',{status:409});
     const { 0: client, 1: server } = new WebSocketPair();
     const now = Date.now();
     await this.clearExpiredTables(now);
@@ -146,7 +153,8 @@ export class Room extends DurableObject {
       name: String(claims.name || 'Leitor').slice(0, 40),
       role: claims.role === 'admin' ? 'admin' : 'member',
       avatar: cleanAvatar(claims.avatar),
-      x: SPAWN.x, y: SPAWN.y, dir: 'up',
+      room:claims.room||'biblioteca',rows,
+      x: privateRoom?88:SPAWN.x, y: privateRoom?104:SPAWN.y, dir: 'up',
       moveAt: now, chatAt: 0, strikes: 0, mutedUntil: 0
     };
     this.ctx.acceptWebSocket(server, [person.uid]);
@@ -157,7 +165,7 @@ export class Room extends DurableObject {
       you: person.uid,
       people: [...others.map(({ person: other }) => publicPerson(other)), publicPerson(person)],
       history: this.history,
-      tables: this.tableSnapshot()
+      tables: this.tableSnapshot(), rows
     });
     this.broadcast({ t: 'join', person: publicPerson(person) }, person.uid);
     return new Response(null, { status: 101, webSocket: client });
@@ -171,6 +179,7 @@ export class Room extends DurableObject {
     try { message = JSON.parse(raw); } catch { return; }
     const now = Date.now();
 
+    if(person.rows&&!['move','chat'].includes(message.t))return;
     if (message.t === 'friends-list' || message.t === 'friend-action') {
       const prefix = uid => 'friend:' + encodeURIComponent(uid) + ':';
       const key = (a,b) => prefix(a) + encodeURIComponent(b);
@@ -216,7 +225,7 @@ export class Room extends DurableObject {
     if (message.t === 'move') {
       const to = { x: Number(message.x), y: Number(message.y) };
       const dir = DIRECTIONS.includes(message.dir) ? message.dir : person.dir;
-      if (!checkMove(person, to, now - person.moveAt)) {
+      if (!checkMove(person, to, now - person.moveAt, person.rows?createTileWorld({rows:person.rows,gardenRows:[],gardenOffset:person.rows.length}).isWalkable:isWalkable)) {
         // Passo impossível: devolve a posição que a sala conhece.
         this.send(ws, { t: 'pos', x: person.x, y: person.y });
         return;
@@ -350,7 +359,7 @@ export class Room extends DurableObject {
       const result = checkChat(person, now);
       ws.serializeAttachment({ ...person, ...result.state });
       if (!result.ok) { this.send(ws, { t: 'notice', text: result.notice }); return; }
-      const chat = { room: 'biblioteca', id: now * 1000 + (this.seq++ % 1000), uid: person.uid, name: person.name, text, at: now };
+      const chat = { room: person.room||'biblioteca', id: now * 1000 + (this.seq++ % 1000), uid: person.uid, name: person.name, text, at: now };
       chat.sig = await signChatMessage(this.env.WORLD_TOKEN_SECRET, chat);
       this.history.push(chat);
       if (this.history.length > HISTORY_SIZE) this.history.shift();

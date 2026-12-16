@@ -1,3 +1,6 @@
+import { readBody } from '../../lib/http.js';
+import { cleanRoomRows } from '../../../frontend/clube/engine/private-room.js';
+import { createPrivateRoom } from '../../rooms/room-policy.js';
 // POST /api/world/token → passe de 5 minutos para entrar no servidor de salas.
 // Só membros aprovados (currentUser já exige status='approved') e com avatar.
 // O passe leva id, nome, papel e avatar. O e-mail nunca vai para a sala.
@@ -21,13 +24,23 @@ export function createWorldTokenHandler({ currentUserFn = currentUser, dbFn = db
       if (!await allowFn(sql, res, 'worldToken', user.id)) return;
       const avatar = await readAvatar(sql, user.id);
       if (!avatar) return json(res, 409, { message: 'Crie seu avatar antes de entrar.', needsAvatar: true });
+      const body=await readBody(req);
+      let room='biblioteca',rows;
+      if(body.owner!==undefined){
+        const owner=String(body.owner);
+        if(!/^[0-9a-f-]{36}$/i.test(owner))return json(res,400,{message:'Quarto inválido.'});
+        if(owner===String(user.id))await sql`INSERT INTO club_private_rooms(owner_id) VALUES(${user.id}) ON CONFLICT DO NOTHING`;
+        const [entry]=await sql`SELECT r.layout FROM club_private_rooms r JOIN users u ON u.id=r.owner_id WHERE r.owner_id=${owner} AND u.status='approved' AND (r.owner_id=${user.id} OR EXISTS(SELECT 1 FROM club_room_guests g WHERE g.owner_id=r.owner_id AND g.guest_id=${user.id}))`;
+        if(!entry)return json(res,403,{message:'Quarto não autorizado.'});
+        room='private-'+owner.toLowerCase();rows=cleanRoomRows(entry.layout)||createPrivateRoom(owner).rows;
+      }
       const token = await createWorldToken(env.WORLD_TOKEN_SECRET, {
         sub: String(user.id),
         name: user.username,
         role: user.role === 'admin' ? 'admin' : 'member',
-        avatar
+        avatar,room,rows
       });
-      return json(res, 200, { token, url: env.WORLD_REALTIME_URL.replace(/\/+$/, ''), expiresIn: TOKEN_TTL_SECONDS });
+      return json(res, 200, { token, room, rows, url: env.WORLD_REALTIME_URL.replace(/\/+$/, ''), expiresIn: TOKEN_TTL_SECONDS });
     } catch (error) {
       console.error(error);
       return json(res, 500, { message: 'Não foi possível liberar a entrada na sala.' });
