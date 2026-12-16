@@ -1,3 +1,4 @@
+import { cleanRoomRows } from '../../../frontend/clube/engine/private-room.js';
 import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
 import { json, method, readBody } from '../../lib/http.js';
@@ -10,11 +11,13 @@ export default async function handler(req,res){
  const sql=db();
  if(req.method==='POST'){
  const b=await readBody(req);
- if(!['rename','invite','revoke'].includes(b.action))return json(res,400,{message:'Ação inválida.'});
+ if(!['rename','invite','revoke','layout'].includes(b.action))return json(res,400,{message:'Ação inválida.'});
  if(b.action==='rename'&&(typeof b.name!=='string'||!b.name.trim()||b.name.trim().length>80))return json(res,400,{message:'Nome inválido.'});
- if(b.action!=='rename'&&(typeof b.username!=='string'||!b.username.trim()||b.username.length>80))return json(res,400,{message:'Usuário inválido.'});
+ if(b.action==='layout'&&!cleanRoomRows(b.rows))return json(res,400,{message:'Cenário inválido.'});
+ if(['invite','revoke'].includes(b.action)&&(typeof b.username!=='string'||!b.username.trim()||b.username.length>80))return json(res,400,{message:'Usuário inválido.'});
  await sql`INSERT INTO club_private_rooms(owner_id) VALUES(${user.id}) ON CONFLICT DO NOTHING`;
- if(b.action==='rename')await sql`UPDATE club_private_rooms SET name=${b.name.trim()},updated_at=now() WHERE owner_id=${user.id}`;
+ if(b.action==='layout')await sql`UPDATE club_private_rooms SET layout=${JSON.stringify(cleanRoomRows(b.rows))}::jsonb,updated_at=now() WHERE owner_id=${user.id}`;
+ else if(b.action==='rename')await sql`UPDATE club_private_rooms SET name=${b.name.trim()},updated_at=now() WHERE owner_id=${user.id}`;
  else{
  const [guest]=await sql`SELECT id FROM users WHERE lower(username)=lower(${b.username.trim()}) AND id<>${user.id} AND status='approved' LIMIT 1`;
  if(!guest)return json(res,404,{message:'Leitor não encontrado.'});
@@ -26,13 +29,13 @@ export default async function handler(req,res){
  const owner=String(req.query?.owner||'');
  if(owner){
  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(owner))return json(res,404,{message:'Quarto indisponível.'});
- const [room]=await sql`SELECT r.owner_id,r.name,u.username FROM club_private_rooms r JOIN users u ON u.id=r.owner_id WHERE r.owner_id=${owner} AND u.status='approved' AND (r.owner_id=${user.id} OR EXISTS(SELECT 1 FROM club_room_guests g WHERE g.owner_id=r.owner_id AND g.guest_id=${user.id}))`;
+ const [room]=await sql`SELECT r.owner_id,r.name,r.layout,u.username FROM club_private_rooms r JOIN users u ON u.id=r.owner_id WHERE r.owner_id=${owner} AND u.status='approved' AND (r.owner_id=${user.id} OR EXISTS(SELECT 1 FROM club_room_guests g WHERE g.owner_id=r.owner_id AND g.guest_id=${user.id}))`;
  if(!room)return json(res,404,{message:'Quarto indisponível.'});
- return json(res,200,{room:{...createPrivateRoom(String(room.owner_id)),name:room.name,username:room.username},editable:room.owner_id===user.id});
+ return json(res,200,{room:{...createPrivateRoom(String(room.owner_id)),name:room.name,rows:cleanRoomRows(room.layout)||createPrivateRoom(String(room.owner_id)).rows,username:room.username},editable:room.owner_id===user.id});
  }
- const [own]=await sql`SELECT name FROM club_private_rooms WHERE owner_id=${user.id}`;
+ const [own]=await sql`SELECT name,layout FROM club_private_rooms WHERE owner_id=${user.id}`;
  const guests=await sql`SELECT u.username FROM club_room_guests g JOIN users u ON u.id=g.guest_id WHERE g.owner_id=${user.id} ORDER BY u.username`;
  const invited=await sql`SELECT r.owner_id AS "ownerId",r.name,u.username FROM club_room_guests g JOIN club_private_rooms r ON r.owner_id=g.owner_id JOIN users u ON u.id=r.owner_id WHERE g.guest_id=${user.id} AND u.status='approved' ORDER BY r.name`;
- return json(res,200,{room:{...createPrivateRoom(String(user.id)),name:own?.name||'Meu quarto'},guests,invited});
+ return json(res,200,{room:{...createPrivateRoom(String(user.id)),name:own?.name||'Meu quarto',rows:cleanRoomRows(own?.layout)||createPrivateRoom(String(user.id)).rows},guests,invited});
  }catch(e){console.error(e);return json(res,500,{message:'Não foi possível acessar os quartos. Verifique a migração do banco.'});}
 }
