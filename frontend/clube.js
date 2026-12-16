@@ -3,13 +3,15 @@ import '/presence.js';
 import { api } from '/api-client.js';
 import { AVATAR_KEYS, AVATAR_PARTS, cleanAvatar, randomAvatar } from '/clube/avatar-data.js';
 import { avatarSprite } from '/clube/avatar.js';
-import { findObjects, DESTINATIONS } from '/clube/map.js';
+import { DESTINATIONS } from '/clube/map.js';
 import { createConnection } from '/clube/net.js';
 import { createWorld } from '/clube/world.js';
 
 const $ = selector => document.querySelector(selector);
 const IDLE_LIMIT_MS = 5 * 60 * 1000;
 const TABLE_NAMES = { A: 'Mesa 1', B: 'Mesa 2', C: 'Mesa 3', D: 'Mesa 4' };
+const tableName=slot=>world?.tables.get(slot)?.action.name || TABLE_NAMES[slot] || 'Mesa';
+let sceneVersion=null, lastSeatRequest=0;
 
 const state = {
   user: null,
@@ -180,7 +182,7 @@ function openShelf(slot) {
 function openTable(slot, requestState = true) {
   if (requestState) connection?.send({ t: 'tables-state' });
   const active = state.tableSessions.get(slot);
-  openPanel(TABLE_NAMES[slot], body => {
+  openPanel(tableName(slot), body => {
     const status = el('p', 'muted', '', body);
     const current = active && (active.members > 0 || active.emptyAt);
     if (current && active.book) {
@@ -209,7 +211,8 @@ function openTable(slot, requestState = true) {
       genre.setAttribute('aria-label', 'Filtrar por gênero literário');
       el('option', '', 'Todos os gêneros', genre).value = '';
       const genreOf = book => (book.genre || 'Outros').trim() || 'Outros';
-      const books = [...state.books].sort((a,b) => a.title.localeCompare(b.title, 'pt-BR'));
+      const configured=world.tables.get(slot)?.action.bookId;
+      const books = state.books.filter(book=>!configured||book.id===configured).sort((a,b) => a.title.localeCompare(b.title, 'pt-BR'));
       for (const name of [...new Set(books.map(genreOf))].sort((a,b) => a.localeCompare(b, 'pt-BR'))) {
         el('option', '', name, genre).value = name;
       }
@@ -251,7 +254,7 @@ function renderTableRoom(table, history = []) {
   $('#panel').classList.add('table-discussion');
   state.pendingTableSlot = null;
   state.activeTable = table;
-  $('#panelTitle').textContent = TABLE_NAMES[table.slot] + ' · ' + table.book.title;
+  $('#panelTitle').textContent = tableName(table.slot) + ' · ' + table.book.title;
   const body = $('#panelBody');
   body.textContent = '';
   const layout = el('div', 'table-room-layout', '', body);
@@ -333,27 +336,65 @@ function openPlaces() {
   openPanel('Estantes e mesas', body => {
     el('p', 'muted', 'Abra direto, sem precisar andar até lá.', body);
     const list = el('ul', 'places', '', body);
-    for (const object of findObjects()) {
-      if (object.kind === 'shelf' && !state.shelves.get(object.id)?.genres.length) continue;
+    for (const object of world.objects.filter(item=>['shelf','table'].includes(item.kind))) {
+
       const item = el('li', '', '', list);
       const button = el('button', 'club-pill', '', item);
       button.type = 'button';
-      if (object.kind === 'shelf') button.textContent = 'Estante · ' + (state.shelves.get(object.id)?.label || '…');
-      else button.textContent = TABLE_NAMES[object.id] + ' · ' + (state.tableSessions.get(object.id)?.book?.title || 'livre');
+      if (object.kind === 'shelf') button.textContent = object.action.name;
+      else button.textContent = tableName(object.id) + ' · ' + (state.tableSessions.get(object.id)?.book?.title || 'livre');
       button.onclick = () => activate(object);
     }
   });
 }
 
-function activate(object) {
-  if (object.kind === 'shelf') openShelf(object.id);
-  else openTable(object.id);
+function installScenario(scenario,version='0'){
+  if(version===sceneVersion)return;
+  if($('#panel').open)$('#panel').close();
+  world.setScenario(scenario);
+  sceneVersion=version;
+  state.tableSessions.clear();state.activeTable=null;state.viewingTableSlot=null;clearPendingTable();
 }
-
+function openCustomShelf(object){
+  const {action}=object;
+  if(object.shelfSlot && state.shelves.has(object.shelfSlot)){openShelf(object.shelfSlot);return;}
+  const books=state.books.filter(book=>!action.genre||action.genre==='@estante'||(book.genre||'Outros').trim()===action.genre);
+  openPanel(action.name,body=>{
+    if(!books.length)el('p','muted','Ainda não há livros para esta estante.',body);
+    const grid=el('div','cover-grid','',body);
+    books.forEach(book=>coverButton(book,grid,()=>openPanel(book.title,inner=>{
+      const back=el('button','club-pill back','‹ Voltar à estante',inner);back.onclick=()=>openCustomShelf(object);bookDetails(book,inner);
+    })));
+  });
+}
+function travelTo(destination){
+  const target=DESTINATIONS[destination];if(!target)return;
+  if(state.solo)world.setMyPosition(target.x,target.y);
+  else if(state.online)connection.send({t:'travel',destination});
+}
+function stand(){
+  if(!world.me.seat)return;
+  const now=Date.now();if(now-lastSeatRequest<400)return;lastSeatRequest=now;
+  if(state.online){connection.send({t:'stand'});return;}
+  const seat=world.objects.find(o=>o.id===world.me.seat)?.seat;
+  if(seat)world.setSeat(world.me.uid,{...seat.stand,seat:null,dir:world.me.dir});
+}
+function activate(object) {
+  if (object.kind === 'shelf') openCustomShelf(object);
+  else if(object.kind==='table')openTable(object.id);
+  else if(object.kind==='portal')travelTo(object.action.destination);
+  else if(object.kind==='message')openPanel(object.action.name,body=>el('p','',object.action.message,body));
+  else if(object.kind==='sit'){
+    if(world.me.seat){stand();return;}
+    if(state.online)connection.send({t:'sit',id:object.id});
+    else if(state.solo)world.setSeat(world.me.uid,{...object.seat,seat:object.id});
+  }
+}
 function describe(object) {
-  if (!object) return '';
-  if (object.kind === 'shelf') return 'Estante: ' + (state.shelves.get(object.id)?.label || '…');
-  return TABLE_NAMES[object.id] + ': ' + (state.tableSessions.get(object.id)?.book?.title || 'livre');
+  if(!object)return '';
+  if(object.kind==='table')return tableName(object.id)+' · '+(state.tableSessions.get(object.id)?.book?.title||'livre');
+  if(object.kind==='sit')return world.me.seat?'Levantar':object.action.name+' · sentar';
+  return object.action.name;
 }
 
 function applyConfig(config) {
@@ -761,9 +802,11 @@ function onMessage(message) {
     if (person) addNotice(person.name + ' saiu.');
     setPeopleCount();
   } else if (message.t === 'move') {
-    world.movePerson(message.uid, message.x, message.y, message.dir, message.moving);
+    world.movePerson(message.uid, message.x, message.y, message.dir, message.moving,message.seat);
+  } else if(message.t==='seat'){
+    world.setSeat(message.uid,message);
   } else if (message.t === 'pos') {
-    world.setMyPosition(message.x, message.y);
+    if(message.seat)world.setSeat(world.me.uid,message);else world.setMyPosition(message.x, message.y);
     if(pendingTravel){const target=DESTINATIONS[pendingTravel.destination];if(target && target.x===message.x && target.y===message.y){clearTimeout(travelTimer);pendingTravel=null;if($('#panel').open && $('#panelTitle').textContent==='Mundos') $('#panel').close();$('#world').focus();}}
   } else if (message.t === 'chat') {
     addChat(message);
@@ -795,10 +838,10 @@ function onStatus(status, detail) {
   state.online = status === 'open';
   setChatEnabled(state.online);
   if (status === 'open') { state.solo = false; banner(''); }
-  else if (status === 'connecting') banner('');
+  else if (status === 'connecting') {state.solo=false;banner('');}
   else if (status === 'offline') {
     state.solo = true;
-    banner('O chat ao vivo ainda não está ligado. Você pode andar e ver as estantes sozinho.');
+    banner((detail?.message || 'O chat ao vivo ainda não está ligado.')+' Você pode testar o cenário sozinho.');
   } else if (status === 'needs-avatar') openAvatar(true);
   else if (status === 'logged-out') location.replace('/login.html?returnTo=' + encodeURIComponent('/clube.html'));
   else if (status === 'kicked') banner('Você foi retirado da sala pela moderação. Tente de novo mais tarde.');
@@ -809,7 +852,7 @@ function onStatus(status, detail) {
       ? 'A sala está cheia. Tentando de novo em ' + Math.round(detail.wait / 1000) + ' s…'
       : 'Conexão perdida. Tentando de novo em ' + Math.round(detail.wait / 1000) + ' s…');
   }
-  if (status !== 'open') { world.clearPeople(); setPeopleCount(); }
+  if (status !== 'open') { world.clearPeople(); state.tableSessions.clear();state.activeTable=null;clearPendingTable();setPeopleCount(); }
 }
 
 // Sai da sala depois de 5 minutos parado ou com a aba escondida (economiza a cota grátis).
@@ -839,6 +882,7 @@ async function start() {
   const prompt = $('#prompt');
   world = createWorld($('#world'), {
     onMove: move => connection?.send({ t: 'move', ...move }),
+    onStand:stand,
     onNearby: object => {
       prompt.hidden = !object;
       prompt.textContent = object ? describe(object) + ' · abrir (E)' : '';
@@ -873,14 +917,16 @@ async function start() {
   $('#panel').addEventListener('close', () => { if (state.activeTable || state.pendingTableSlot) leaveActiveTable(); state.viewingTableSlot = null; });
 
   try {
-    const [avatarResult, config, booksResult] = await Promise.all([
+    const [avatarResult, config, booksResult, published] = await Promise.all([
       api('/api/avatar'),
       api('/api/world/config'),
-      api('/api/books')
+      api('/api/books'),
+      api('/api/world/scenarios')
     ]);
     state.avatar = avatarResult.avatar;
     applyConfig(config);
     state.books = (booksResult.books || []).filter(book => book.title);
+    installScenario(published.active?.scenario||null,published.active?.id||'0');
   } catch (error) {
     $('#loading').textContent = 'Não foi possível abrir a biblioteca. ' + (error.message || '') + ' Recarregue a página.';
     return;
@@ -888,7 +934,7 @@ async function start() {
   $('#loading').hidden = true;
   world.setMe({ avatar: state.avatar });
 
-  connection = createConnection({ onMessage, onStatus });
+  connection = createConnection({ onMessage, onStatus, onScenario:installScenario });
   if (!state.avatar) openAvatar(true);
   else connection.connect();
   $('#world').focus();

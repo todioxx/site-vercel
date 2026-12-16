@@ -1,3 +1,4 @@
+import { scenarioChannel, activeScenario, localRealtimeUrl } from '../../lib/world-scenario.js';
 import { readBody } from '../../lib/http.js';
 import { cleanRoomRows } from '../../../frontend/clube/engine/private-room.js';
 import { createPrivateRoom } from '../../rooms/room-policy.js';
@@ -8,16 +9,19 @@ import { currentUser } from '../../lib/auth.js';
 import { db } from '../../lib/db.js';
 import { json, method } from '../../lib/http.js';
 import { allow } from '../../lib/rate-limit.js';
-import { createWorldToken, TOKEN_TTL_SECONDS } from '../../lib/world-token.js';
+import { createWorldToken, TOKEN_TTL_SECONDS, worldTokenSecret } from '../../lib/world-token.js';
 import { readAvatar } from '../avatar.js';
 
 export function createWorldTokenHandler({ currentUserFn = currentUser, dbFn = db, allowFn = allow, env = process.env } = {}) {
   return async function handler(req, res) {
     if (!method(req, res, ['POST'])) return;
+    res.setHeader('Cache-Control','private, no-store');
     try {
       const user = await currentUserFn(req);
       if (!user) return json(res, 401, { message: 'Entre para continuar.' });
-      if (!env.WORLD_TOKEN_SECRET || !env.WORLD_REALTIME_URL) {
+      const channel=scenarioChannel(env);
+      const realtimeUrl=channel==='production'?env.WORLD_REALTIME_URL:localRealtimeUrl(env);
+      if (!env.WORLD_TOKEN_SECRET || !realtimeUrl) {
         return json(res, 503, { message: 'O chat ao vivo ainda não foi ligado.', offline: true });
       }
       const sql = dbFn();
@@ -34,13 +38,15 @@ export function createWorldTokenHandler({ currentUserFn = currentUser, dbFn = db
         if(!entry)return json(res,403,{message:'Quarto não autorizado.'});
         room='private-'+owner.toLowerCase();rows=cleanRoomRows(entry.layout)||createPrivateRoom(owner).rows;
       }
-      const token = await createWorldToken(env.WORLD_TOKEN_SECRET, {
+      const scene=room==='biblioteca'?await activeScenario(sql,channel):null;
+      const sceneVersion=scene?.id||'0';
+      const token = await createWorldToken(worldTokenSecret(env.WORLD_TOKEN_SECRET,channel), {
         sub: String(user.id),
         name: user.username,
         role: user.role === 'admin' ? 'admin' : 'member',
-        avatar,room,rows
+        avatar,room,rows,channel,sceneVersion
       });
-      return json(res, 200, { token, room, rows, url: env.WORLD_REALTIME_URL.replace(/\/+$/, ''), expiresIn: TOKEN_TTL_SECONDS });
+      return json(res, 200, { token, room, rows, channel, sceneVersion, scenario:scene?.scenario||null, url: realtimeUrl.replace(/\/+$/, ''), expiresIn: TOKEN_TTL_SECONDS });
     } catch (error) {
       console.error(error);
       return json(res, 500, { message: 'Não foi possível liberar a entrada na sala.' });

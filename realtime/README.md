@@ -38,7 +38,7 @@ Arquivos compartilhados com o site: `backend/lib/world-token.js`,
 ```
 npm install
 npm test          # regras de movimento e chat
-npx wrangler dev  # sala local em http://localhost:8787 (precisa de .dev.vars)
+npm run dev       # sala local em http://localhost:8787 (precisa de .dev.vars)
 ```
 
 `.dev.vars` (não vai para o git): `WORLD_TOKEN_SECRET=<32+ caracteres>`.
@@ -58,3 +58,13 @@ Depois, na Vercel, configure `WORLD_TOKEN_SECRET` (o mesmo valor) e
 `WORLD_REALTIME_URL` (`wss://todiox-realtime.<subdominio>.workers.dev`).
 Se o domínio do site mudar, ajuste `ALLOWED_ORIGINS` em `wrangler.toml`.
 Sem essas variáveis, o Clube abre em modo "sozinho", sem chat.
+
+
+## Publicação do cenário — teste local, sem deploy
+
+1. Atualize a branch dev e mantenha o Neon real configurado no arquivo .env.local da raiz.
+2. Para testar sozinho, basta `npm run start:local` na raiz. O ambiente de desenvolvimento não emite passes para o Worker de produção.
+3. Para testar multiplayer, configure `WORLD_REALTIME_LOCAL_URL=http://127.0.0.1:8787` no .env.local da raiz. Crie `realtime/.dev.vars` (ignorado pelo Git) com `WORLD_TOKEN_SECRET` igual à variável do .env.local. Não envie esse segredo ao GitHub. Em outro terminal, dentro de realtime, execute `npm ci` e `npm run dev`. Reinicie o servidor local da raiz.
+4. No editor, publique o cenário e abra/recarregue o Clube do Livro em http://localhost:3000. Para testar com duas contas, use dois navegadores/perfis. O Worker consulta a versão exata autorizada pelo passe e a mantém no Durable Object local. Quando alguém entra com uma publicação mais recente, os participantes antigos reconectam; amizades e DMs não são apagados, mesas de discussão são encerradas.
+
+As versões de desenvolvimento e produção são separadas na mesma tabela Neon. Quando o código da main e o Worker de produção forem atualizados futuramente, publique o cenário desejado no editor aberto pela URL de produção; para levar um mapa já criado na dev, exporte/importe seu JSON no editor. Não é necessário novo deploy para publicar os próximos mapas. As falas e movimentos de NPC são simulados localmente, não sincronizados entre dispositivos.

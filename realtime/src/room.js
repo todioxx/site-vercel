@@ -1,3 +1,6 @@
+import { sceneDecision, loadSignedScene } from './scene-state.js';
+import { runtimeScene } from '../../frontend/clube/engine/published-scene.js';
+import { TILE } from '../../frontend/clube/map.js';
 import { createTileWorld } from '../../frontend/clube/engine/tile-world.js';
 import { cleanRoomRows } from '../../frontend/clube/engine/private-room.js';
 // Uma sala do Clube do Livro (por enquanto só a biblioteca).
@@ -10,12 +13,12 @@ import { cleanRoomRows } from '../../frontend/clube/engine/private-room.js';
 import { DurableObject } from 'cloudflare:workers';
 import { signChatMessage } from '../../backend/lib/world-token.js';
 import { cleanAvatar } from '../../frontend/clube/avatar-data.js';
-import { SPAWN, DESTINATIONS, nearPortal, isWalkable } from '../../frontend/clube/map.js';
+import { SPAWN, DESTINATIONS } from '../../frontend/clube/map.js';
 import { checkChat, checkMove, cleanChat, DIRECTIONS, HISTORY_SIZE, KICK_MS, MAX_PEOPLE } from './rules.js';
 
 const publicPerson = person => ({
   uid: person.uid, name: person.name, avatar: person.avatar, role: person.role,
-  x: person.x, y: person.y, dir: person.dir, moving: false
+  x: person.x, y: person.y, dir: person.dir, moving: false, seat: person.seat || null
 });
 
 export class Room extends DurableObject {
@@ -25,11 +28,43 @@ export class Room extends DurableObject {
     this.seq = 0;
     this.kicked = new Map();
     this.tableSessions = new Map();
+    this.scene=runtimeScene(null);
+    this.sceneVersion='0';
     // "ping" responde "pong" sem acordar a sala.
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
     ctx.blockConcurrencyWhile(async () => {
       this.kicked = new Map((await ctx.storage.get('kicked')) || []);
       this.tableSessions = new Map((await ctx.storage.get('tableSessions')) || []);
+      const saved=await ctx.storage.get('publishedScene');
+      if(saved){this.scene=runtimeScene(saved.scenario);this.sceneVersion=saved.id;}
+    });
+  }
+
+  async ensureScene(claims, pass) {
+    const decision=sceneDecision(this.sceneVersion,claims.sceneVersion);
+    if(decision!=='load')return decision==='reuse';
+    // A mesma sala conserva amizades e DMs; tokens antigos não revertem o mapa.
+    return this.ctx.blockConcurrencyWhile(async()=>{
+      const current=sceneDecision(this.sceneVersion,claims.sceneVersion);
+      if(current!=='load')return current==='reuse';
+      try {
+        const {id,scene}=await loadSignedScene(this.env,claims,pass);
+        await this.ctx.storage.transaction(async txn=>{
+          await txn.put('publishedScene',{id,scenario:scene.draft});
+          await txn.put('tableSessions',[]);
+          for(const table of this.tableSessions.values())await txn.delete('table-chat:'+table.sessionId);
+        });
+        this.scene=scene;this.sceneVersion=id;
+        this.tableSessions.clear();this.history=[];
+        // As mesas dependem da geometria antiga. Amigos e mensagens privadas permanecem.
+        for(const {ws} of this.people()){
+          ws.serializeAttachment(null);
+          this.send(ws,{t:'error',code:'scene-updated'});
+          try{ws.close(4005,'scene-updated');}catch{}
+        }
+        await this.ctx.storage.deleteAlarm();
+        return true;
+      }catch(error){console.error('Scenario unavailable',error);return false;}
     });
   }
 
@@ -120,6 +155,7 @@ export class Room extends DurableObject {
 
     const privateRoom=String(claims.room||'').startsWith('private-');
     const rows=privateRoom?cleanRoomRows(claims.rows):null;
+    if(!privateRoom && !await this.ensureScene(claims,request.headers.get('X-World-Pass')))return new Response('Cenário indisponível ou desatualizado.',{status:409});
     if(privateRoom&&!rows)return new Response('Mapa inválido.',{status:400});
     const active=this.people();
     if(privateRoom&&active.some(({person})=>JSON.stringify(person.rows)!==JSON.stringify(rows)))return new Response('Mapa alterado; aguarde a sala esvaziar.',{status:409});
@@ -153,7 +189,7 @@ export class Room extends DurableObject {
       name: String(claims.name || 'Leitor').slice(0, 40),
       role: claims.role === 'admin' ? 'admin' : 'member',
       avatar: cleanAvatar(claims.avatar),
-      room:claims.room||'biblioteca',rows,
+      room:claims.room||'biblioteca',rows,sceneVersion:claims.sceneVersion,seat:null,
       x: privateRoom?88:SPAWN.x, y: privateRoom?104:SPAWN.y, dir: 'up',
       moveAt: now, chatAt: 0, strikes: 0, mutedUntil: 0
     };
@@ -165,7 +201,7 @@ export class Room extends DurableObject {
       you: person.uid,
       people: [...others.map(({ person: other }) => publicPerson(other)), publicPerson(person)],
       history: this.history,
-      tables: this.tableSnapshot(), rows
+      tables: this.tableSnapshot(), rows, sceneVersion:claims.sceneVersion
     });
     this.broadcast({ t: 'join', person: publicPerson(person) }, person.uid);
     return new Response(null, { status: 101, webSocket: client });
@@ -180,6 +216,18 @@ export class Room extends DurableObject {
     const now = Date.now();
 
     if(person.rows&&!['move','chat'].includes(message.t))return;
+    if(!person.rows && (person.sceneVersion||'0')!==this.sceneVersion)return;
+    const layout=person.rows?createTileWorld({rows:person.rows,gardenRows:[],gardenOffset:person.rows.length}):this.scene.layout;
+    if(message.t==='sit'||message.t==='stand'){
+      const seat=message.t==='sit'?this.scene.seats.get(String(message.id||'')):this.scene.seats.get(person.seat);
+      if(!seat||person.rows)return;
+      if(message.t==='sit'){
+        if(person.seat||Math.hypot(person.x-seat.x,person.y-seat.y)>TILE*1.8 || this.people().some(p=>p.person.seat===seat.id))return;
+        Object.assign(person,{x:seat.x,y:seat.y,dir:seat.dir,seat:seat.id,moveAt:now});
+      }else{if(!person.seat)return;Object.assign(person,{...seat.stand,seat:null,moveAt:now});}
+      ws.serializeAttachment(person);
+      this.broadcast({t:'seat',uid:person.uid,x:person.x,y:person.y,dir:person.dir,seat:person.seat});return;
+    }
     if (message.t === 'friends-list' || message.t === 'friend-action') {
       const prefix = uid => 'friend:' + encodeURIComponent(uid) + ':';
       const key = (a,b) => prefix(a) + encodeURIComponent(b);
@@ -214,20 +262,20 @@ export class Room extends DurableObject {
     }
     if (message.t === 'travel') {
       const target = Object.hasOwn(DESTINATIONS, message.destination) ? DESTINATIONS[message.destination] : null;
-      if (!target || !isWalkable(target.x,target.y) || now-(person.travelAt||0)<1000) { this.send(ws,{t:'travel-result',destination:message.destination,ok:false,error:'Destino indisponível ou viagem muito rápida.'}); return; }
-      Object.assign(person, target, {moveAt:now,travelAt:now});
+      if (!target || !layout.isWalkable(target.x,target.y) || now-(person.travelAt||0)<1000) { this.send(ws,{t:'travel-result',destination:message.destination,ok:false,error:'Destino indisponível ou viagem muito rápida.'}); return; }
+      Object.assign(person, target, {moveAt:now,travelAt:now,seat:null});
       ws.serializeAttachment(person);
-      this.send(ws,{t:'pos',...target});
+      this.send(ws,{t:'pos',...target,seat:null});
       this.send(ws,{t:'travel-result',destination:message.destination,ok:true,...target});
-      this.broadcast({t:'move',uid:person.uid,...target,dir:person.dir,moving:false},person.uid);
+      this.broadcast({t:'move',uid:person.uid,...target,dir:person.dir,moving:false,seat:null},person.uid);
       return;
     }
     if (message.t === 'move') {
       const to = { x: Number(message.x), y: Number(message.y) };
       const dir = DIRECTIONS.includes(message.dir) ? message.dir : person.dir;
-      if (!checkMove(person, to, now - person.moveAt, person.rows?createTileWorld({rows:person.rows,gardenRows:[],gardenOffset:person.rows.length}).isWalkable:isWalkable)) {
+      if (person.seat || !checkMove(person, to, now - person.moveAt, layout.isWalkable)) {
         // Passo impossível: devolve a posição que a sala conhece.
-        this.send(ws, { t: 'pos', x: person.x, y: person.y });
+        this.send(ws, { t: 'pos', x: person.x, y: person.y, seat:person.seat||null,dir:person.dir });
         return;
       }
       Object.assign(person, { x: to.x, y: to.y, dir, moveAt: now });
@@ -244,13 +292,15 @@ export class Room extends DurableObject {
     if (message.t === 'table-join') {
       const slot = String(message.slot || '');
       const requested = message.book && typeof message.book === 'object' ? message.book : null;
-      if (!['A', 'B', 'C', 'D'].includes(slot)) return;
+      if (!this.scene.tables.has(slot)) return;
+      const configuredBook=this.scene.tables.get(slot).action.bookId;
       await this.clearExpiredTables(now);
       // Uma pessoa só pode participar de uma mesa por vez.
       await this.releaseTablePerson(person);
       let table = this.tableSessions.get(slot);
       if (!table) {
         const bookId = String(requested?.id || '').slice(0, 200);
+        if(configuredBook && bookId!==configuredBook)return this.send(ws,{t:'notice',text:'Esta mesa está reservada para outro livro.'});
         const title = String(requested?.title || '').trim().slice(0, 180);
         if (!bookId || !title) {
           this.send(ws, { t: 'notice', text: 'Escolha um livro válido para iniciar a mesa.' });

@@ -79,3 +79,9 @@ export async function verifyChatMessage(secret, message) {
   if (!message || typeof message.sig !== 'string') return false;
   return verify(secret, 'chat', chatText(message), message.sig);
 }
+
+// Separa criptograficamente os passes locais dos passes aceitos em produção.
+export function worldTokenSecret(secret, channel) {
+  if (!secret || String(secret).length < 32) throw new Error('WORLD_TOKEN_SECRET ausente ou curta demais.');
+  return channel==='development'?String(secret)+'\nworld-development-v1':secret;
+}

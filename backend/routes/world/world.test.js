@@ -68,17 +68,17 @@ test('avatar: salva só peças conhecidas', async () => {
 });
 
 test('passe: exige login e avatar, e não leva e-mail', async () => {
-  const env = { WORLD_TOKEN_SECRET: SECRET, WORLD_REALTIME_URL: 'wss://salas.exemplo.workers.dev/' };
+  const env = { VERCEL_ENV:'production', WORLD_TOKEN_SECRET: SECRET, WORLD_REALTIME_URL: 'wss://salas.exemplo.workers.dev/' };
   let res = response();
-  await createWorldTokenHandler({ currentUserFn: async () => null, env })({ method: 'POST', headers: {} }, res);
+  await createWorldTokenHandler({ currentUserFn: async () => null, env })({ method: 'POST', body:{}, headers: {} }, res);
   assert.equal(res.statusCode, 401);
 
   res = response();
-  await createWorldTokenHandler({ currentUserFn: async () => member, dbFn: () => fakeSql(() => []), allowFn: allowAll, env })({ method: 'POST', headers: {} }, res);
+  await createWorldTokenHandler({ currentUserFn: async () => member, dbFn: () => fakeSql(() => []), allowFn: allowAll, env })({ method: 'POST', body:{}, headers: {} }, res);
   assert.equal(res.statusCode, 409);
 
   res = response();
-  await createWorldTokenHandler({ currentUserFn: async () => member, dbFn: () => fakeSql(() => [{ config: avatar }]), allowFn: allowAll, env })({ method: 'POST', headers: {} }, res);
+  await createWorldTokenHandler({ currentUserFn: async () => member, dbFn: () => fakeSql(({query}) => query.includes('club_scenario_versions')?[]:[{ config: avatar }]), allowFn: allowAll, env })({ method: 'POST', body:{}, headers: {} }, res);
   assert.equal(res.statusCode, 200);
   assert.equal(res.body.url, 'wss://salas.exemplo.workers.dev');
   const claims = await readWorldToken(SECRET, res.body.token);
@@ -89,7 +89,7 @@ test('passe: exige login e avatar, e não leva e-mail', async () => {
 
 test('passe: sem a Cloudflare configurada, avisa que está desligado', async () => {
   const res = response();
-  await createWorldTokenHandler({ currentUserFn: async () => member, env: {} })({ method: 'POST', headers: {} }, res);
+  await createWorldTokenHandler({ currentUserFn: async () => member, env: {} })({ method: 'POST', body:{}, headers: {} }, res);
   assert.equal(res.statusCode, 503);
   assert.equal(res.body.offline, true);
 });
@@ -128,4 +128,23 @@ test('estantes: gêneros em ordem e a última junta o que sobrar', () => {
   assert.equal(shelves[7].label, 'Mais gêneros');
   assert.equal(shelves[7].genres.length, 3);
   assert.equal(shelvesFromGenres(['Romance'])[1].label, 'Estante vazia');
+});
+
+
+test('passe de desenvolvimento nunca usa URL do Worker de produção', async()=>{
+ const env={VERCEL_ENV:'development',WORLD_TOKEN_SECRET:SECRET,WORLD_REALTIME_URL:'wss://prod.workers.dev'};
+ const res=response();
+ await createWorldTokenHandler({currentUserFn:async()=>member,env})({method:'POST',body:{},headers:{}},res);
+ assert.equal(res.statusCode,503);
+});
+test('passe inclui versão exata de desenvolvimento sem incluir cenário na assinatura',async()=>{
+ const env={VERCEL_ENV:'development',WORLD_TOKEN_SECRET:SECRET,WORLD_REALTIME_LOCAL_URL:'http://localhost:8787'};
+ const draft={version:3,objects:{},npcs:[]};
+ const sql=fakeSql(({query})=>query.includes('club_scenario_versions')?[{id:'42',scenario:draft}]:[{config:avatar}]);
+ const res=response();
+ await createWorldTokenHandler({currentUserFn:async()=>member,env,dbFn:()=>sql,allowFn:allowAll})({method:'POST',body:{},headers:{}},res);
+ assert.equal(res.statusCode,200);
+ assert.equal(res.body.sceneVersion,'42');assert.deepEqual(res.body.scenario,draft);
+ assert.equal(await readWorldToken(SECRET,res.body.token),null);
+ assert.deepEqual(sql.calls.at(-1).values,['development']);
 });

@@ -1,6 +1,6 @@
 # Engine do Clube — fase 3: objetos e mobiliário
 
-Abra /admin-engine.html (Administração → Engine do Clube). A tela consulta /api/me; sessões não administrativas não abrem o editor. Todos os rascunhos, colisões e ações de teste acontecem no navegador. O catálogo real é consultado por GET /api/books quando necessário e fica em memória nesta abertura do editor. Não há gravações na Neon nem chamadas multiplayer.
+Abra /admin-engine.html (Administração → Engine do Clube). A tela consulta /api/me; sessões não administrativas não abrem o editor. Todos os rascunhos, colisões e ações de teste acontecem no navegador. O catálogo real é consultado por GET /api/books quando necessário e fica em memória nesta abertura do editor. O rascunho e a prévia não escrevem no Neon; somente o botão de publicação grava uma nova versão.
 
 ## Objetos
 
@@ -15,9 +15,9 @@ No modo Testar caminhada, clique em um objeto para testar diretamente, ou aproxi
 
 ## Próximas fases
 
-Camadas e objetos independentes, sprites próprios, dimensões variáveis, edição de pontos de destino e publicação versionada explícita. Para publicar futuramente, cliente e Worker deverão usar a mesma versão de mapa, colisões e interações validadas no servidor. O rascunho nunca altera o mapa multiplayer.
+Camadas e objetos independentes, sprites próprios, dimensões variáveis, edição de pontos de destino e sincronização de NPCs entre os jogadores. A publicação versionada já usa o mesmo núcleo de colisão no cliente e no Worker. O rascunho nunca altera o mapa multiplayer.
 
 A borracha remove a peça inteira clicada (incluindo mesas e estantes agrupadas), e o histórico recupera o objeto e suas propriedades. Como o mapa ainda tem camada única, o piso é reconstituído conforme a região e vizinhança. Novas mesas exigem espaço vazio de 2×2.
 
 ## Registro de publicações
-A API /api/world/scenarios registra versões imutáveis no Neon, com escrita exclusiva de administradores. Restaurar cria uma nova versão. A migração 20261216_world_scenarios.sql precisa ser aplicada antes do uso. Nesta fase, o jogo online e o Worker ainda usam o mapa original; a versão registrada não é ativada automaticamente.
+A API /api/world/scenarios registra versões imutáveis no Neon, com escrita exclusiva de administradores. Restaurar cria uma nova versão. Aplique as migrações 20261216_world_scenarios.sql e 20261216_world_scenarios_channels.sql antes de usar. Ao entrar/reconectar, o jogo carrega a versão vigente; na ausência de versão, usa o mapa original. O Worker aceita somente a versão assinada do seu ambiente. Desenvolvimento e produção não compartilham publicações; consulte realtime/README.md para o teste local sem deploy.

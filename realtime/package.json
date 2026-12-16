@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "wrangler dev",
+    "dev": "wrangler dev --local --config wrangler.local.toml --port 8787",
     "deploy": "wrangler deploy",
     "test": "node --test test/"
   },

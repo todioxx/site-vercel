@@ -1,6 +1,7 @@
 // Porta de entrada do servidor de salas.
 // Confere o passe e a origem, e só então entrega a conexão para a sala.
-import { readWorldToken } from '../../backend/lib/world-token.js';
+import { validSceneId } from '../../frontend/clube/engine/published-scene.js';
+import { readWorldToken, worldTokenSecret } from '../../backend/lib/world-token.js';
 export { Room } from './room.js';
 
 const ROOM_NAMES = new Set(['biblioteca']);
@@ -21,13 +22,15 @@ export default {
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('Esperava WebSocket.', { status: 426 });
     if (!allowedOrigin(request, env)) return new Response('Origem não permitida.', { status: 403 });
 
-    const claims = await readWorldToken(env.WORLD_TOKEN_SECRET, url.searchParams.get('token'));
+    const channel=env.WORLD_SCENARIO_CHANNEL||'production';
+    const claims = await readWorldToken(worldTokenSecret(env.WORLD_TOKEN_SECRET,channel), url.searchParams.get('token'));
     if (!claims) return new Response('Passe inválido ou vencido.', { status: 401 });
 
+    if(claims.channel!==channel || !validSceneId(claims.sceneVersion))return new Response('Passe de outro ambiente ou cenário inválido.',{status:403});
     if((claims.room||'biblioteca')!==match[1])return new Response('Passe de outra sala.',{status:403});
     // Monta um pedido novo: o cabeçalho com os dados do usuário só vem daqui,
     // nunca do navegador.
-    const headers = new Headers({ Upgrade: 'websocket', 'X-World-User': JSON.stringify(claims) });
+    const headers = new Headers({ Upgrade: 'websocket', 'X-World-User': JSON.stringify(claims), 'X-World-Pass': url.searchParams.get('token') });
     const stub = env.ROOMS.get(env.ROOMS.idFromName(match[1]));
     return stub.fetch(new Request('https://sala/' + match[1], { headers }));
   }

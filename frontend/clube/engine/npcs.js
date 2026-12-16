@@ -4,7 +4,7 @@ export function validateNpcs(raw,rows){
  if(!Array.isArray(raw)||raw.length>100)throw Error('Lista de NPCs inválida.');
  const ids=new Set();
  return raw.map(n=>{
-  if(!n||typeof n.id!=='string'||n.id.length>80||ids.has(n.id)||!rows[n.area]||typeof n.name!=='string'||n.name.length>80||!['idle','walk'].includes(n.action)||!['click','near','auto'].includes(n.trigger)||typeof n.speech!=='string'||n.speech.length>2000||!Number.isFinite(n.interval)||n.interval<3||n.interval>120)throw Error('NPC inválido.');
+  if(!n||typeof n.id!=='string'||n.id.length>80||ids.has(n.id)||!['biblioteca','jardim'].includes(n.area)||typeof n.name!=='string'||n.name.length>80||!['idle','walk'].includes(n.action)||!['click','near','auto'].includes(n.trigger)||typeof n.speech!=='string'||n.speech.length>2000||!Number.isFinite(n.interval)||n.interval<3||n.interval>120)throw Error('NPC inválido.');
   ids.add(n.id);
   const {x,y,left,top,right,bottom}=n;
   if(![x,y,left,top,right,bottom].every(Number.isInteger)||left<0||top<0||right>=rows[n.area][0].length||bottom>=rows[n.area].length||x<left||x>right||y<top||y>bottom)throw Error('Área do NPC inválida.');

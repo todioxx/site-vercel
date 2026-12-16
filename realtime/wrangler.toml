@@ -5,6 +5,8 @@ main = "src/index.js"
 compatibility_date = "2025-11-01"
 
 [vars]
+WORLD_SCENARIO_CHANNEL = "production"
+WORLD_SCENARIO_API_URL = "https://site-vercel-vert.vercel.app/api/world/scenarios"
 # Sites que podem abrir conexão com as salas (separados por vírgula).
 ALLOWED_ORIGINS = "https://site-vercel-vert.vercel.app,http://localhost:3000,http://localhost:8787"
 

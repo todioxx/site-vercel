@@ -11,5 +11,5 @@ if (!existsSync(cli)) {
   console.error('Instale a Vercel CLI do projeto com npm ci.');
   process.exit(1);
 }
-const child = spawnSync(process.execPath, [cli, 'dev', ...process.argv.slice(2)], {stdio:'inherit'});
+const child = spawnSync(process.execPath, [cli, 'dev', ...process.argv.slice(2)], {stdio:'inherit',env:{...process.env,WORLD_SCENARIO_LOCAL:'1'}});
 process.exitCode = child.status ?? 1;
