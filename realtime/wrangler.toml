@@ -3,6 +3,7 @@
 name = "todiox-realtime"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
+compatibility_flags = ["fetch_redirect_error"]
 
 [vars]
 WORLD_SCENARIO_CHANNEL = "production"
