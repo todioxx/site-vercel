@@ -1,7 +1,7 @@
 // Núcleo compartilhado: não depende do DOM, da Vercel nem da Cloudflare.
 export const TILE_SIZE = 16;
 export const FOOT_RADIUS = 5;
-export const BLOCKING_TILES = '#fbWwhpLABCD12345678';
+export const BLOCKING_TILES = '#fbWwhpLABCDTXYZ12345678';
 
 export function createTileWorld({ rows, gardenRows, gardenOffset, collisionAt }) {
   const width = rows[0].length;

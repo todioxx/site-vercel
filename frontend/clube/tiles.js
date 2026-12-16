@@ -130,7 +130,7 @@ function street(ctx, tx, ty, char, tileAt) {
 // Mesas ocupam 2x2 ladrilhos; desenha o tampo inteiro no ladrilho de cima à esquerda.
 function table(ctx, tx, ty, tileAt) {
   const char = tileAt(tx, ty);
-  if (tileAt(tx - 1, ty) === char || tileAt(tx, ty - 1) === char) return;
+  if (char !== 'T' && (tileAt(tx - 1, ty) === char || tileAt(tx, ty - 1) === char)) return;
   const x = tx * TILE, y = ty * TILE;
   rect(ctx, '#5c3a22', x + 2, y + 4, TILE * 2 - 4, TILE * 2 - 4);
   rect(ctx, '#a0703f', x + 1, y + 1, TILE * 2 - 2, TILE * 2 - 6);
@@ -169,7 +169,7 @@ export function renderMap(area = 'biblioteca', layout = DEFAULT_LAYOUT) {
       else if (char === 'W' || char === 'w') wallFace(ctx, tx, ty, char === 'w');
       else if (char === 'd') door(ctx, tx, ty, tileAt);
       else if (/[1-8]/.test(char)) shelf(ctx, tx, ty);
-      else if (/[A-D]/.test(char)) table(ctx, tx, ty, tileAt);
+      else if (/[A-DT]/.test(char)) table(ctx, tx, ty, tileAt);
       else if (char === 'c') chair(ctx, tx, ty);
       else if (char === 'p') plant(ctx, tx, ty);
       else if (char === 'h') armchair(ctx, tx, ty);

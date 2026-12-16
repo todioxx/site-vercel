@@ -155,3 +155,32 @@ export function avatarSprite(avatarInput, dir = 'down', frame = 0) {
   }
   return cache.get(key);
 }
+
+
+// Pose sentada: reaproveita cabeça e tronco do sprite, abaixa o corpo e
+// desenha pernas dobradas. Não mexe nas animações de caminhada existentes.
+export function seatedAvatarSprite(avatarInput,dir='down'){
+  const avatar=cleanAvatar(avatarInput)||DEFAULT_AVATAR;
+  const key=JSON.stringify(avatar)+':seated:'+dir;
+  if(!cache.has(key)){
+    const canvas=document.createElement('canvas');
+    canvas.width=SPRITE_W;canvas.height=SPRITE_H;
+    const ctx=canvas.getContext('2d');
+    ctx.imageSmoothingEnabled=false;
+    const source=avatarSprite(avatar,dir,0);
+    ctx.drawImage(source,0,0,SPRITE_W,19,0,3,SPRITE_W,19);
+    const bottom=AVATAR_PARTS.bottom.options[avatar.bottom];
+    if(dir==='left'||dir==='right'){
+      const x=dir==='left'?3:9;
+      paint(ctx,shade(bottom,-.08),x,19,5,2);
+      paint(ctx,bottom,x,21,3,2);
+      paint(ctx,SHOES,x,23,3,1);
+    }else{
+      paint(ctx,bottom,4,20,3,3);paint(ctx,bottom,9,20,3,3);
+      if(dir==='down'){paint(ctx,SHOES,4,23,3,1);paint(ctx,SHOES,9,23,3,1);}
+    }
+    cache.set(key,canvas);
+    if(cache.size>600)cache.delete(cache.keys().next().value);
+  }
+  return cache.get(key);
+}

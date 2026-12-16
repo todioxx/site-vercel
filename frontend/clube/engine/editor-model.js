@@ -1,6 +1,8 @@
 import { ROWS, GARDEN_ROWS, GARDEN_OFFSET, TILE } from '../map.js';
 import { createTileWorld } from './tile-world.js';
-import { listObjects, cleanProperties, captureOverrides, reconcileOverrides, collisionOverrides } from './objects.js';
+import { listObjects, cleanProperties, captureOverrides, reconcileOverrides, collisionOverrides, objectIndex, isSeatTile } from './objects.js';
+
+import { TABLE_ANCHOR, TABLE_PATTERN, isNewTableTile, isTableTile, newTableAt } from './table-tiles.js';
 
 export const AREAS = ['biblioteca', 'jardim'];
 export const PALETTE = [
@@ -8,14 +10,15 @@ export const PALETTE = [
   ['Estrutura', [['#','Parede','#352e3b'],['W','Parede frontal','#4a3f55'],['w','Janela','#9fc7e0'],['d','Porta','#b7a28a']]],
   ['Decoração', [['c','Cadeira','#7a4b2b'],['h','Poltrona','#b5523b'],['p','Planta','#57a865'],['L','Luminária','#f3d27a'],['b','Banco','#b58b58'],['f','Fonte','#438da5']]],
   ['Estantes', Array.from('12345678', char => [char,'Estante '+char,'#a0703f'])],
-  ['Mesas', Array.from('ABCD', char => [char,'Mesa '+char,'#b88550'])]
+  ['Mesas', [[TABLE_ANCHOR,'Adicionar mesa (2×2)','#b88550']]]
 ];
-const allowed = new Set(PALETTE.flatMap(([,items]) => items.map(([id]) => id)));
+const brushes = new Set(PALETTE.flatMap(([,items]) => items.map(([id]) => id)));
+const allowed = new Set([...brushes,...'ABCDXYZ']);
 const defaults = { biblioteca: ROWS, jardim: GARDEN_ROWS };
-export const freshDraft = () => ({ version: 2, biblioteca: [...ROWS], jardim: [...GARDEN_ROWS], objects: {} });
+export const freshDraft = () => ({ version: 3, biblioteca: [...ROWS], jardim: [...GARDEN_ROWS], objects: {} });
 export function validateDraft(raw) {
-  if (!raw || ![1,2].includes(raw.version)) throw new Error('Formato de mapa incompatível.');
-  const result = { version: 2 };
+  if (!raw || ![1,2,3].includes(raw.version)) throw new Error('Formato de mapa incompatível.');
+  const result = { version: 3 };
   for (const area of AREAS) {
     const rows = raw[area];
     if (!Array.isArray(rows) || rows.length !== defaults[area].length ||
@@ -23,14 +26,16 @@ export function validateDraft(raw) {
       throw new Error('Grade ou peças inválidas em '+area+'.');
     }
     result[area] = [...rows];
+    for(let y=0;y<rows.length;y++)for(let x=0;x<rows[y].length;x++)if(isNewTableTile(rows[y][x])&&(raw.version!==3||!newTableAt(rows,x,y)))throw new Error('Mesa incompleta ou inválida em '+area+'.');
   }
   result.objects={};
-  if(raw.version===2){
+  if(raw.version>=2){
     if(!raw.objects||typeof raw.objects!=='object'||Array.isArray(raw.objects))throw new Error('Lista de objetos inválida.');
-    const ids=new Set(AREAS.flatMap(area=>listObjects(result,area)).map(o=>o.id));
+    const ids=new Map(AREAS.flatMap(area=>listObjects(result,area)).map(o=>[o.id,o]));
     for(const [id,props] of Object.entries(raw.objects)){
       if(!ids.has(id))throw new Error('Objeto fora do mapa.');
       result.objects[id]=cleanProperties(props);
+      if(result.objects[id].action==='sit'&&!isSeatTile(ids.get(id).char))throw new Error('Ação de sentar em objeto inválido.');
     }
   }
   return result;
@@ -53,31 +58,52 @@ export function lineCells(from, to) {
   }
 }
 
-// Mesas são carimbos 2x2. Mover uma mesa mantém sua identidade única;
-// pintar sobre qualquer parte da mesa remove a peça inteira.
-export function paintTile(draft, area, x, y, char) {
-  if (!AREAS.includes(area) || !allowed.has(char) || !Number.isInteger(x) || !Number.isInteger(y)) return false;
-  const rows = draft[area], width = rows[0].length;
-  const table = /^[A-D]$/.test(char);
-  if(x<0||y<0||x+(table?1:0)>=width||y+(table?1:0)>=rows.length) return false;
-  if(!table&&rows[y][x]===char)return true;
+// O mapa legado possui uma só camada. A borracha restaura piso coerente
+// com a zona (tapete vizinho, rua, grama ou madeira).
+function groundFor(draft,area,x,y){
+  const rows=draft[area];
+  if(area==='biblioteca'&&y>=22&&y<=29)return y===26?'m':y>=24&&y<=28?'a':'s';
+  const neighbors=[[1,0],[-1,0],[0,1],[0,-1]].map(([dx,dy])=>rows[y+dy]?.[x+dx]);
+  if(neighbors.includes('r')||['h','L'].includes(rows[y]?.[x]))return 'r';
+  if(area==='jardim')return neighbors.includes('s')&&neighbors.filter(c=>c==='s').length>=2?'s':'g';
+  return '.';
+}
+function writeTile(rows,x,y,char){rows[y]=rows[y].slice(0,x)+char+rows[y].slice(x+1);}
+function clearObject(draft,object){
+  const rows=draft[object.area];
+  const cells=object.cells.map(({x,y})=>({x,y,ground:groundFor(draft,object.area,x,y)}));
+  for(const {x,y,ground} of cells)writeTile(rows,x,y,ground);
+}
+// Apaga uma peça completa, nunca os pisos nem objetos da outra área.
+export function eraseObject(draft,area,x,y){
+  if(!AREAS.includes(area)||!Number.isInteger(x)||!Number.isInteger(y))return false;
+  const object=objectIndex(draft,area).at(x,y);
+  if(!object)return false;
   const previous=captureOverrides(draft);
-  const removals = new Set();
-  for(let dy=0;dy<(table?2:1);dy++)for(let dx=0;dx<(table?2:1);dx++){
-    const old=rows[y+dy][x+dx];if(/^[A-D]$/.test(old))removals.add(old);
+  clearObject(draft,object);
+  reconcileOverrides(draft,previous);
+  return true;
+}
+
+// Cada clique carimba uma nova mesa em um espaço livre, sem apagar anteriores.
+export function paintTile(draft,area,x,y,char){
+  if(!AREAS.includes(area)||!brushes.has(char)||!Number.isInteger(x)||!Number.isInteger(y))return false;
+  const rows=draft[area],width=rows[0].length,table=char===TABLE_ANCHOR;
+  if(x<0||y<0||x+(table?1:0)>=width||y+(table?1:0)>=rows.length)return false;
+  if(table){
+    const index=objectIndex(draft,area);
+    for(let dy=0;dy<2;dy++)for(let dx=0;dx<2;dx++)if(index.at(x+dx,y+dy))return false;
+    for(let dy=0;dy<2;dy++)rows[y+dy]=rows[y+dy].slice(0,x)+TABLE_PATTERN[dy]+rows[y+dy].slice(x+2);
+    return true;
   }
-  if(table)removals.add(char);
-  if (removals.size) {
-    for (const zone of AREAS) {
-      const bg=zone==='jardim'?'g':'.';
-      draft[zone]=draft[zone].map(row=>[...row].map(c=>removals.has(c)?bg:c).join(''));
-    }
+  if(rows[y][x]===char)return true;
+  const previous=captureOverrides(draft);
+  if(isTableTile(rows[y][x])){
+    const object=objectIndex(draft,area).at(x,y);
+    if(object)clearObject(draft,object);
   }
-  for(let dy=0;dy<(table?2:1);dy++) {
-    let row=draft[area][y+dy];
-    draft[area][y+dy]=row.slice(0,x)+char.repeat(table?2:1)+row.slice(x+(table?2:1));
-  }
-  reconcileOverrides(draft,previous,table?char:null);
+  writeTile(rows,x,y,char);
+  reconcileOverrides(draft,previous);
   return true;
 }
 
@@ -95,7 +121,7 @@ export function previewSpawn(layout, area) {
 
 export function createHistory(initial, limit=80) {
   let current=validateDraft(initial), past=[], future=[];
-  const clone = draft => ({version:2,biblioteca:[...draft.biblioteca],jardim:[...draft.jardim],objects:Object.fromEntries(Object.entries(draft.objects||{}).map(([id,p])=>[id,{...p}]))});
+  const clone = draft => ({version:3,biblioteca:[...draft.biblioteca],jardim:[...draft.jardim],objects:Object.fromEntries(Object.entries(draft.objects||{}).map(([id,p])=>[id,{...p}]))});
   return {
     get draft(){return current;}, get canUndo(){return past.length>0;},get canRedo(){return future.length>0;},
     snapshot(){return clone(current);},

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_LAYOUT, GARDEN_OFFSET, ROWS, GARDEN_ROWS, SPAWN, TILE } from '../map.js';
-import { freshDraft, validateDraft, layoutFor, paintTile, lineCells, previewSpawn, createHistory } from './editor-model.js';
+import { freshDraft, validateDraft, layoutFor, paintTile, eraseObject, lineCells, previewSpawn, createHistory } from './editor-model.js';
 import { renderMap } from '../tiles.js';
 
 test('rascunho preserva o cenário padrão e não altera o mapa online',()=>{
@@ -27,15 +27,18 @@ test('colisão no jardim utiliza coordenadas globais; valores fora da grade bloq
   assert.equal(layout.isWalkable(Infinity,15),false);
 });
 
-test('mesas ocupam 2x2, movem-se sem duplicação e são removidas inteiras',()=>{
+test('mesas novas ocupam 2x2, preservam as anteriores e apagam inteiras',()=>{
   const draft=freshDraft();
-  assert.equal(paintTile(draft,'biblioteca',31,3,'A'),false);
-  paintTile(draft,'biblioteca',20,4,'A');
+  assert.equal(paintTile(draft,'biblioteca',31,3,'T'),false);
+  assert.equal(paintTile(draft,'biblioteca',20,3,'T'),true);
+  assert.equal(paintTile(draft,'biblioteca',22,3,'T'),true);
+  assert.equal(paintTile(draft,'biblioteca',21,3,'T'),false);
+  assert.equal(draft.biblioteca[3].slice(20,24),'TXTX');
+  assert.equal(draft.biblioteca[4].slice(20,24),'YZYZ');
   assert.equal(draft.biblioteca.join('').match(/A/g).length,4);
-  assert.equal(draft.biblioteca[4].slice(20,22),'AA');
-  assert.equal(draft.biblioteca[5].slice(20,22),'AA');
-  paintTile(draft,'biblioteca',20,4,'.');
-  assert.equal(draft.biblioteca.join('').includes('A'),false);
+  assert.equal(eraseObject(draft,'biblioteca',21,4),true);
+  assert.equal(draft.biblioteca[3].slice(20,24),'..TX');
+  assert.equal(draft.biblioteca[4].slice(20,24),'..YZ');
 });
 
 test('histórico recupera traço inteiro, restauração e refaz alterações',()=>{

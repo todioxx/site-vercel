@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { freshDraft,validateDraft,layoutFor,paintTile,createHistory } from './editor-model.js';
-import { objectIndex,defaultProperties,propertiesFor,setProperties,resolveAction,booksForObject,portalSpawn,GENRE_AUTO } from './objects.js';
+import { freshDraft,validateDraft,layoutFor,paintTile,eraseObject,createHistory } from './editor-model.js';
+import { objectIndex,defaultProperties,propertiesFor,setProperties,resolveAction,booksForObject,portalSpawn,seatPosition,GENRE_AUTO } from './objects.js';
 import { DEFAULT_LAYOUT, GARDEN_OFFSET, TILE } from '../map.js';
 
 test('agrupa estantes e mesas: qualquer célula seleciona o mesmo objeto',()=>{
@@ -13,10 +13,10 @@ test('agrupa estantes e mesas: qualquer célula seleciona o mesmo objeto',()=>{
   assert.equal(index.at(5,3),null);
 });
 
-test('v1 é migrado sem perder os ladrilhos; v2 conserva propriedades sem compartilhar referências',()=>{
+test('v1 é migrado sem perder os ladrilhos; v3 conserva propriedades sem compartilhar referências',()=>{
   const initial=freshDraft(),legacy={version:1,biblioteca:initial.biblioteca,jardim:initial.jardim};
   const draft=validateDraft(legacy),item=objectIndex(draft,'biblioteca').at(1,2);
-  assert.equal(draft.version,2);assert.deepEqual(draft.biblioteca,legacy.biblioteca);
+  assert.equal(draft.version,3);assert.deepEqual(draft.biblioteca,legacy.biblioteca);
   const props={...defaultProperties(item),name:'Estante da fantasia',genre:'Fantasia',collision:false};
   setProperties(draft,item,props);
   const saved=validateDraft(JSON.parse(JSON.stringify(draft)));
@@ -82,21 +82,24 @@ test('histórico inclui propriedades, e alterações vazias não geram ações',
   assert.ok(hist.redo());assert.equal(propertiesFor(hist.draft,item).name,'Nova estante');
 });
 
-test('apagar objeto elimina seu evento; ao mover mesa preserva a configuração',()=>{
+test('apagar objeto elimina seu evento e mesas contíguas conservam configurações independentes',()=>{
   const draft=freshDraft(),shelf=objectIndex(draft,'biblioteca').at(1,2);
   setProperties(draft,shelf,{...defaultProperties(shelf),name:'Estante editada'});
   paintTile(draft,'biblioteca',1,2,'.');
   const remaining=objectIndex(draft,'biblioteca').at(2,2);
   assert.equal(propertiesFor(draft,remaining).name,'Estante editada');
-  for(let x=2;x<=4;x++)paintTile(draft,'biblioteca',x,2,'.');
+  assert.equal(eraseObject(draft,'biblioteca',3,2),true);
   assert.equal(Object.keys(draft.objects).length,0);
-  const table=objectIndex(draft,'biblioteca').objects.find(o=>o.char==='A');
-  setProperties(draft,table,{...defaultProperties(table),name:'Mesa de romance',bookId:'romance'});
-  paintTile(draft,'jardim',7,1,'A');
-  const placed=objectIndex(draft,'jardim').at(7,1);
-  assert.equal(propertiesFor(draft,placed).bookId,'romance');
-  assert.equal(propertiesFor(draft,placed).name,'Mesa de romance');
-  paintTile(draft,'jardim',7,1,'g');assert.equal(Object.keys(draft.objects).length,0);
+  assert.equal(paintTile(draft,'jardim',7,1,'T'),true);
+  assert.equal(paintTile(draft,'jardim',9,1,'T'),true);
+  const first=objectIndex(draft,'jardim').at(7,1),second=objectIndex(draft,'jardim').at(10,2);
+  assert.notEqual(first.id,second.id);
+  setProperties(draft,first,{...defaultProperties(first),name:'Mesa de romance',bookId:'romance'});
+  setProperties(draft,second,{...defaultProperties(second),name:'Mesa de fantasia',bookId:'fantasia'});
+  assert.equal(eraseObject(draft,'jardim',8,2),true);
+  assert.equal(Object.hasOwn(draft.objects,first.id),false);
+  assert.equal(propertiesFor(draft,second).bookId,'fantasia');
+  assert.equal(draft.jardim[1].slice(9,11),'TX');
 });
 
 test('importação recusa ações arbitrárias, propriedade órfã e configuração malformada',()=>{
@@ -105,4 +108,65 @@ test('importação recusa ações arbitrárias, propriedade órfã e configuraç
   draft.objects['biblioteca:99:99:1']=defaultProperties(shelf);assert.throws(()=>validateDraft(draft));
   delete draft.objects['biblioteca:99:99:1'];
   draft.objects[shelf.id]={...defaultProperties(shelf),message:'x'.repeat(401)};assert.throws(()=>validateDraft(draft));
+});
+
+
+test('v2 com mesas antigas é migrado preservando mapa e propriedades',()=>{
+  const fresh=freshDraft(),old={...fresh,version:2};
+  const table=objectIndex(old,'biblioteca').objects.find(o=>o.char==='B');
+  setProperties(old,table,{...defaultProperties(table),name:'Mesa antiga'});
+  const next=validateDraft(old);
+  assert.equal(next.version,3);assert.equal(propertiesFor(next,table).name,'Mesa antiga');
+  assert.deepEqual(next.biblioteca,old.biblioteca);
+});
+
+test('mais de quatro mesas novas podem coexistir lado a lado e continuar bloqueadas',()=>{
+  const draft=freshDraft();
+  for(let x=1;x<=11;x+=2)assert.ok(paintTile(draft,'biblioteca',x,3,'T'));
+  const idx=objectIndex(draft,'biblioteca'),tables=idx.objects.filter(o=>o.char==='T');
+  assert.equal(tables.length,6);
+  for(const table of tables){
+    assert.equal(table.cells.length,4);
+    for(const c of table.cells){assert.equal(idx.at(c.x,c.y).id,table.id);assert.ok(layoutFor(draft).isBlockingTile(c.x,c.y));}
+  }
+  assert.deepEqual(validateDraft(draft),draft);
+  const bad=structuredClone(draft);bad.biblioteca[3]='.'+bad.biblioteca[3].slice(1).replace('T','.');
+  assert.throws(()=>validateDraft(bad));
+});
+
+test('borracha preserva outras peças e pode ser desfeita',()=>{
+  const hist=createHistory(freshDraft()),before=hist.snapshot();
+  const idx=objectIndex(hist.draft,'biblioteca');
+  assert.equal(idx.at(1,2).cells.length,4);
+  assert.equal(eraseObject(hist.draft,'biblioteca',3,2),true);
+  assert.equal(hist.draft.biblioteca[2].slice(1,5),'....');
+  assert.equal(hist.draft.biblioteca[2].slice(6,10),'2222');
+  assert.equal(eraseObject(hist.draft,'biblioteca',3,2),false);
+  assert.ok(hist.commit(before));assert.ok(hist.undo());
+  assert.equal(hist.draft.biblioteca[2].slice(1,5),'1111');
+});
+
+test('cadeiras e poltronas sentáveis por padrão, com saída livre e direção da mesa',()=>{
+  const draft=freshDraft(),idx=objectIndex(draft,'biblioteca'),layout=layoutFor(draft);
+  const chair=idx.at(4,11),armchair=idx.objects.find(o=>o.char==='h');
+  assert.equal(chair.char,'c');
+  for(const item of [chair,armchair]){
+    assert.equal(resolveAction(draft,item).type,'sit');
+    const pose=seatPosition(layout,item);assert.ok(pose);
+    assert.equal(pose.id,item.id);assert.equal(pose.x,item.x*TILE+8);
+    assert.ok(layout.isWalkable(pose.stand.x,pose.stand.y));
+  }
+  assert.equal(seatPosition(layout,chair).dir,'down');
+  setProperties(draft,chair,{...defaultProperties(chair),interactive:false});
+  assert.equal(resolveAction(draft,chair),null);
+  const shelf=idx.at(1,2);
+  assert.throws(()=>setProperties(draft,shelf,{...defaultProperties(shelf),action:'sit'}));
+});
+
+test('cadeira cercada não deixa o avatar ficar preso',()=>{
+  const draft=freshDraft();
+  paintTile(draft,'biblioteca',10,3,'c');
+  for(const [x,y] of [[10,2],[10,4],[9,3],[11,3]])paintTile(draft,'biblioteca',x,y,'#');
+  const chair=objectIndex(draft,'biblioteca').at(10,3);
+  assert.equal(seatPosition(layoutFor(draft),chair),null);
 });

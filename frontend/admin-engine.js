@@ -1,12 +1,12 @@
 import { api } from './api-client.js';
 import { TILE, WALK_SPEED } from './clube/map.js';
 import { renderMap } from './clube/tiles.js';
-import { avatarSprite, SPRITE_H, SPRITE_W } from './clube/avatar.js';
+import { avatarSprite, seatedAvatarSprite, SPRITE_H, SPRITE_W } from './clube/avatar.js';
 import { DEFAULT_AVATAR } from './clube/avatar-data.js';
 import { BLOCKING_TILES } from './clube/engine/tile-world.js';
-import { PALETTE, AREAS, freshDraft, validateDraft, layoutFor, lineCells, paintTile, previewSpawn, createHistory } from './clube/engine/editor-model.js';
+import { PALETTE, AREAS, freshDraft, validateDraft, layoutFor, lineCells, paintTile, eraseObject, previewSpawn, createHistory } from './clube/engine/editor-model.js';
 
-import { objectIndex, propertiesFor, setProperties, defaultProperties, GENRE_AUTO, booksForObject, resolveAction, portalSpawn } from './clube/engine/objects.js';
+import { objectIndex, propertiesFor, setProperties, defaultProperties, GENRE_AUTO, booksForObject, resolveAction, portalSpawn, isSeatTile, seatPosition } from './clube/engine/objects.js';
 
 const $ = id => document.getElementById(id);
 async function start() {
@@ -28,6 +28,7 @@ async function start() {
   let area='biblioteca', selected='.', layout, image, stroke=null, preview=null, frame=0, keys=new Set(), lastFrame=0;
   let tool='paint', picked=null, index=null, catalogPromise=null, catalog=null, dialogVersion=0;
   const labels=Object.fromEntries(PALETTE.flatMap(([,items])=>items.map(([id,name,color])=>[id,{name,color}])));
+    for(const char of 'ABCDTXYZ')labels[char]={name:'ABCD'.includes(char)?'Mesa '+char:'Mesa (2×2)',color:'#b88550'};
   const movement={ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1],ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0]};
   const offset=()=>area==='jardim'?layout.gardenOffset:0;
   function select(char){
@@ -42,12 +43,17 @@ async function start() {
     tool=mode;
     $('select-object').setAttribute('aria-pressed',String(mode==='select'));
     $('paint-tool').setAttribute('aria-pressed',String(mode==='paint'));
-    canvas.classList.toggle('selecting',mode==='select');
+    $('erase-tool').setAttribute('aria-pressed',String(mode==='erase'));
+    canvas.classList.toggle('selecting',mode==='select');canvas.classList.toggle('erasing',mode==='erase');
     if(mode==='paint'){
       picked=null;$('object-form').hidden=true;
       $('object-hint').textContent='Use a ferramenta Selecionar objeto e clique no cenário.';
       $('object-hint').hidden=false;
       document.querySelectorAll('.piece').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tile===selected)));
+    }else if(mode==='erase'){
+      picked=null;showProperties(null);$('object-hint').textContent='Clique em um objeto para apagar a peça inteira.';
+      $('selection').textContent='Borracha';$('selection-rule').textContent='Desfazer recupera o objeto';
+      document.querySelectorAll('.piece').forEach(b=>b.setAttribute('aria-pressed','false'));
     }else{
       document.querySelectorAll('.piece').forEach(b=>b.setAttribute('aria-pressed','false'));
       if(!picked){showProperties(null);$('object-hint').textContent='Clique em um objeto do mapa para editar suas propriedades.';}
@@ -55,6 +61,7 @@ async function start() {
   }
   $('select-object').addEventListener('click',()=>{finish();stopPreview();setTool('select');render();});
   $('paint-tool').addEventListener('click',()=>{finish();stopPreview();select(selected);});
+  $('erase-tool').addEventListener('click',()=>{finish();stopPreview();setTool('erase');render();say('Borracha ativa: clique no objeto que deseja remover.');});
 
   function getCatalog(){
     if(catalog)return Promise.resolve(catalog);
@@ -98,7 +105,7 @@ async function start() {
   function syncFields(){
     const action=$('object-action').value,enabled=$('object-interactive').checked;
     $('action-fields').hidden=!enabled;
-    for(const [field,type] of [['genre','books'],['book','discussion'],['destination','portal'],['message','message']])$(field+'-field').hidden=action!==type;
+    for(const [field,type] of [['genre','books'],['book','discussion'],['destination','portal'],['message','message'],['sit','sit']])$(field+'-field').hidden=action!==type;
     if(enabled)updateCatalogFields();
   }
   function showProperties(object){
@@ -115,6 +122,7 @@ async function start() {
     $('object-coordinates').textContent='Coluna '+(object.x+1)+' · Linha '+(object.y+1)+' · '+object.cells.length+' ladrilho(s)';
     $('object-name').value=p.name;
     $('object-collision').checked=p.collision;$('object-interactive').checked=p.interactive;
+    $('sit-option').hidden=!isSeatTile(object.char);$('sit-option').disabled=!isSeatTile(object.char);
     $('object-action').value=p.action;$('object-destination').value=p.destination;$('object-message').value=p.message;
     const genres=[['','Todos os livros']];
     if(/^[1-8]$/.test(object.char))genres.unshift([GENRE_AUTO,'Automático (estante original)']);
@@ -150,11 +158,25 @@ async function start() {
     const name=document.createElement('strong');name.textContent=book.title;
     const author=document.createElement('span');author.textContent=book.author;card.append(name,author);return card;
   }
+  function standUp(){
+    if(!preview?.seat)return false;
+    const {stand}=preview.seat;
+    preview.x=stand.x;preview.y=stand.y;preview.seat=null;preview.walk=0;
+    say('Você levantou da cadeira.');render();return true;
+  }
   async function activate(object){
     if(!preview||dialog.open)return;
     const action=resolveAction(history.draft,object);
     if(!action)return;
     keys.clear();preview.walk=0;
+    if(action.type==='sit'){
+      if(preview.seat?.id===object.id){standUp();return;}
+      const seat=seatPosition(layout,object);
+      if(!seat){say('Esta cadeira precisa de espaço livre ao lado para levantar.');return;}
+      standUp();preview.seat=seat;preview.x=seat.x;preview.y=seat.y;preview.dir=seat.dir;
+      say('Você está sentado. Clique na cadeira novamente ou use WASD/setas para levantar.');render();return;
+    }
+    standUp();
     if(action.type==='portal'){
       const spawn=portalSpawn(layout,action.destination);
       if(!spawn){say('O destino não possui espaço livre para o avatar.');return;}
@@ -191,6 +213,7 @@ async function start() {
   }
   function interactNear(){
     if(!preview||dialog.open)return;
+    if(preview.seat){standUp();return;}
     let target=null,best=TILE*1.4;
     for(const object of index.objects){
       if(!propertiesFor(history.draft,object).interactive)continue;
@@ -244,7 +267,7 @@ async function start() {
     if(preview){
       const y=preview.y-offset()*TILE;
       ctx.fillStyle='#0008';ctx.fillRect(preview.x-5,y-1,10,3);
-      const sprite=avatarSprite(DEFAULT_AVATAR,preview.dir,preview.walk?[1,0,2,0][Math.floor(preview.walk*8)%4]:0);
+      const sprite=preview.seat?seatedAvatarSprite(DEFAULT_AVATAR,preview.dir):avatarSprite(DEFAULT_AVATAR,preview.dir,preview.walk?[1,0,2,0][Math.floor(preview.walk*8)%4]:0);
       ctx.drawImage(sprite,Math.round(preview.x-SPRITE_W/2),Math.round(y-SPRITE_H+1));
     }
   }
@@ -269,9 +292,10 @@ async function start() {
   function paint(p){
     if(!stroke||!inside(p))return;
     const cells=lineCells(stroke.last||p,p);
-    if(/^[A-D]$/.test(selected)&&stroke.last)return;
+    if(selected==='T'&&stroke.last)return;
     stroke.last=p;
-    for(const c of cells)paintTile(history.draft,area,c.x,c.y,selected);
+    let accepted=true;for(const c of cells)if(!paintTile(history.draft,area,c.x,c.y,selected))accepted=false;
+    if(!accepted&&selected==='T')say('A mesa precisa de uma área livre de 2×2. Nenhum objeto foi removido.');
     rebuild();
   }
   function finish(){
@@ -288,10 +312,16 @@ async function start() {
       const object=index.at(p.x,p.y);
       if(object&&propertiesFor(history.draft,object).interactive){activate(object);return;}
       const x=p.x*TILE+8,y=(p.y+offset())*TILE+8;
-      if(layout.isWalkable(x,y)){preview.x=x;preview.y=y;render();}
+      if(layout.isWalkable(x,y)){standUp();preview.x=x;preview.y=y;render();}
       return;
     }
     if(tool==='select'){showProperties(index.at(p.x,p.y));render();return;}
+    if(tool==='erase'){
+      const before=history.snapshot(),object=index.at(p.x,p.y);
+      if(eraseObject(history.draft,area,p.x,p.y)){history.commit(before);rebuild();say((object?labels[object.char].name:'Objeto')+' removido. Use Desfazer para recuperar.');}
+      else say('Não há objeto para apagar nesse ponto.');
+      return;
+    }
     stroke={id:e.pointerId,before:history.snapshot(),last:null};
     canvas.setPointerCapture(e.pointerId);paint(p);
   });
@@ -313,6 +343,7 @@ async function start() {
     if(dialog.open){keys.clear();frame=requestAnimationFrame(loop);return;}
     let vx=0,vy=0;for(const code of keys){const [dx,dy]=movement[code];vx+=dx;vy+=dy;}
     const n=Math.hypot(vx,vy);
+    if(n&&preview.seat)standUp();
     const beforeX=preview.x,beforeY=preview.y;
     if(n){
       vx/=n;vy/=n;
@@ -350,7 +381,7 @@ async function start() {
   function syncArea(){document.querySelectorAll('[data-area]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.area===area)));}
   document.querySelectorAll('[data-area]').forEach(button=>button.addEventListener('click',()=>{
     finish();stopPreview();if(!AREAS.includes(button.dataset.area))return;
-    area=button.dataset.area;picked=null;syncArea();if(tool==='select')showProperties(null);else select(selected);
+    area=button.dataset.area;picked=null;syncArea();if(tool==='select')showProperties(null);else if(tool==='erase')setTool('erase');else select(selected);
     rebuild();$('viewport').scrollTo(0,0);
   }));
   $('zoom').addEventListener('input',zoom);
@@ -358,7 +389,7 @@ async function start() {
   $('save').addEventListener('click',()=>{finish();try{localStorage.setItem(key,JSON.stringify(history.draft));say('Rascunho salvo neste navegador. Nenhum deploy.');}catch{say('Não foi possível salvar no navegador. Exporte o JSON para guardar a cópia.');}});
   $('export').addEventListener('click',()=>{
     finish();const url=URL.createObjectURL(new Blob([JSON.stringify(history.draft,null,2)],{type:'application/json'}));
-    const a=document.createElement('a');a.href=url;a.download='cartellibro-mapa-v2.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('Cópia do mapa exportada.');
+    const a=document.createElement('a');a.href=url;a.download='cartellibro-mapa-v3.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('Cópia do mapa exportada.');
   });
   $('import').addEventListener('click',()=>$('file').click());
   $('file').addEventListener('change',async()=>{

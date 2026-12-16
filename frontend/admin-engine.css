@@ -13,3 +13,5 @@
 @media(max-width:640px){.workspace{grid-template-columns:1fr}.inspector{grid-column:auto}.toolbar{overflow-wrap:anywhere}}
 
 #object-form[inert]{opacity:.5}#action-content select{max-width:100%;background:#17151d;color:#f2edf0;border:1px solid var(--edge);padding:8px;border-radius:7px}.discussion-preview{margin-top:12px;border:1px solid var(--edge);border-radius:8px;padding:10px;color:#d1cbd9;font-size:13px}
+
+.viewport canvas.erasing{cursor:crosshair}#erase-tool[aria-pressed=true]{background:#562e35;border-color:#df777e;color:#ffd9d9}.tool-choice #erase-tool{flex:1 0 100%}#sit-field{border:1px solid var(--edge);border-radius:7px;padding:7px;margin-top:9px}

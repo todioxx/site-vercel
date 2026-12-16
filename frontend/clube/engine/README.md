@@ -1,18 +1,20 @@
-# Engine do Clube — fase 2: objetos interativos
+# Engine do Clube — fase 3: objetos e mobiliário
 
 Abra /admin-engine.html (Administração → Engine do Clube). A tela consulta /api/me; sessões não administrativas não abrem o editor. Todos os rascunhos, colisões e ações de teste acontecem no navegador. O catálogo real é consultado por GET /api/books quando necessário e fica em memória nesta abertura do editor. Não há gravações na Neon nem chamadas multiplayer.
 
 ## Objetos
 
-Use Selecionar objeto e clique em uma peça. Estantes, portas, fontes e mesas contíguas são selecionadas como uma unidade; decoração e paredes podem ser selecionadas individualmente. Altere o nome, a colisão, se é interativo, e a ação: catálogo por gênero (ou automático da estante original), discussão com livro opcional, portal ou mensagem. Clique em Aplicar propriedades; o histórico permite desfazer/refazer. Salve o rascunho explicitamente para recuperar em outra sessão do navegador.
+Use Selecionar objeto e clique em uma peça. Estantes, portas, fontes e mesas contíguas são selecionadas como uma unidade; decoração e paredes podem ser selecionadas individualmente. Altere o nome, a colisão, se é interativo, e a ação: catálogo por gênero (ou automático da estante original), discussão com livro opcional, portal, mensagem ou sentar (cadeiras e poltronas). Clique em Aplicar propriedades; o histórico permite desfazer/refazer. Salve o rascunho explicitamente para recuperar em outra sessão do navegador.
 
-No modo Testar caminhada, clique em um objeto para testar diretamente, ou aproxime-se e pressione E. Catálogo e livro são reais (abertura do leitor normal); a discussão é uma simulação que não cria sala/chat; portais transportam apenas o avatar local para um ponto livre na biblioteca, rua ou jardim. Nenhuma ação é publicada no jogo online.
+No modo Testar caminhada, clique em um objeto para testar diretamente, ou aproxime-se e pressione E. Catálogo e livro são reais (abertura do leitor normal); a discussão é uma simulação que não cria sala/chat; portais transportam apenas o avatar local para um ponto livre na biblioteca, rua ou jardim. Nenhuma ação é publicada no jogo online. Cadeiras e poltronas sentam o avatar com sprite próprio; clique novamente, pressione E ou caminhe para levantar.
 
-- JSON v2: { version: 2, biblioteca: string[], jardim: string[], objects: Record<id, propriedades> }. Dimensões permanecem fixas. IDs são derivados da área, âncora e peça; o editor preserva as propriedades quando possível ao alterar os ladrilhos e mover carimbos de mesas. Eliminar um componente elimina a configuração vinculada.
-- Importações v1 são migradas automaticamente. O rascunho salvo no navegador na fase 1 também é recuperado. A importação valida o esquema, referências, dimensões, ações e campos, com limite de 4 MB.
+- JSON v3: { version: 3, biblioteca: string[], jardim: string[], objects: Record<id, propriedades> }. Dimensões permanecem fixas. IDs são derivados da área, âncora e peça; o editor preserva as propriedades quando possível ao alterar os ladrilhos. As mesas novas são carimbos 2x2 TX/YZ, podendo ser colocadas lado a lado sem apagar ou fundir com as anteriores. Eliminar um componente elimina a configuração vinculada.
+- Importações v1/v2 são migradas automaticamente. O rascunho salvo no navegador na fase 1 também é recuperado. A importação valida o esquema, referências, dimensões, ações e campos, com limite de 4 MB.
 - A engine de colisão aceita uma função opcional de sobreposição para os objetos do rascunho. A configuração padrão compartilhada com o Worker continua inalterada.
 - Testes: npm test ou node --test frontend/clube/engine/*.test.js.
 
 ## Próximas fases
 
 Camadas e objetos independentes, sprites próprios, dimensões variáveis, edição de pontos de destino e publicação versionada explícita. Para publicar futuramente, cliente e Worker deverão usar a mesma versão de mapa, colisões e interações validadas no servidor. O rascunho nunca altera o mapa multiplayer.
+
+A borracha remove a peça inteira clicada (incluindo mesas e estantes agrupadas), e o histórico recupera o objeto e suas propriedades. Como o mapa ainda tem camada única, o piso é reconstituído conforme a região e vizinhança. Novas mesas exigem espaço vazio de 2×2.
