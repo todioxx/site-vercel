@@ -43,7 +43,7 @@ async function start() {
   }
 
   function setTool(mode){
-    transformMode=null;npcMode=false;tool=mode;hover=null;ghost=null;
+    if(marking){marking=null;markDrag=null;markHover=null;markBar.hidden=true;markBar.style.display='none';}transformMode=null;npcMode=false;tool=mode;hover=null;ghost=null;
     $('select-object').setAttribute('aria-pressed',String(mode==='select'));
     $('paint-tool').setAttribute('aria-pressed',String(mode==='paint'));
     $('erase-tool').setAttribute('aria-pressed',String(mode==='erase'));
@@ -250,6 +250,12 @@ async function start() {
   }
   let npcMode=false,npcAnchor=null,npcSelected=null;
   const npcStates=new Map();
+  let marking=null,markDrag=null,markHover=null;
+  const markBar=document.createElement('div');markBar.hidden=true;markBar.style.cssText='margin:8px 0;display:none;gap:6px;flex-wrap:wrap';
+  $('palette').prepend(markBar);
+  for(const [label,fn] of [['Concluir área',()=>finishMark(true)],['Cancelar área',()=>finishMark(false)],['Limpar blocos',()=>{if(marking){marking.cells=new Map([[marking.n.x+','+marking.n.y,{x:marking.n.x,y:marking.n.y}]]);render();}}]]){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;markBar.append(b);}
+  function finishMark(save){if(!marking)return;const {n,cells}=marking;marking=null;markDrag=null;markHover=null;markBar.style.display='none';markBar.hidden=true;const list=[...cells.values()];openNpc(save?{...n,cells:list,left:Math.min(...list.map(c=>c.x)),right:Math.max(...list.map(c=>c.x)),top:Math.min(...list.map(c=>c.y)),bottom:Math.max(...list.map(c=>c.y))}:n);render();}
+  function rectangle(a,b){const list=[];for(let y=Math.min(a.y,b.y);y<=Math.max(a.y,b.y);y++)for(let x=Math.min(a.x,b.x);x<=Math.max(a.x,b.x);x++)if(inside({x,y})&&layout.isWalkable(x*TILE+8,(y+offset())*TILE+8))list.push({x,y});return list;}
   const npcButton=document.createElement('button');npcButton.type='button';npcButton.textContent='NPCs: adicionar / editar';$('palette').prepend(npcButton);
   const npcDialog=document.createElement('dialog');
   npcDialog.innerHTML='<form method="dialog"><h2>Configurar NPC</h2><label>Nome <input name="name" maxlength="80" required></label><label>Ação <select name="action"><option value="idle">Parado</option><option value="walk">Caminhar</option></select></label><label>Gatilho <select name="trigger"><option value="click">Clique</option><option value="near">Proximidade</option><option value="auto">Automático</option></select></label><label>Falas (uma por linha)<textarea name="speech" maxlength="2000"></textarea></label><label>Intervalo em segundos <input name="interval" type="number" min="3" max="120" required></label><button value="save">Salvar</button><button value="area" type="button">Marcar área</button><button value="delete" type="button">Excluir</button><button value="cancel" formnovalidate>Cancelar</button></form>';
@@ -260,7 +266,7 @@ async function start() {
   npcButton.onclick=()=>{finish();stopPreview();npcAnchor=null;npcSelected=null;setTool('select');npcMode=true;say('Clique em um piso livre para adicionar NPC ou em um NPC para editar.');};
   npcDialog.addEventListener('close',()=>{if(npcDialog.returnValue!=='save'||!npcSelected)return;const before=history.snapshot();try{const n={...npcSelected};for(const k of ['name','action','trigger','speech'])n[k]=nf.elements[k].value;n.interval=Number(nf.elements.interval.value);const list=history.draft.npcs.filter(a=>a.id!==n.id).concat(n);history.draft.npcs=validateNpcs(list,history.draft);npcSelected=n;history.commit(before);rebuild();}catch(e){say(e.message);}});
   nf.querySelector('[value=delete]').onclick=()=>{const before=history.snapshot();history.draft.npcs=history.draft.npcs.filter(n=>n.id!==npcSelected.id);npcDialog.close('cancel');npcSelected=null;history.commit(before);rebuild();};
-  nf.querySelector('[value=area]').onclick=()=>{npcDialog.close('cancel');npcAnchor='start';say('Clique em dois cantos da área de movimento, incluindo o NPC.');};
+  nf.querySelector('[value=area]').onclick=()=>{const n={...npcSelected};for(const k of ['name','action','trigger','speech'])n[k]=nf.elements[k].value;n.interval=Number(nf.elements.interval.value);npcDialog.close('cancel');npcAnchor=null;marking={n,cells:new Map((n.cells||rectangle({x:n.left,y:n.top},{x:n.right,y:n.bottom})).map(c=>[c.x+','+c.y,c]))};marking.cells.set(n.x+','+n.y,{x:n.x,y:n.y});markBar.hidden=false;markBar.style.display='flex';say('Clique para alternar blocos ou arraste para adicionar uma área. Conclua quando terminar.');render();};
   function npcClick(p){
    if(npcAnchor==='start'){npcAnchor=p;return true;}
    if(npcAnchor){const n=npcSelected;const next={...n,left:Math.min(p.x,npcAnchor.x,n.x),right:Math.max(p.x,npcAnchor.x,n.x),top:Math.min(p.y,npcAnchor.y,n.y),bottom:Math.max(p.y,npcAnchor.y,n.y)};npcAnchor=null;openNpc(next);return true;}
@@ -310,10 +316,12 @@ async function start() {
     }
     for(const n of history.draft.npcs.filter(n=>n.area===area)){
       let st=npcStates.get(n.id);if(!st){st={x:n.x*TILE+8,y:n.y*TILE+8,dir:'down',line:0,last:0,until:0};npcStates.set(n.id,st);}
-      if(!preview){st.x=n.x*TILE+8;st.y=n.y*TILE+8;ctx.strokeStyle='#65e6a2';ctx.strokeRect(n.left*TILE+.5,n.top*TILE+.5,(n.right-n.left+1)*TILE-1,(n.bottom-n.top+1)*TILE-1);}
+      if(!preview){st.x=n.x*TILE+8;st.y=n.y*TILE+8;ctx.strokeStyle='#65e6a2';for(const c of n.cells||rectangle({x:n.left,y:n.top},{x:n.right,y:n.bottom}))ctx.strokeRect(c.x*TILE+.5,c.y*TILE+.5,TILE-1,TILE-1);}
       ctx.drawImage(avatarSprite(DEFAULT_AVATAR,st.dir,0),Math.round(st.x-SPRITE_W/2),Math.round(st.y-SPRITE_H+1));
+      if(n.speech.trim()&&(!preview||st.until<=performance.now())){const x=st.x-9,y=Math.max(1,st.y-SPRITE_H-12);ctx.fillStyle='#fff';ctx.fillRect(x,y,18,9);ctx.beginPath();ctx.moveTo(x+7,y+9);ctx.lineTo(x+9,y+12);ctx.lineTo(x+11,y+9);ctx.fill();ctx.fillStyle='#555';for(let i=0;i<3;i++){ctx.beginPath();ctx.arc(x+5+i*4,y+4.5,1,0,Math.PI*2);ctx.fill();}}
       if(preview&&st.until>performance.now()){const lines=n.speech.split('\n').filter(Boolean),line=lines[st.line%Math.max(1,lines.length)]||'';ctx.font='8px sans-serif';const w=Math.min(canvas.width,ctx.measureText(line).width+8),x=Math.max(0,Math.min(canvas.width-w,st.x-w/2)),y=Math.max(0,st.y-SPRITE_H-15);ctx.fillStyle='#fff';ctx.fillRect(x,y,w,12);ctx.fillStyle='#222';ctx.fillText(line,x+4,y+9,w-8);}
     }
+    if(marking&&!preview){ctx.fillStyle='#65e6a255';ctx.strokeStyle='#65e6a2';for(const c of marking.cells.values()){ctx.fillRect(c.x*TILE,c.y*TILE,TILE,TILE);ctx.strokeRect(c.x*TILE+.5,c.y*TILE+.5,TILE-1,TILE-1);}if(markHover){ctx.fillStyle='#a0ffbd88';for(const c of rectangle(markDrag||markHover,markHover))ctx.fillRect(c.x*TILE,c.y*TILE,TILE,TILE);}}
     if(preview){
       const y=preview.y-offset()*TILE;
       ctx.fillStyle='#0008';ctx.fillRect(preview.x-5,y-1,10,3);
@@ -387,7 +395,10 @@ async function start() {
     stroke={id:e.pointerId,before:history.snapshot(),last:null};
     canvas.setPointerCapture(e.pointerId);paint(p);
   });
-  canvas.addEventListener('pointermove',e=>{
+  canvas.addEventListener('pointerdown',e=>{if(!marking)return;e.stopImmediatePropagation();e.preventDefault();const p=cell(e);if(!inside(p))return;markDrag=p;markHover=p;canvas.setPointerCapture(e.pointerId);render();},true);
+  canvas.addEventListener('pointerup',e=>{if(!marking||!markDrag)return;e.stopImmediatePropagation();const p=cell(e);if(inside(p)){const same=p.x===markDrag.x&&p.y===markDrag.y;for(const c of rectangle(markDrag,p)){const k=c.x+','+c.y;if(same&&marking.cells.has(k)&&!(c.x===marking.n.x&&c.y===marking.n.y))marking.cells.delete(k);else marking.cells.set(k,c);}}markDrag=null;markHover=null;render();},true);
+  canvas.addEventListener('pointercancel',()=>{markDrag=null;markHover=null;render();});
+  canvas.addEventListener('pointermove',e=>{if(marking){markHover=inside(cell(e))?cell(e):null;render();return;}
     const p=cell(e);
     if(inside(p))$('position').textContent='Coluna '+(p.x+1)+' · Linha '+(p.y+1)+' · '+labels[history.draft[area][p.y][p.x]].name;
     if(transformMode&&picked&&!preview&&inside(p)){render();const draft=history.snapshot(),ok=transformObject(draft,picked,p.x,p.y,transformMode);if(ok){ctx.save();ctx.globalAlpha=.65;ctx.drawImage(renderMap(area,layoutFor(draft)),0,0);ctx.restore();}ctx.strokeStyle=ok?'#65e6a2':'#ff6666';for(const c of picked.cells)ctx.strokeRect((p.x+c.x-picked.x)*TILE+.5,(p.y+c.y-picked.y)*TILE+.5,TILE-1,TILE-1);return;}

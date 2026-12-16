@@ -8,11 +8,13 @@ export function validateNpcs(raw,rows){
   ids.add(n.id);
   const {x,y,left,top,right,bottom}=n;
   if(![x,y,left,top,right,bottom].every(Number.isInteger)||left<0||top<0||right>=rows[n.area][0].length||bottom>=rows[n.area].length||x<left||x>right||y<top||y>bottom)throw Error('Área do NPC inválida.');
-  return {id:n.id,area:n.area,name:n.name,action:n.action,trigger:n.trigger,speech:n.speech,interval:n.interval,x,y,left,top,right,bottom};
+  const cells=n.cells===undefined?undefined:n.cells;
+  if(cells!==undefined&&(!Array.isArray(cells)||cells.length>rows[n.area].length*rows[n.area][0].length||cells.some(c=>!c||!Number.isInteger(c.x)||!Number.isInteger(c.y)||c.x<left||c.x>right||c.y<top||c.y>bottom)||!cells.some(c=>c.x===x&&c.y===y)))throw Error('Blocos do NPC inválidos.');
+  return {cells,id:n.id,area:n.area,name:n.name,action:n.action,trigger:n.trigger,speech:n.speech,interval:n.interval,x,y,left,top,right,bottom};
  });
 }
 export function npcStep(n,state,layout,offset,dt,random=Math.random){
- const walk=(x,y)=>x>=n.left*16+8&&x<=n.right*16+8&&y>=n.top*16+8&&y<=n.bottom*16+8&&layout.isWalkable(x,y+offset*16);
+ const walk=(x,y)=>(!n.cells||n.cells.some(c=>c.x===Math.floor(x/16)&&c.y===Math.floor(y/16)))&&x>=n.left*16+8&&x<=n.right*16+8&&y>=n.top*16+8&&y<=n.bottom*16+8&&layout.isWalkable(x,y+offset*16);
  if(n.action!=='walk')return;
  if(!state.target){
   const x=Math.round((state.x-8)/16),y=Math.round((state.y-8)/16);
