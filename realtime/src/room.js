@@ -42,13 +42,19 @@ export class Room extends DurableObject {
 
   async ensureScene(claims, pass) {
     const decision=sceneDecision(this.sceneVersion,claims.sceneVersion);
-    if(decision!=='load')return decision==='reuse';
+    if(decision!=='load'){
+      if(decision==='reject')console.warn('Scenario rejected',{current:this.sceneVersion,requested:claims.sceneVersion});
+      return decision==='reuse';
+    }
+    let loaded;
+    try {loaded=await loadSignedScene(this.env,claims,pass);}
+    catch(error){console.error('Scenario fetch failed',{version:claims.sceneVersion,channel:claims.channel,error:error.message});return false;}
     // A mesma sala conserva amizades e DMs; tokens antigos não revertem o mapa.
     return this.ctx.blockConcurrencyWhile(async()=>{
       const current=sceneDecision(this.sceneVersion,claims.sceneVersion);
       if(current!=='load')return current==='reuse';
       try {
-        const {id,scene}=await loadSignedScene(this.env,claims,pass);
+        const {id,scene}=loaded;
         await this.ctx.storage.transaction(async txn=>{
           await txn.put('publishedScene',{id,scenario:scene.draft});
           await txn.put('tableSessions',[]);
@@ -64,7 +70,7 @@ export class Room extends DurableObject {
         }
         await this.ctx.storage.deleteAlarm();
         return true;
-      }catch(error){console.error('Scenario unavailable',error);return false;}
+      }catch(error){console.error('Scenario persistence failed',{version:claims.sceneVersion,error:error.message});return false;}
     });
   }
 

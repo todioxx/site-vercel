@@ -32,6 +32,8 @@ export default {
     // nunca do navegador.
     const headers = new Headers({ Upgrade: 'websocket', 'X-World-User': JSON.stringify(claims), 'X-World-Pass': url.searchParams.get('token') });
     const stub = env.ROOMS.get(env.ROOMS.idFromName(match[1]));
-    return stub.fetch(new Request('https://sala/' + match[1], { headers }));
+    const response=await stub.fetch(new Request('https://sala/' + match[1], { headers }));
+    if(response.status!==101)console.warn('Room handshake rejected',{status:response.status,room:match[1],channel,version:claims.sceneVersion});
+    return response;
   }
 };

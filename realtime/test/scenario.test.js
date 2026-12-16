@@ -25,3 +25,9 @@ test('Worker consulta cenário assinado e usa colisão publicada', async()=>{
    await assert.rejects(loadSignedScene(env,claims,'pass',async()=>Response.json(body)),/mismatch/);
  }
 });
+
+test('diagnostica resposta HTTP do endpoint sem expor o passe',async()=>{
+ const env={WORLD_SCENARIO_API_URL:'https://example.com/api/world/scenarios'};
+ await assert.rejects(loadSignedScene(env,{channel:'production',sceneVersion:'1'},'secret-pass',async()=>new Response(null,{status:401})),/HTTP 401/);
+ await assert.rejects(loadSignedScene({}, {}, 'pass'),/endpoint or pass missing/);
+});
