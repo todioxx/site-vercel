@@ -14,12 +14,13 @@ export default async function handler(req,res){
  if(!['rename','invite','revoke','layout'].includes(b.action))return json(res,400,{message:'Ação inválida.'});
  if(b.action==='rename'&&(typeof b.name!=='string'||!b.name.trim()||b.name.trim().length>80))return json(res,400,{message:'Nome inválido.'});
  if(b.action==='layout'&&!cleanRoomRows(b.rows))return json(res,400,{message:'Cenário inválido.'});
- if(['invite','revoke'].includes(b.action)&&(typeof b.username!=='string'||!b.username.trim()||b.username.length>80))return json(res,400,{message:'Usuário inválido.'});
+ if(b.action==='invite'&&b.guestId!==undefined&&!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(String(b.guestId)))return json(res,400,{message:'Convidado inválido.'});
+ if(['invite','revoke'].includes(b.action)&&!(b.action==='invite'&&b.guestId)&&(typeof b.username!=='string'||!b.username.trim()||b.username.length>80))return json(res,400,{message:'Usuário inválido.'});
  await sql`INSERT INTO club_private_rooms(owner_id) VALUES(${user.id}) ON CONFLICT DO NOTHING`;
  if(b.action==='layout')await sql`UPDATE club_private_rooms SET layout=${JSON.stringify(cleanRoomRows(b.rows))}::jsonb,updated_at=now() WHERE owner_id=${user.id}`;
  else if(b.action==='rename')await sql`UPDATE club_private_rooms SET name=${b.name.trim()},updated_at=now() WHERE owner_id=${user.id}`;
  else{
- const [guest]=await sql`SELECT id FROM users WHERE lower(username)=lower(${b.username.trim()}) AND id<>${user.id} AND status='approved' LIMIT 1`;
+ const [guest]=b.action==='invite'&&b.guestId?await sql`SELECT id FROM users WHERE id=${b.guestId} AND id<>${user.id} AND status='approved' LIMIT 1`:await sql`SELECT id FROM users WHERE lower(username)=lower(${b.username.trim()}) AND id<>${user.id} AND status='approved' LIMIT 1`;
  if(!guest)return json(res,404,{message:'Leitor não encontrado.'});
  if(b.action==='invite')await sql`INSERT INTO club_room_guests(owner_id,guest_id) VALUES(${user.id},${guest.id}) ON CONFLICT DO NOTHING`;
  else await sql`DELETE FROM club_room_guests WHERE owner_id=${user.id} AND guest_id=${guest.id}`;

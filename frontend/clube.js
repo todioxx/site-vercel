@@ -663,6 +663,10 @@ function openFriends(){
       for(const f of list){
         const row=el('div','book-actions','',body);
         el('span','',f.name+(world.people.has(f.uid)?' · Online':' · Offline'),row);
+        if(status==='accepted'){
+          const invite=el('button','club-pill','Convidar para meu quarto',row);invite.type='button';
+          invite.onclick=async()=>{invite.disabled=true;try{await api('/api/world/rooms',{method:'POST',body:{action:'invite',guestId:f.uid}});invite.textContent='Acesso autorizado';}catch(e){invite.textContent='Tentar novamente';invite.title=e.message;invite.disabled=false;}};
+        }
         if(status==='incoming') friendButton(row,'Aceitar',f.uid,'accept');
         friendButton(row,status==='incoming'?'Recusar':status==='outgoing'?'Cancelar':'Remover',f.uid,'remove');
       }
