@@ -17,7 +17,10 @@ test('não atravessa parede nem estante', () => {
   // Estante 5 ocupa a linha 5; tenta pular da linha 6 para a 4 por cima dela.
   const below = { x: 3.5 * TILE, y: 6.6 * TILE };
   assert.equal(checkMove(below, { x: 3.5 * TILE, y: 4.5 * TILE }, 500), false);
-  assert.equal(checkMove(SPAWN, { x: SPAWN.x, y: SPAWN.y + 20 }, 500), false);
+  // Ao lado da entrada há parede; a porta central é caminhável por design.
+  const besideDoor = { x: 13.5 * TILE, y: SPAWN.y };
+  assert.equal(checkMove(besideDoor, { x: besideDoor.x, y: besideDoor.y + 20 }, 500), false);
+  assert.equal(checkMove(SPAWN, { x: SPAWN.x, y: SPAWN.y + 20 }, 500), true);
 });
 
 test('chat: texto puro e limite de tamanho', () => {

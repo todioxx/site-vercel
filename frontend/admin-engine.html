@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engine do Clube — Cartellibro</title>
+<link rel="icon" href="/cartellibro-favicon-rosa-dourada.png">
+<link rel="stylesheet" href="/admin-engine.css">
+<script type="module" src="/admin-engine.js"></script>
+</head>
+<body>
+<header class="top">
+  <a href="/admin.html" class="back" aria-label="Voltar à administração">← Administração</a>
+  <div><h1>Engine do Clube</h1><p>Editor de cenários</p></div>
+  <span class="draft-label">Rascunho local</span>
+</header>
+<p id="auth-status" class="status" role="status">Verificando sua sessão…</p>
+<main id="editor" hidden>
+  <div class="toolbar">
+    <div class="group" aria-label="Cenário">
+      <button type="button" data-area="biblioteca" aria-pressed="true">Biblioteca e rua</button>
+      <button type="button" data-area="jardim" aria-pressed="false">Jardim</button>
+    </div>
+    <div class="group">
+      <button id="undo" title="Desfazer (Ctrl+Z)">↶ Desfazer</button>
+      <button id="redo" title="Refazer (Ctrl+Shift+Z)">↷ Refazer</button>
+    </div>
+    <div class="group">
+      <button id="import">Importar JSON</button><input id="file" type="file" accept=".json,application/json" hidden>
+      <button id="export">Exportar JSON</button>
+      <button id="save" class="accent">Salvar rascunho</button>
+    </div>
+  </div>
+  <div class="workspace">
+    <aside class="palette panel">
+      <h2>Peças do cenário</h2>
+      <p class="muted">Selecione uma peça e pinte no mapa.</p>
+      <div id="palette"></div>
+      <button id="reset" class="danger">Restaurar mapa original</button>
+    </aside>
+    <section class="map-panel panel" aria-label="Área de edição">
+      <div class="map-header">
+        <div><h2 id="area-title">Biblioteca e rua</h2><span id="dimensions" class="muted"></span></div>
+        <div class="group controls">
+          <label><input id="grid" type="checkbox" checked> Grade</label>
+          <label><input id="collision" type="checkbox"> Colisões</label>
+          <label>Zoom <input id="zoom" type="range" min="1" max="3" step=".25" value="1.5"><output id="zoom-value">150%</output></label>
+        </div>
+      </div>
+      <div id="viewport" class="viewport">
+        <canvas id="map" tabindex="0" aria-label="Mapa do cenário. Use o mouse para pintar ou, em modo teste, WASD e setas para andar."></canvas>
+      </div>
+      <div class="map-footer">
+        <span id="position">Passe o mouse pelo mapa</span>
+        <button id="preview" class="accent" aria-pressed="false">▶ Testar caminhada</button>
+      </div>
+      <p id="notice" role="status" class="notice"></p>
+    </section>
+    <aside class="inspector panel">
+      <h2>Inspecionar</h2>
+      <div class="selected"><span id="swatch"></span><div><strong id="selection">Piso de madeira</strong><small id="selection-rule">Área caminhável</small></div></div>
+      <dl class="stats"><div><dt>Área</dt><dd id="stat-area">Biblioteca</dd></div><div><dt>Ladrilhos</dt><dd id="stat-tiles">—</dd></div><div><dt>Bloqueados</dt><dd id="stat-blocked">—</dd></div><div><dt>Espaços livres</dt><dd id="stat-free">—</dd></div></dl>
+      <h3>Teste local</h3><p class="muted">Use WASD ou as setas para caminhar. No teste, clique em um ponto livre para reposicionar o avatar.</p>
+      <h3>Armazenamento</h3><p class="muted">O rascunho fica neste navegador e nesta conta. Exporte o JSON para guardar uma cópia. Nenhuma mudança é publicada no Clube.</p>
+    </aside>
+  </div>
+</main>
+</body>
+</html>

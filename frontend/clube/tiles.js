@@ -1,6 +1,6 @@
 // Desenho do cenário da biblioteca em pixel art feita em código.
 // Gera uma imagem do mapa inteiro uma vez só; depois cada quadro só copia.
-import { HEIGHT, ROWS, TILE, WIDTH, tileAt, GARDEN_ROWS, GARDEN_OFFSET } from './map.js';
+import { DEFAULT_LAYOUT, TILE } from './map.js';
 
 const WOOD = ['#8a6240', '#82593a', '#916846'];
 const SPINES = ['#c0563f', '#3f7cac', '#e0a32e', '#5d9c59', '#8e5ea2', '#d8d2c4', '#2f4858', '#b5523b', '#6c5ce7'];
@@ -27,7 +27,7 @@ function floor(ctx, tx, ty) {
   }
 }
 
-function rug(ctx, tx, ty) {
+function rug(ctx, tx, ty, tileAt) {
   const x = tx * TILE, y = ty * TILE;
   rect(ctx, '#6b3f5e', x, y, TILE, TILE);
   const edge = (dx, dy) => tileAt(tx + dx, ty + dy) !== 'r' && tileAt(tx + dx, ty + dy) !== 'h' && tileAt(tx + dx, ty + dy) !== 'L';
@@ -103,14 +103,14 @@ function lamp(ctx, tx, ty) {
   rect(ctx, '#fbe7a6', x + 4, y - 3, 4, 2);
 }
 
-function door(ctx, tx, ty) {
+function door(ctx, tx, ty, tileAt) {
   const x = tx * TILE, y = ty * TILE;
   rect(ctx, '#b7a28a', x, y, TILE, TILE);
   rect(ctx, '#8d7964', x, y + 7, TILE, 2);
   const left = tileAt(tx - 1, ty) !== 'd';
   rect(ctx, '#3d6b5a', x + (left ? 0 : 13), y, 3, TILE);
 }
-function street(ctx, tx, ty, char) {
+function street(ctx, tx, ty, char, tileAt) {
   const x = tx * TILE, y = ty * TILE;
   if (char === 's') {
     rect(ctx, '#a6a4a0', x, y, TILE, TILE);
@@ -128,7 +128,7 @@ function street(ctx, tx, ty, char) {
 }
 
 // Mesas ocupam 2x2 ladrilhos; desenha o tampo inteiro no ladrilho de cima à esquerda.
-function table(ctx, tx, ty) {
+function table(ctx, tx, ty, tileAt) {
   const char = tileAt(tx, ty);
   if (tileAt(tx - 1, ty) === char || tileAt(tx, ty - 1) === char) return;
   const x = tx * TILE, y = ty * TILE;
@@ -137,18 +137,19 @@ function table(ctx, tx, ty) {
   rect(ctx, '#b88550', x + 3, y + 3, TILE * 2 - 6, 2);
 }
 
-export function renderMap(area = 'biblioteca') {
+export function renderMap(area = 'biblioteca', layout = DEFAULT_LAYOUT) {
+  const { tileAt, width } = layout;
   const garden = area === 'jardim';
-  const rows = garden ? GARDEN_ROWS : ROWS;
-  const offset = garden ? GARDEN_OFFSET : 0;
+  const rows = garden ? layout.gardenRows : layout.rows;
+  const offset = garden ? layout.gardenOffset : 0;
   const canvas = document.createElement('canvas');
-  canvas.width = WIDTH * TILE;
+  canvas.width = width * TILE;
   canvas.height = rows.length * TILE;
   const ctx = canvas.getContext('2d');
   ctx.translate(0, -offset * TILE);
   // Primeiro o chão de tudo; depois os móveis, de cima para baixo.
   for (let ty = offset; ty < offset + rows.length; ty++) {
-    for (let tx = 0; tx < WIDTH; tx++) {
+    for (let tx = 0; tx < width; tx++) {
       const char = rows[ty-offset][tx];
       if (char === 'g' || char === 'b' || char === 'f') {
         const x=tx*TILE,y=ty*TILE;
@@ -156,19 +157,19 @@ export function renderMap(area = 'biblioteca') {
         if(char==='g') for(let i=0;i<5;i++) rect(ctx,'#628b50',x+Math.floor(noise(tx,ty,i)*14),y+Math.floor(noise(tx,ty,i+9)*14),2,2);
         if(char==='b'){rect(ctx,'#493b2b',x+1,y+3,14,11);rect(ctx,'#b58b58',x+1,y+3,14,3);rect(ctx,'#9b7046',x+2,y+8,12,4);}
         if(char==='f'){rect(ctx,'#b9b7ac',x,y,TILE,TILE);rect(ctx,'#438da5',x+1,y+1,14,14);rect(ctx,'#75c4d5',x+4,y+5,8,2);if(tileAt(tx-1,ty)==='f' && tileAt(tx,ty-1)==='f')rect(ctx,'#d2e9e9',x+5,y+3,5,10);}
-      } else if ('sam'.includes(char)) street(ctx, tx, ty, char);
-      else if (char === 'r' || char === 'h' || char === 'L') rug(ctx, tx, ty);
+      } else if ('sam'.includes(char)) street(ctx, tx, ty, char, tileAt);
+      else if (char === 'r' || char === 'h' || char === 'L') rug(ctx, tx, ty, tileAt);
       else if (char !== '#' && char !== 'W' && char !== 'w' && char !== 'd') floor(ctx, tx, ty);
     }
   }
   for (let ty = offset; ty < offset + rows.length; ty++) {
-    for (let tx = 0; tx < WIDTH; tx++) {
+    for (let tx = 0; tx < width; tx++) {
       const char = rows[ty-offset][tx];
       if (char === '#') wallTop(ctx, tx, ty);
       else if (char === 'W' || char === 'w') wallFace(ctx, tx, ty, char === 'w');
-      else if (char === 'd') door(ctx, tx, ty);
+      else if (char === 'd') door(ctx, tx, ty, tileAt);
       else if (/[1-8]/.test(char)) shelf(ctx, tx, ty);
-      else if (/[A-D]/.test(char)) table(ctx, tx, ty);
+      else if (/[A-D]/.test(char)) table(ctx, tx, ty, tileAt);
       else if (char === 'c') chair(ctx, tx, ty);
       else if (char === 'p') plant(ctx, tx, ty);
       else if (char === 'h') armchair(ctx, tx, ty);

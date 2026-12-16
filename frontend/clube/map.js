@@ -9,7 +9,10 @@
 //   A a D  mesas de clube (cada letra é uma mesa)
 //   c  cadeira (dá para sentar)   h  poltrona   p  planta   L  luminária
 
-export const TILE = 16;
+import { createTileWorld, TILE_SIZE, FOOT_RADIUS } from './engine/tile-world.js';
+
+export const TILE = TILE_SIZE;
+export { FOOT_RADIUS };
 
 export const ROWS = [
   '################################',
@@ -79,7 +82,6 @@ export const WIDTH = ROWS[0].length;
 export const HEIGHT = ROWS.length;
 export const areaAt = y => y >= GARDEN_OFFSET * TILE ? 'jardim' : 'biblioteca';
 
-const BLOCKING = new Set(['#', 'f', 'b', 'W', 'w', 'h', 'p', 'L', 'A', 'B', 'C', 'D', '1', '2', '3', '4', '5', '6', '7', '8']);
 
 export const SHELF_SLOTS = ['1', '2', '3', '4', '5', '6', '7', '8'];
 export const TABLE_SLOTS = ['A', 'B', 'C', 'D'];
@@ -90,28 +92,9 @@ export const SPAWN = { x: 15.5 * TILE + 8, y: 20 * TILE + 8 };
 // Velocidade de caminhada, em pixels do mapa por segundo.
 export const WALK_SPEED = 72;
 
-// Raio do "pé" do boneco usado na colisão.
-export const FOOT_RADIUS = 5;
-
-export function tileAt(tx, ty) {
-  if (ty < 0 || tx < 0 || tx >= WIDTH) return '#';
-  if (ty >= GARDEN_OFFSET) return GARDEN_ROWS[ty-GARDEN_OFFSET]?.[tx] || '#';
-  return ROWS[ty]?.[tx] || '#';
-}
-
-export function isBlockingTile(tx, ty) {
-  return BLOCKING.has(tileAt(tx, ty));
-}
-
-// O ponto (x, y) é o pé do boneco. Confere os quatro cantos do pé.
-export function isWalkable(x, y) {
-  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
-  const r = FOOT_RADIUS;
-  for (const [dx, dy] of [[-r, -r / 2], [r, -r / 2], [-r, r / 2], [r, r / 2]]) {
-    if (isBlockingTile(Math.floor((x + dx) / TILE), Math.floor((y + dy) / TILE))) return false;
-  }
-  return true;
-}
+// O mesmo núcleo de colisão é utilizado pelo editor e pelo servidor de salas.
+export const DEFAULT_LAYOUT = createTileWorld({ rows: ROWS, gardenRows: GARDEN_ROWS, gardenOffset: GARDEN_OFFSET });
+export const { tileAt, isBlockingTile, isWalkable } = DEFAULT_LAYOUT;
 
 // Lista as peças do mapa (estantes e mesas) com os ladrilhos que ocupam.
 export function findObjects() {
