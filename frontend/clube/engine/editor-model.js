@@ -148,3 +148,21 @@ export function createHistory(initial, limit=80) {
     redo(){if(!future.length)return false;past.push(clone(current));current=future.pop();return true;}
   };
 }
+
+export function transformObject(draft,object,x,y,mode){
+ const rows=draft[object.area], before=JSON.parse(JSON.stringify(draft));
+ const minX=Math.min(...object.cells.map(c=>c.x)),minY=Math.min(...object.cells.map(c=>c.y)),height=Math.max(...object.cells.map(c=>c.y))-minY+1;
+ const cells=object.cells.map(c=>({x:x+(mode==='rotate'?height-1-(c.y-minY):c.x-minX),y:y+(mode==='rotate'?c.x-minX:c.y-minY),char:rows[c.y][c.x]}));
+ const idx=objectIndex(draft,object.area);
+ if(cells.some(c=>!rows[c.y]||c.x<0||c.x>=rows[0].length||(idx.at(c.x,c.y)&&(mode==='duplicate'||idx.at(c.x,c.y).id!==object.id))))return false;
+ const props=draft.objects[object.id];
+ if(mode!=='duplicate')clearObject(draft,object);
+ // Preserve the canonical 2x2 stamp characters after rotation.
+ if(mode==='rotate')for(const c of cells){const map={T:'X',X:'Z',Z:'Y',Y:'T'};c.char=map[c.char]||c.char;}
+ for(const c of cells)writeTile(rows,c.x,c.y,c.char);
+ if(mode!=='duplicate')delete draft.objects[object.id];
+ const target=objectIndex(draft,object.area).at(cells[0].x,cells[0].y);
+ if(props&&target)draft.objects[target.id]={...props};
+ try{validateDraft(draft);}catch{Object.assign(draft,before);return false;}
+ return true;
+}

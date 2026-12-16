@@ -1,3 +1,4 @@
+import { transformObject } from './clube/engine/editor-model.js';
 import { npcStep, validateNpcs } from './clube/engine/npcs.js';
 import { api } from './api-client.js';
 import { TILE, WALK_SPEED } from './clube/map.js';
@@ -42,7 +43,7 @@ async function start() {
   }
 
   function setTool(mode){
-    npcMode=false;tool=mode;hover=null;ghost=null;
+    transformMode=null;npcMode=false;tool=mode;hover=null;ghost=null;
     $('select-object').setAttribute('aria-pressed',String(mode==='select'));
     $('paint-tool').setAttribute('aria-pressed',String(mode==='paint'));
     $('erase-tool').setAttribute('aria-pressed',String(mode==='erase'));
@@ -268,6 +269,19 @@ async function start() {
    if(!layout.isWalkable(p.x*TILE+8,(p.y+offset())*TILE+8)){say('Escolha um piso livre.');return true;}
    openNpc({id:crypto.randomUUID(),area,x:p.x,y:p.y,left:p.x,right:p.x,top:p.y,bottom:p.y,name:'Bibliotecário',action:'idle',trigger:'click',speech:'Bem-vindo à biblioteca!',interval:10});return true;
   }
+  let transformMode=null;
+  const transformBar=document.createElement('div');transformBar.style.cssText='display:flex;flex-wrap:wrap;gap:6px;margin:8px 0';
+  for(const [mode,label] of [['move','Mover'],['duplicate','Duplicar'],['rotate','Girar 90°']]){
+    const b=document.createElement('button');b.type='button';b.textContent=label;transformBar.append(b);
+    b.onclick=()=>{if(preview||!picked){say('Selecione um objeto primeiro.');return;}transformMode=mode;if(mode==='rotate'){applyTransform({x:picked.x,y:picked.y});}else say('Clique no destino para '+label.toLowerCase()+'.');};
+  }
+  $('object-form').before(transformBar);
+  function applyTransform(p){
+    if(!picked||!transformMode)return;
+    const before=history.snapshot(),mode=transformMode;transformMode=null;
+    if(!transformObject(history.draft,picked,p.x,p.y,mode)){say('Posição inválida ou ocupada.');render();return;}
+    history.commit(before);picked=null;showProperties(null);rebuild();say('Objeto atualizado. Use Desfazer para reverter.');
+  }
   function render(){
     ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.drawImage(image,0,0);
@@ -361,6 +375,7 @@ async function start() {
       if(layout.isWalkable(x,y)){standUp();preview.x=x;preview.y=y;render();}
       return;
     }
+    if(transformMode&&!preview){applyTransform(p);return;}
     if(npcMode&&!preview){npcClick(p);return;}
     if(tool==='select'){showProperties(index.at(p.x,p.y));render();return;}
     if(tool==='erase'){
@@ -375,6 +390,7 @@ async function start() {
   canvas.addEventListener('pointermove',e=>{
     const p=cell(e);
     if(inside(p))$('position').textContent='Coluna '+(p.x+1)+' · Linha '+(p.y+1)+' · '+labels[history.draft[area][p.y][p.x]].name;
+    if(transformMode&&picked&&!preview&&inside(p)){render();const draft=history.snapshot(),ok=transformObject(draft,picked,p.x,p.y,transformMode);if(ok){ctx.save();ctx.globalAlpha=.65;ctx.drawImage(renderMap(area,layoutFor(draft)),0,0);ctx.restore();}ctx.strokeStyle=ok?'#65e6a2':'#ff6666';for(const c of picked.cells)ctx.strokeRect((p.x+c.x-picked.x)*TILE+.5,(p.y+c.y-picked.y)*TILE+.5,TILE-1,TILE-1);return;}
     if(stroke?.id===e.pointerId)paint(p);
     else if(!preview&&tool==='paint'){updateGhost(p);render();}
   });
@@ -424,7 +440,7 @@ async function start() {
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'){e.preventDefault();undo(e.shiftKey);return;}
     if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='y'){e.preventDefault();undo(true);return;}
     if(preview&&movement[e.code]&&!e.ctrlKey&&!e.metaKey){e.preventDefault();keys.add(e.code);}
-    if(e.key==='Escape')stopPreview();
+    if(e.key==='Escape'){transformMode=null;stopPreview();render();}
   });
   window.addEventListener('keyup',e=>keys.delete(e.code));window.addEventListener('blur',()=>keys.clear());
   document.addEventListener('visibilitychange',()=>{if(document.hidden)stopPreview();});
