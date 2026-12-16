@@ -482,6 +482,15 @@ async function start() {
   $('zoom').addEventListener('input',zoom);
   $('grid').addEventListener('change',render);$('collision').addEventListener('change',render);
   $('save').addEventListener('click',()=>{finish();try{localStorage.setItem(key,JSON.stringify(history.draft));say('Rascunho salvo neste navegador. Nenhum deploy.');}catch{say('Não foi possível salvar no navegador. Exporte o JSON para guardar a cópia.');}});
+  const publish=document.createElement('button');publish.type='button';publish.textContent='Publicar cenário';$('save').after(publish);
+  const versions=document.createElement('button');versions.type='button';versions.textContent='Versões publicadas';publish.after(versions);
+  const publicationDialog=document.createElement('dialog');document.body.append(publicationDialog);
+  publish.onclick=async()=>{finish();stopPreview();if(!confirm('Registrar esta versão do cenário? A integração com a sala online ainda está em desenvolvimento.'))return;publish.disabled=true;try{const d=await api('/api/world/scenarios',{method:'POST',body:{scenario:history.snapshot()}});say('Versão '+d.active.id+' registrada. O mapa online ainda não foi alterado.');}catch(e){say(e.message);}finally{publish.disabled=false;}};
+  versions.onclick=async()=>{try{const d=await api('/api/world/scenarios');publicationDialog.replaceChildren(paragraph('Versões registradas — sala online ainda usa o mapa original.'));
+    if(d.active){const load=document.createElement('button');load.textContent='Carregar última versão no editor';load.onclick=()=>{if(!confirm('Substituir o rascunho atual?'))return;finish();stopPreview();history.replace(d.active.scenario);rebuild();publicationDialog.close();};publicationDialog.append(load);}
+    for(const v of d.versions){const row=document.createElement('p');row.textContent='Versão '+v.id+' · '+new Date(v.created_at).toLocaleString('pt-BR')+' ';const b=document.createElement('button');b.textContent='Restaurar como nova versão';b.onclick=async()=>{if(!confirm('Registrar novamente esta versão?'))return;b.disabled=true;try{const d=await api('/api/world/scenarios',{method:'POST',body:{restore:v.id}});say('Versão '+d.active.id+' registrada.');publicationDialog.close();}catch(e){say(e.message);}finally{b.disabled=false;}};row.append(b);publicationDialog.append(row);}
+    const close=document.createElement('button');close.textContent='Fechar';close.onclick=()=>publicationDialog.close();publicationDialog.append(close);publicationDialog.showModal();
+  }catch(e){say(e.message);}};
   $('export').addEventListener('click',()=>{
     finish();const url=URL.createObjectURL(new Blob([JSON.stringify(history.draft,null,2)],{type:'application/json'}));
     const a=document.createElement('a');a.href=url;a.download='cartellibro-mapa-v3.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);say('Cópia do mapa exportada.');

@@ -18,3 +18,6 @@ No modo Testar caminhada, clique em um objeto para testar diretamente, ou aproxi
 Camadas e objetos independentes, sprites próprios, dimensões variáveis, edição de pontos de destino e publicação versionada explícita. Para publicar futuramente, cliente e Worker deverão usar a mesma versão de mapa, colisões e interações validadas no servidor. O rascunho nunca altera o mapa multiplayer.
 
 A borracha remove a peça inteira clicada (incluindo mesas e estantes agrupadas), e o histórico recupera o objeto e suas propriedades. Como o mapa ainda tem camada única, o piso é reconstituído conforme a região e vizinhança. Novas mesas exigem espaço vazio de 2×2.
+
+## Registro de publicações
+A API /api/world/scenarios registra versões imutáveis no Neon, com escrita exclusiva de administradores. Restaurar cria uma nova versão. A migração 20261216_world_scenarios.sql precisa ser aplicada antes do uso. Nesta fase, o jogo online e o Worker ainda usam o mapa original; a versão registrada não é ativada automaticamente.

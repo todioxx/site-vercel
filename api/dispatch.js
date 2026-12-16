@@ -1,3 +1,4 @@
+import scenarios from '../backend/routes/world/scenarios.js';
 import rooms from '../backend/routes/world/rooms.js';
 import carousel from '../backend/routes/carousel.js';
 import pdfLimits from '../backend/routes/admin/pdf-limits.js';
@@ -33,6 +34,7 @@ import pdfFile from '../backend/routes/pdf-file.js';
 import storageCron from '../backend/routes/storage-cron.js';
 
 const routes = new Map([
+  ['world/scenarios', scenarios],
   ['world/rooms', rooms],
   ['carousel', carousel],
   ['admin/pdf-limits', pdfLimits],
