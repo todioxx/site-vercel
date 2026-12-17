@@ -17,9 +17,9 @@ const pdfInput=form.elements.pdfFile, pagesInput=form.elements.pages, pdfPageSta
 const storageLabel=document.createElement('label');
 storageLabel.textContent='Local de armazenamento do PDF';
 const storage=document.createElement('select');
-storage.add(new Option('GitHub — livros','github'));
 storage.add(new Option('Blackblaze B2 — privado','b2'));
 storage.add(new Option('Coritan — privado','coritan'));
+storage.value='coritan';
 const storageNames={github:'GitHub',b2:'Blackblaze B2',coritan:'Coritan'};
 storageLabel.append(storage);
 pdfInput.closest('label').after(storageLabel);
@@ -197,8 +197,8 @@ pdfInput.addEventListener('change',()=>{
   });
   pdfPageCountPromise.catch(()=>{});
 });
-function reset(){form.reset();storage.value='github';form.elements.id.value='';form.elements.genre.value='Outros';form.elements.sortOrder.value='0';pdfPageCountPromise=null;pdfPageStatus.textContent='';updateDescriptionCount();}
-function edit(book){storage.value=isB2(book.downloadUrl)?(new URL(book.downloadUrl).searchParams.get('provider')==='coritan'?'coritan':'b2'):'github';for(const key of ['id','title','author','genre','year','pages','sortOrder','description','coverUrl','downloadUrl'])form.elements[key].value=book[key]??'';form.elements.published.value=String(book.published!==false);updateDescriptionCount();form.scrollIntoView({behavior:'smooth'});}
+function reset(){form.reset();storage.value='coritan';form.elements.id.value='';form.elements.genre.value='Outros';form.elements.sortOrder.value='0';pdfPageCountPromise=null;pdfPageStatus.textContent='';updateDescriptionCount();}
+function edit(book){storage.value=isB2(book.downloadUrl)?(new URL(book.downloadUrl).searchParams.get('provider')==='coritan'?'coritan':'b2'):'coritan';for(const key of ['id','title','author','genre','year','pages','sortOrder','description','coverUrl','downloadUrl'])form.elements[key].value=book[key]??'';form.elements.published.value=String(book.published!==false);updateDescriptionCount();form.scrollIntoView({behavior:'smooth'});}
 function fileToBase64(file){return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result).split(',')[1]||'');reader.onerror=()=>reject(new Error('Não foi possível ler o arquivo.'));reader.readAsDataURL(file);});}
 async function inspectExistingPdf(token,path,expectedSha,size){
   const response=await fetch('https://api.github.com/repos/todioxx/livros/contents/'+path.split('/').map(encodeURIComponent).join('/')+'?ref=main',{
