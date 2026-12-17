@@ -4,14 +4,15 @@ const say=(message)=>{notice.textContent=message;};
 const editorialBridgeToken=new URLSearchParams(location.hash.slice(1)).get('editorialUpload');
 if(editorialBridgeToken&&/^[a-f0-9]{32}$/.test(editorialBridgeToken)&&window.opener){
   const editorialOrigins=new Set(['http://127.0.0.1:8000','http://localhost:8000']);
+  let editorialBridgeUsed=false;
   window.opener.postMessage({type:'cartellibro:editorial-ready',nonce:editorialBridgeToken},'*');
-  window.addEventListener('message',event=>{
+  const receiveEditorialUpload=event=>{
     const payload=event.data;
-    if(event.source!==window.opener||!editorialOrigins.has(event.origin)||payload?.type!=='editorial:book-upload'||payload.nonce!==editorialBridgeToken)return;
+    if(editorialBridgeUsed||event.source!==window.opener||!editorialOrigins.has(event.origin)||payload?.type!=='editorial:book-upload'||payload.nonce!==editorialBridgeToken)return;
     const book=payload.book||{},cover=payload.coverFile,pdf=payload.pdfFile;
     if(!(cover instanceof File)||!['image/jpeg','image/png','image/webp'].includes(cover.type)||cover.size<12||cover.size>2.5*1024*1024||!(pdf instanceof File)||!(pdf.type==='application/pdf'||pdf.name.toLowerCase().endsWith('.pdf'))||pdf.size<5||pdf.size>120*1024*1024){
       event.source.postMessage({type:'cartellibro:editorial-error',nonce:editorialBridgeToken,error:'invalid_files'},event.origin);
-      say('O Projeto Editorial enviou arquivos incompatíveis. Confira a capa JPEG (até 2,5 MB) e o PDF (até 120 MiB).');return;
+      say('O Projeto Editorial enviou arquivos incompatíveis. Confira a capa JPEG, PNG ou WebP (até 2,5 MB) e o PDF (até 120 MiB).');return;
     }
     for(const key of ['title','author','genre','year','description'])if(typeof book[key]==='string'&&form.elements[key])form.elements[key].value=book[key];
     const setFile=(input,file)=>{const transfer=new DataTransfer();transfer.items.add(file);input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));};
@@ -19,8 +20,10 @@ if(editorialBridgeToken&&/^[a-f0-9]{32}$/.test(editorialBridgeToken)&&window.ope
     storage.value='coritan';updateDescriptionCount();form.scrollIntoView({behavior:'smooth'});
     say('Dados e arquivos recebidos do Projeto Editorial. O PDF será enviado ao Coritan e a capa seguirá o armazenamento atual do site. Revise o formulário e clique em “Salvar livro”.');
     history.replaceState(null,'',location.pathname+location.search);
+    editorialBridgeUsed=true;window.removeEventListener('message',receiveEditorialUpload);
     event.source.postMessage({type:'cartellibro:editorial-received',nonce:editorialBridgeToken},event.origin);
-  },{once:true});
+  };
+  window.addEventListener('message',receiveEditorialUpload);
 }
 const descriptionInput=form.elements.description;
 const descriptionLabel=descriptionInput.closest('label');
