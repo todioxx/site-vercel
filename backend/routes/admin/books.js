@@ -294,11 +294,19 @@ export default async function handler(req, res) {
           const replicas = await sql`SELECT * FROM storage_replicas WHERE asset_id=${asset.id} ORDER BY id`;
           const locations = new Map();
           for (const replica of replicas) {
+            if (replica.state === 'deleted') continue;
             locations.set([replica.provider, replica.bucket, replica.object_key].join('|'), replica);
           }
-          locations.set([asset.provider, asset.bucket, asset.object_key].join('|'), {
-            provider: asset.provider, bucket: asset.bucket, object_key: asset.object_key, active: true
-          });
+          const primaryKey = [asset.provider, asset.bucket, asset.object_key].join('|');
+          const primaryWasConfirmedDeleted = replicas.some(replica =>
+            replica.state === 'deleted' &&
+            [replica.provider, replica.bucket, replica.object_key].join('|') === primaryKey
+          );
+          if (!locations.has(primaryKey) && !primaryWasConfirmedDeleted) {
+            locations.set(primaryKey, {
+              provider: asset.provider, bucket: asset.bucket, object_key: asset.object_key, active: true
+            });
+          }
 
           for (const location of locations.values()) {
             const target = { ...asset, provider: location.provider, bucket: location.bucket, object_key: location.object_key };
