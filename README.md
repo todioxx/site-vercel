@@ -80,6 +80,10 @@ Configure na Vercel:
 
 O endpoint `POST /api/admin/github-upload-token` exige papel de administrador. O token temporário é limitado ao repositório solicitado pela operação: `assets-site` para capas ou `livros` para PDFs.
 
+### Integração de upload com o Projeto Editorial local
+
+A página `books.html` aceita um pacote iniciado pelo Projeto Editorial local quando aberta como janela filha. A comunicação usa `postMessage`, um nonce aleatório na âncora da URL e origens locais permitidas (`http://127.0.0.1:8000` e `http://localhost:8000`). O formulário recebe os metadados e arquivos, mas não salva automaticamente: a pessoa administradora revisa e confirma o cadastro. O PDF segue a seleção Coritan já existente; a capa usa o fluxo de armazenamento atual do site.
+
 ## Funcionalidades
 
 ### Área pública e conta
