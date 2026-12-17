@@ -16,7 +16,14 @@ export async function api(path, { method = 'GET', body } = {}) {
 
   if (!response.ok) {
     const status = [response.status, response.statusText].filter(Boolean).join(' ');
-    throw new Error(data.message || `Erro HTTP ${status}. A API não retornou uma mensagem detalhada.`);
+    const fallback = `Erro HTTP ${status}. A API não retornou uma mensagem detalhada.`;
+    const cleanupDetails = Array.isArray(data.cleanup)
+      ? data.cleanup
+          .filter(item => item.state === 'blocked' || item.state === 'cleanup_pending')
+          .map(item => `${item.provider || 'Armazenamento'}: ${item.message || item.reason || item.state}`)
+          .join(' | ')
+      : '';
+    throw new Error([data.message || fallback, cleanupDetails && `Detalhes: ${cleanupDetails}`].filter(Boolean).join(' '));
   }
 
   return data;
