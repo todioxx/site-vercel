@@ -46,11 +46,31 @@ function safeCssUrl(u) {
   try { return encodeURI(u); } catch { return ''; }
 }
 
+const coverObserver = 'IntersectionObserver' in window
+  ? new IntersectionObserver(entries => {
+      for (const entry of entries) {
+        if (!entry.isIntersecting) continue;
+        const card = entry.target;
+        const url = card.dataset.coverUrl;
+        if (url) {
+          card.style.background = 'linear-gradient(180deg,transparent 40%,#000d),url("' + url + '") center/cover';
+          delete card.dataset.coverUrl;
+        }
+        coverObserver.unobserve(card);
+      }
+    }, { rootMargin: '320px 480px', threshold: 0 })
+  : null;
+
 function paintCover(el, book) {
   if (!book.cover) return;
   const url = safeCssUrl(book.cover);
   if (!url) return;
-  el.style.background = 'linear-gradient(180deg,transparent 40%,#000d),url("' + url + '") center/cover';
+  if (coverObserver) {
+    el.dataset.coverUrl = url;
+    coverObserver.observe(el);
+  } else {
+    el.style.background = 'linear-gradient(180deg,transparent 40%,#000d),url("' + url + '") center/cover';
+  }
 }
 
 function bookFileType(book) {
