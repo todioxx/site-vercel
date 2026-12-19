@@ -14,6 +14,8 @@ import login from '../backend/routes/auth/login.js';
 import logout from '../backend/routes/auth/logout.js';
 import register from '../backend/routes/auth/register.js';
 import books from '../backend/routes/books.js';
+import authors from '../backend/routes/authors.js';
+import adminAuthors from '../backend/routes/admin/authors.js';
 import favorites from '../backend/routes/favorites.js';
 import ratings from '../backend/routes/ratings.js';
 import discussions from '../backend/routes/discussions.js';
@@ -43,6 +45,7 @@ const routes = new Map([
   ['book-download', bookDownload],
   ['admin/github-upload-token', githubUploadToken],
   ['admin/books', adminBooks],
+  ['admin/authors', adminAuthors],
   ['admin/storage', adminStorage],
   ['admin/moderation', adminModeration],
   ['admin/presence', adminPresence],
@@ -51,6 +54,7 @@ const routes = new Map([
   ['auth/logout', logout],
   ['auth/register', register],
   ['books', books],
+  ['authors', authors],
   ['favorites', favorites],
   ['ratings', ratings],
   ['discussions', discussions],
