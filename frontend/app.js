@@ -707,7 +707,7 @@ async function load() {
     paintHearts();
     if (document.body.dataset.view === 'infinite') {
       const cards = [...rows.querySelectorAll('.row:not([data-recentes]):not(#g-minha-lista) .card')];
-      const { mountInfiniteGallery } = await import('/infinite.js?v=4');
+      const { mountInfiniteGallery } = await import('/infinite.js?v=5');
       const byId = new Map(allBooks.map(book => [book.id, book]));
       infiniteGallery = mountInfiniteGallery({
         stage: $('#infinite-stage'),
