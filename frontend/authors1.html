@@ -36,8 +36,7 @@ const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 let authors=[],filtered=[],cameraX=0,cameraY=0,zoom=1,frame=0,pointer=null,coast=null,pinch=null;const rendered=new Map(),touches=new Map(),pending=[],imageCache=new Map();const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function initials(name){return name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toLocaleUpperCase('pt-BR')}
 function schedule(){if(!frame)frame=requestAnimationFrame(paint)}
-const COLUMN_WIDTH=270,BAND_HEIGHT=1080,BAND_SLOTS=4;
-const columnOffset=col=>rand(col,0,991)*BAND_HEIGHT;
+const COLUMN_WIDTH=270,BAND_HEIGHT=1080,BAND_SLOTS=4,PERIOD_COLUMNS=8,PERIOD_BANDS=8;\nconst mod=(value,divisor)=>((value%divisor)+divisor)%divisor;
 function position(col,band,slot){const heights=Array.from({length:BAND_SLOTS},(_,i)=>150+rand(col,band,i+17)*80),free=BAND_HEIGHT-heights.reduce((sum,value)=>sum+value,0),weights=heights.map((_,i)=>.35+rand(col,band,i+31)*1.8),weightSum=weights.reduce((sum,value)=>sum+value,0),gaps=weights.map(value=>free*value/weightSum);let y=band*BAND_HEIGHT+columnOffset(col);for(let i=0;i<slot;i++)y+=gaps[i]+heights[i];y+=gaps[slot];const width=148+rand(col,band,slot+55)*100,x=col*COLUMN_WIDTH+(COLUMN_WIDTH-width)*(.06+rand(col,band,slot+73)*.88),height=heights[slot];return{x,y,width,height,photo:height-35}}
 function cardFor(author,pos){const button=document.createElement('button');button.type='button';button.className='author-card';button.dataset.author=author.name;button.authorData=author;button.style.left=pos.x+'px';button.style.top=pos.y+'px';button.style.setProperty('--card-width',pos.width+'px');button.style.setProperty('--photo-height',pos.photo+'px');button.setAttribute('aria-label',author.name+', '+author.count+(author.count===1?' livro':' livros'));const photo=document.createElement('img');photo.className='author-photo';photo.alt='Retrato de '+author.name;photo.loading='lazy';photo.decoding='async';photo.dataset.initials=initials(author.name);photo.onerror=()=>fallback(photo);button.append(photo);const label=document.createElement('span');label.className='author-name';label.textContent=author.name;button.append(label);button.addEventListener('click',()=>openAuthor(author));return button}
 function fallback(img){if(!img.isConnected)return;const mark=document.createElement('span');mark.className='author-photo fallback';mark.setAttribute('aria-label','Retrato indisponível para '+(img.alt.replace(/^Retrato de /,'')||'autor'));mark.textContent=img.dataset.initials||'?';img.replaceWith(mark)}
@@ -45,7 +44,40 @@ async function portrait(author){const key=normalize(author.name);if(imageCache.h
 let imageWorkers=0;
 function loadPortrait(img,author){if(img.dataset.loaded)return;img.dataset.loaded='1';pending.push({img,author});drainImages()}
 async function drainImages(){if(imageWorkers>=5)return;const job=pending.shift();if(!job)return;imageWorkers++;try{const url=await portrait(job.author);if(!job.img.isConnected)return;if(url){job.img.addEventListener('error',()=>fallback(job.img),{once:true});job.img.src=url;if(job.img.complete&&job.img.naturalWidth===0)fallback(job.img)}else fallback(job.img)}finally{imageWorkers--;drainImages()}}
-function paint(){frame=0;const w=stage.clientWidth,h=stage.clientHeight,left=cameraX-w/(2*zoom),top=cameraY-h/(2*zoom),right=left+w/zoom,bottom=top+h/zoom;plane.style.transform='translate3d('+(w/2-cameraX*zoom)+'px,'+(h/2-cameraY*zoom)+'px,0) scale('+zoom+')';const keep=new Set(),frag=document.createDocumentFragment(),padding=330;if(filtered.length){const c0=Math.floor((left-padding)/COLUMN_WIDTH),c1=Math.floor((right+padding)/COLUMN_WIDTH);for(let col=c0;col<=c1;col++){const b0=Math.floor((top-padding)/BAND_HEIGHT)-1,b1=Math.floor((bottom+padding)/BAND_HEIGHT)+1;for(let band=b0;band<=b1;band++){for(let slot=0;slot<BAND_SLOTS;slot++){const pos=position(col,band,slot);if(pos.y+pos.height<top-padding||pos.y>bottom+padding)continue;const key=col+':'+band+':'+slot;keep.add(key);let card=rendered.get(key);if(!card){const idx=hash(key+'|author-map')%filtered.length;card=cardFor(filtered[idx],pos);rendered.set(key,card);frag.append(card)}if(pos.y<bottom&&pos.y+pos.height>top)loadPortrait(card.querySelector('img'),filtered[hash(key+'|author-map')%filtered.length])}}}}for(const[key,card]of rendered)if(!keep.has(key)){card.remove();rendered.delete(key)}if(frag.childNodes.length)plane.append(frag)}
+function paint(){
+ frame=0;
+ const w=stage.clientWidth,h=stage.clientHeight,left=cameraX-w/(2*zoom),top=cameraY-h/(2*zoom),right=left+w/zoom,bottom=top+h/zoom;
+ plane.style.transform='translate3d('+(w/2-cameraX*zoom)+'px,'+(h/2-cameraY*zoom)+'px,0) scale('+zoom+')';
+ const keep=new Set(),frag=document.createDocumentFragment(),padding=330;
+ if(filtered.length){
+  const c0=Math.floor((left-padding)/COLUMN_WIDTH),c1=Math.floor((right+padding)/COLUMN_WIDTH);
+  for(let col=c0;col<=c1;col++){
+   const localCol=mod(col,PERIOD_COLUMNS),copyX=(col-localCol)*COLUMN_WIDTH;
+   const b0=Math.floor((top-padding)/BAND_HEIGHT)-1,b1=Math.floor((bottom+padding)/BAND_HEIGHT)+1;
+   for(let band=b0;band<=b1;band++){
+    const localBand=mod(band,PERIOD_BANDS),copyY=(band-localBand)*BAND_HEIGHT;
+    for(let slot=0;slot<BAND_SLOTS;slot++){
+     const pos=position(localCol,localBand,slot);
+     pos.x+=copyX;pos.y+=copyY;
+     if(pos.y+pos.height<top-padding||pos.y>bottom+padding)continue;
+     const key=col+':'+band+':'+slot,authorKey=localCol+':'+localBand+':'+slot;
+     keep.add(key);
+     let card=rendered.get(key);
+     if(!card){
+      const idx=hash(authorKey+'|author-map')%filtered.length;
+      card=cardFor(filtered[idx],pos);rendered.set(key,card);frag.append(card)
+     }
+     if(pos.y<bottom&&pos.y+pos.height>top){
+      const idx=hash(authorKey+'|author-map')%filtered.length;
+      loadPortrait(card.querySelector('img'),filtered[idx])
+     }
+    }
+   }
+  }
+ }
+ for(const[key,card]of rendered)if(!keep.has(key)){card.remove();rendered.delete(key)}
+ if(frag.childNodes.length)plane.append(frag)
+}
 function stopCoast(){coast=null}
 function tick(now){frame=0;if(coast){const dt=Math.min(50,Math.max(0,now-coast.time)),decay=Math.exp(-.004*dt),distance=(1-decay)/.004;cameraX-=coast.vx*distance/zoom;cameraY-=coast.vy*distance/zoom;coast.vx*=decay;coast.vy*=decay;coast.time=now;if(Math.hypot(coast.vx,coast.vy)<.025)coast=null}paint();if(coast)schedule()}
 function zoomAt(next,x,y){stopCoast();const n=clamp(next,.5,2.5),dx=x-stage.clientWidth/2,dy=y-stage.clientHeight/2;cameraX+=dx/zoom-dx/n;cameraY+=dy/zoom-dy/n;zoom=n;schedule()}
