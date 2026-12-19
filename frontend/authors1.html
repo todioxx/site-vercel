@@ -36,7 +36,7 @@ const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'')
 let authors=[],filtered=[],cameraX=0,cameraY=0,zoom=1,frame=0,pointer=null,coast=null,pinch=null;const rendered=new Map(),touches=new Map(),pending=[],imageCache=new Map();const reduced=matchMedia('(prefers-reduced-motion: reduce)');
 function initials(name){return name.split(/\s+/).filter(Boolean).slice(0,2).map(part=>part[0]).join('').toLocaleUpperCase('pt-BR')}
 function schedule(){if(!frame)frame=requestAnimationFrame(paint)}
-const COLUMN_WIDTH=270,BAND_HEIGHT=1080,BAND_SLOTS=4,PERIOD_COLUMNS=6,PERIOD_BANDS=6;
+const COLUMN_WIDTH=270,BAND_HEIGHT=1080,BAND_SLOTS=4,PERIOD_COLUMNS=5,PERIOD_BANDS=6;
 const mod=(value,divisor)=>((value%divisor)+divisor)%divisor;
 let tileAuthors=[];
 function reshuffleTile(){tileAuthors=[...filtered].sort((a,b)=>hash(a.name+'|author-tile')-hash(b.name+'|author-tile')||a.name.localeCompare(b.name,'pt-BR'))}
