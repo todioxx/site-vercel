@@ -17,19 +17,18 @@ const COLUMN_WIDTH = 238;
 const BAND_HEIGHT = 1200;
 const BOOKS_PER_BAND = 4;
 const RATIO = 30 / 21;
-const columnOffset = column => random(column, 0, 0, 'offset') * BAND_HEIGHT;
-
-function layoutBand(column, band) {
-  const widths = Array.from({ length: BOOKS_PER_BAND }, (_, slot) =>
-    126 + random(column, band, slot, 'width') * 63);
-  const freeSpace = BAND_HEIGHT - widths.reduce((sum, width) => sum + width * RATIO, 0);
+function layoutBand(column, band, geometry) {
+  const widths = Array.from({ length: geometry.itemsPerBand }, (_, slot) =>
+    geometry.minCardWidth + random(column, band, slot, 'width') * geometry.cardWidthRange);
+  const freeSpace = geometry.bandHeight - widths.reduce((sum, width) => sum + width * geometry.cardHeightRatio, 0);
   const weights = widths.map((_, slot) => 0.65 + random(column, band, slot, 'gap') * 0.9);
   const weightSum = weights.reduce((sum, weight) => sum + weight, 0);
   const gaps = weights.map(weight => freeSpace * weight / weightSum);
-  let top = band * BAND_HEIGHT + columnOffset(column);
+  const columnOffset = random(column, 0, 0, 'offset') * geometry.bandHeight;
+  let top = band * geometry.bandHeight + columnOffset;
   return widths.map((width, slot) => {
-    const height = width * RATIO;
-    const x = column * COLUMN_WIDTH + (COLUMN_WIDTH - width) *
+    const height = width * geometry.cardHeightRatio;
+    const x = column * geometry.columnWidth + (geometry.columnWidth - width) *
       (0.12 + random(column, band, slot, 'x') * 0.76);
     const y = top + gaps[slot] / 2;
     top += height + gaps[slot];
@@ -37,7 +36,16 @@ function layoutBand(column, band) {
   });
 }
 
-export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard, onOpen, onFavorite }) {
+export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard, onOpen, onFavorite, layout = {} }) {
+  const geometry = {
+    columnWidth: COLUMN_WIDTH,
+    bandHeight: BAND_HEIGHT,
+    itemsPerBand: BOOKS_PER_BAND,
+    cardHeightRatio: RATIO,
+    minCardWidth: 126,
+    cardWidthRange: 63,
+    ...layout
+  };
   const books = [...cards].filter(card => card.dataset.bookId);
   books.sort((a, b) => hash(a.dataset.bookId) - hash(b.dataset.bookId));
   let filtered = books;
@@ -82,20 +90,20 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
     const fragment = document.createDocumentFragment();
     const padding = 330;
     if (filtered.length) {
-      const firstColumn = Math.floor((left - padding) / COLUMN_WIDTH);
-      const lastColumn = Math.floor((right + padding) / COLUMN_WIDTH);
+      const firstColumn = Math.floor((left - padding) / geometry.columnWidth);
+      const lastColumn = Math.floor((right + padding) / geometry.columnWidth);
       for (let column = firstColumn; column <= lastColumn; column++) {
-        const shift = columnOffset(column);
-        const firstBand = Math.floor((top - padding - shift) / BAND_HEIGHT);
-        const lastBand = Math.floor((bottom + padding - shift) / BAND_HEIGHT);
+        const shift = random(column, 0, 0, 'offset') * geometry.bandHeight;
+        const firstBand = Math.floor((top - padding - shift) / geometry.bandHeight);
+        const lastBand = Math.floor((bottom + padding - shift) / geometry.bandHeight);
         for (let band = firstBand; band <= lastBand; band++) {
-          for (const pos of layoutBand(column, band)) {
+          for (const pos of layoutBand(column, band, geometry)) {
             if (pos.y + pos.height < top - padding || pos.y > bottom + padding) continue;
             const key = column + ':' + band + ':' + pos.slot;
             retained.add(key);
             let card = rendered.get(key);
             if (!card) {
-              const index = mod(column * Math.max(1, Math.floor(filtered.length / 3)) + band * BOOKS_PER_BAND + pos.slot, filtered.length);
+              const index = mod(column * Math.max(1, Math.floor(filtered.length / 3)) + band * geometry.itemsPerBand + pos.slot, filtered.length);
               card = makeCard(filtered[index], pos);
               rendered.set(key, card);
               fragment.append(card);
