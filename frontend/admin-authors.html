@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autores — Administração Cartellibro</title>
+<link rel="icon" type="image/png" sizes="64x64" href="/cartellibro-favicon-rosa-dourada.png">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/styles.css">
+<style>
+.admin-authors{width:min(1280px,94vw);margin:34px auto 60px}.page-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:22px}.page-head h1{margin:18px 0 5px;font-size:clamp(25px,3vw,36px);letter-spacing:-.045em}.page-head p,.muted{margin:0;color:#aaa8b2;font-size:13px;line-height:1.6}.back-link{color:#dedce4;text-decoration:none;font-size:12px}.workspace{display:grid;grid-template-columns:minmax(240px,.7fr) minmax(0,1.5fr);gap:18px;align-items:start}.panel{padding:18px;border:1px solid #ffffff20;border-radius:15px;background:#ffffff08}.panel h2{margin:0 0 12px;font-size:16px}.author-search,.field input,.field textarea{width:100%;box-sizing:border-box;border:1px solid #ffffff25;border-radius:9px;background:#17171c;color:#fff;padding:11px;font:13px Manrope,sans-serif}.author-search{margin-bottom:12px}.author-list{display:grid;gap:6px;max-height:70vh;overflow:auto}.author-option{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;padding:11px 12px;border:1px solid transparent;border-radius:9px;background:transparent;color:#eceaf0;text-align:left;font:700 12px Manrope,sans-serif;cursor:pointer}.author-option:hover,.author-option[aria-current=true]{background:#ffffff12;border-color:#ffffff20}.author-option small{color:#aaa8b2;font-size:10px;white-space:nowrap}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:13px}.field{display:grid;align-content:start;gap:6px}.field.full{grid-column:1/-1}.field label{color:#c7c4ce;font-size:11px;font-weight:800}.field input,.field textarea{background:#111115}.field textarea{min-height:104px;resize:vertical;line-height:1.55}.help{color:#8f8d97;font-size:10px;line-height:1.5}.photo-row{display:grid;grid-template-columns:96px minmax(0,1fr);gap:13px;align-items:center}.photo-preview{display:grid;place-items:center;width:96px;height:112px;overflow:hidden;border-radius:8px;background:linear-gradient(145deg,#333,#777);color:white;font-size:23px;font-weight:800}.photo-preview img{width:100%;height:100%;object-fit:cover}.visibility-row{display:flex;align-items:center;gap:10px;padding:11px 0;color:#dedce4;font-size:12px}.visibility-row input{width:auto}.actions{display:flex;align-items:center;gap:9px;margin-top:16px}.actions button{padding:10px 15px;border:0;border-radius:99px;background:#f1f0f3;color:#17171a;font:800 11px Manrope,sans-serif;cursor:pointer}.actions button.secondary{border:1px solid #ffffff30;background:transparent;color:#e8e6ed}.notice{min-height:1.4em;margin:12px 0 0;color:#c7c4ce;font-size:12px}.notice.error{color:#ffaaaa}.no-selection{padding:28px 16px;border:1px dashed #ffffff25;border-radius:12px;color:#aaa8b2;font-size:13px;text-align:center}
+@media(max-width:760px){.workspace{grid-template-columns:1fr}.author-list{max-height:260px}.admin-authors{margin-top:20px}}
+@media(max-width:520px){.form-grid{grid-template-columns:1fr}.field.full{grid-column:auto}.page-head{align-items:flex-start;flex-direction:column}.photo-row{grid-template-columns:78px minmax(0,1fr)}.photo-preview{width:78px;height:92px}}
+</style>
+</head>
+<body>
+<main class="admin-authors">
+<header class="page-head"><div><a class="logo" href="/admin.html"><img src="/cartellibro-logo.png" width="160" height="32" alt="Cartellibro"></a><h1>Perfis de autores</h1><p>Edite dados, biografia, foto e visibilidade no mapa. Campos vazios usam as informações automáticas.</p></div><a class="back-link" href="/admin.html">← Administração</a></header>
+<div class="workspace">
+<section class="panel" aria-label="Lista de autores"><h2>Autores do catálogo</h2><input id="authorSearch" class="author-search" type="search" placeholder="Buscar autor…" aria-label="Buscar autor"><div id="authorList" class="author-list">Carregando autores…</div></section>
+<section class="panel" aria-label="Editar perfil"><h2 id="formTitle">Selecione um autor</h2><form id="authorForm" hidden>
+<div class="form-grid">
+<div class="field full"><label for="photoUrl">Foto personalizada (URL HTTPS)</label><div class="photo-row"><div id="photoPreview" class="photo-preview" aria-label="Prévia da foto">Aa</div><input id="photoUrl" name="photoUrl" type="url" placeholder="https://…"></div><small class="help">Deixe em branco para usar o retrato automático encontrado na Wikipédia.</small></div>
+<div class="field"><label for="birthDate">Nascimento</label><input id="birthDate" name="birthDate" type="text" placeholder="Ex.: 21 de junho de 1905"></div>
+<div class="field"><label for="deathDate">Falecimento</label><input id="deathDate" name="deathDate" type="text" placeholder="Deixe em branco se estiver vivo"></div>
+<div class="field"><label for="country">País</label><input id="country" name="country" type="text" placeholder="Ex.: Brasil"></div>
+<div class="field"><label for="genres">Gêneros literários</label><input id="genres" name="genres" type="text" placeholder="Romance, fantasia, suspense"></div>
+<div class="field full"><label for="biography">Biografia breve</label><textarea id="biography" name="biography" maxlength="5000" placeholder="Uma apresentação breve do autor…"></textarea><small class="help">Até 5.000 caracteres. Deixe em branco para usar a biografia automática.</small></div>
+<div class="field"><label for="sortOrder">Prioridade no mapa</label><input id="sortOrder" name="sortOrder" type="number" value="0"><small class="help">Valores menores aparecem antes quando a organização permitir.</small></div>
+<label class="visibility-row"><input id="visible" name="visible" type="checkbox" checked> Mostrar este autor no mapa</label>
+</div>
+<div class="actions"><button type="submit">Salvar perfil</button><button id="reset" class="secondary" type="button">Limpar campos personalizados</button></div>
+</form><div id="noSelection" class="no-selection">Escolha um autor na lista para editar o perfil.</div><p id="notice" class="notice" role="status" aria-live="polite"></p></section>
+</div>
+</main>
+<script type="module" src="/presence.js"></script>
+<script type="module" src="/admin-authors.js"></script>
+</body></html>
