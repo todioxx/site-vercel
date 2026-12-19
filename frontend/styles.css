@@ -6,7 +6,7 @@ body{background:#1d1d21;color:#f2f1f5;font-family:Manrope,system-ui,sans-serif;m
 button,input{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:2px solid #fff;outline-offset:3px}
-.top{display:grid;grid-template-columns:1fr minmax(0,460px) 1fr;align-items:center;gap:18px 24px;padding:24px var(--pad)}
+.top{display:grid;grid-template-columns:1fr minmax(0,620px) 1fr;align-items:center;gap:18px 24px;padding:24px var(--pad)}
 .logo{min-width:0;font-weight:800;font-size:22px;color:#fff;text-decoration:none;letter-spacing:-.03em}
 .logo img{display:block;max-width:100%;height:auto}
 #nav{display:flex;gap:20px;overflow-x:auto;flex:1;scrollbar-width:none}
