@@ -70,6 +70,11 @@ export function mountInfiniteGallery({ stage, plane, count, cards, decorateCard,
     card.style.setProperty('--infinite-card-width', pos.width + 'px');
     card.style.left = pos.x + 'px';
     card.style.top = pos.y + 'px';
+    const coverUrl = card.dataset.coverUrl;
+    if (coverUrl) {
+      card.style.background = 'linear-gradient(180deg,transparent 40%,#000d),url("' + coverUrl + '") center/cover';
+      delete card.dataset.coverUrl;
+    }
     decorateCard?.(card, card.dataset.bookId);
     return card;
   }
