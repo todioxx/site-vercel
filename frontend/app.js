@@ -65,6 +65,11 @@ function paintCover(el, book) {
   if (!book.cover) return;
   const url = safeCssUrl(book.cover);
   if (!url) return;
+  if (document.body.dataset.view === 'infinite') {
+    // The infinite gallery renders clones of these hidden templates.
+    el.dataset.coverUrl = url;
+    return;
+  }
   if (coverObserver) {
     el.dataset.coverUrl = url;
     coverObserver.observe(el);
