@@ -6,6 +6,7 @@
 .discovery-links{display:flex;align-items:center;gap:8px;flex:none}.discovery-links .explore-link:first-child{order:0}.discovery-links .explore-link:last-child{order:1}
 @media(min-width:1280px){.search-wrap{position:relative}.discovery-links{position:absolute;right:calc(100% + 10px)}}
 @media(max-width:1659px){.discovery-links .explore-link span:last-child{display:none}.discovery-links .explore-link{padding:10px}}
+@media(max-width:1659px){.search-wrap>.genre-link span:last-child{display:none}.search-wrap>.genre-link{padding:10px}}
 .catalog-top #session>span{max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @media(min-width:701px) and (max-width:1199px){
   .catalog-top{grid-template-columns:minmax(0,1fr) auto}
