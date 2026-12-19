@@ -26,6 +26,7 @@
 <p id="empty" class="empty" role="status" hidden>Nenhum autor encontrado.</p>
 <div class="hint">Arraste para explorar · roda ou pinça para aproximar · clique em um autor</div>
 <dialog id="dialog" aria-labelledby="detailName"><button id="close" class="close" aria-label="Fechar">×</button><div id="detail" class="detail"></div></dialog>
+<script type="module" src="/presence.js"></script>
 <script type="module">
 const stage=document.querySelector('#stage'),plane=document.querySelector('#plane'),status=document.querySelector('#status'),empty=document.querySelector('#empty'),search=document.querySelector('#search'),count=document.querySelector('#count'),dialog=document.querySelector('#dialog'),detail=document.querySelector('#detail');
 const clamp=(v,min,max)=>Math.max(min,Math.min(max,v));
