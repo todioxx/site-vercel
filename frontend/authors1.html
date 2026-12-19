@@ -72,7 +72,7 @@ dialog::backdrop{background:#0009;backdrop-filter:blur(3px)}
 <script type="module" src="/presence.js"></script>
 <script type="module">
 import { api } from '/api-client.js';
-import { mountInfiniteGallery } from '/infinite.js?v=5';
+import { mountInfiniteGallery } from '/infinite.js?v=6';
 const stage=document.querySelector('#stage'),plane=document.querySelector('#plane'),status=document.querySelector('#status'),empty=document.querySelector('#empty'),search=document.querySelector('#search'),count=document.querySelector('#count'),templates=document.querySelector('#templates'),dialog=document.querySelector('#dialog'),detail=document.querySelector('#detail');
 const normalize=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
 const slug=s=>String(s||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
